@@ -1,0 +1,3 @@
+
+{"ok":true,"service":"erc-hub"}
+Daily Tasks buttons centred. Backup: /var/backups/erc-hub/patches/daily-tasks-button-alignment-20261111-nPmgiZ

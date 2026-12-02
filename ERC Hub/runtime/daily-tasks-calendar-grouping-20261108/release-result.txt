@@ -1,0 +1,14 @@
+schedules.tar: OK
+schedules-base.sha256: OK
+src/DailyTaskRepository.php: OK
+views/daily-tasks.php: OK
+public/assets/daily-tasks.css: OK
+public/assets/daily-tasks.js: OK
+Daily Tasks passed: Powers, effective Rota occupants, checklist, completion, recurrence intervals and Calendar.
+Database backup and schema update completed.
+Daily Tasks passed: Powers, effective Rota occupants, checklist, completion, recurrence intervals and Calendar.
+{"ok":true,"service":"erc-hub"}
+Daily Tasks calendar grouping and recurring edits published. Backup: /var/backups/erc-hub/patches/daily-tasks-calendar-grouping-20261108-N4Skp0
+Consolidated the Windows Updates edit on the original rule.
+2026-11-16 Windows Updates preview assignees: 2
+2026-11-23 Windows Updates preview assignees: 2

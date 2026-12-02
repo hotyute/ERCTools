@@ -1,0 +1,168 @@
+<?php
+$tasksView = $dailyTasksData['view'];
+$tasksLayout = $dailyTasksData['layout'];
+$tasksDate = $dailyTasksData['date'];
+$tasksToday = $dailyTasksData['today'];
+$tasksDay = new DateTimeImmutable($tasksDate, new DateTimeZone($dailyTasksData['timezone']));
+$tasksManage = $dailyTasksData['can_manage'];
+$tasksRecurring = $tasksView === 'recurring';
+$tasksTeam = $tasksView === 'team';
+$tasksCalendar = $tasksLayout === 'calendar';
+$tasksMonth = $tasksDay->modify('first day of this month');
+$tasksUrl = static fn (string $view, string $date, string $layout = 'day'): string => hub_url('/resources/daily-tasks?' . http_build_query([
+    'view' => $view, 'date' => $date,
+    'layout' => $view !== 'recurring' && $layout === 'calendar' ? $layout : null,
+]));
+$tasksTitle = $tasksRecurring ? 'Recurring Assignments' : ($tasksTeam ? 'Team Tasks' : 'My Tasks');
+?>
+<div class="page-content daily-tasks-page" data-daily-tasks>
+    <section class="page-intro">
+        <div>
+            <div class="eyebrow">Shift Checklists</div>
+            <h2>Daily Tasks</h2>
+            <p><?= $tasksRecurring ? 'Schedule tasks for selected days and working shifts on the Rota.'
+                : ($tasksTeam ? 'Assign tasks and check each employee’s progress on their shift.'
+                    : 'Check off the tasks assigned to you on the Rota.') ?></p>
+        </div>
+        <?php if (!$tasksCalendar && ($tasksTeam || $tasksRecurring)): ?>
+            <div class="page-intro-actions">
+                <button class="button primary" type="button" data-daily-new disabled><?= $tasksRecurring ? 'New Recurring Task' : 'Assign Task' ?></button>
+            </div>
+        <?php endif; ?>
+    </section>
+
+    <div class="daily-task-navigation">
+        <?php if ($tasksManage): ?>
+            <nav class="daily-task-tabs" aria-label="Daily Tasks views">
+                <?php foreach (['mine' => 'My Tasks', 'team' => 'Team Tasks', 'recurring' => 'Recurring'] as $view => $label): ?>
+                    <a href="<?= e($tasksUrl($view, $tasksDate, $tasksLayout)) ?>" <?= $view === $tasksView ? 'aria-current="page"' : '' ?>><?= e($label) ?></a>
+                <?php endforeach; ?>
+            </nav>
+        <?php endif; ?>
+        <?php if (!$tasksRecurring): ?>
+            <nav class="daily-task-tabs daily-task-layout" aria-label="Daily Tasks layout">
+                <a href="<?= e($tasksUrl($tasksView, $tasksDate)) ?>" <?= !$tasksCalendar ? 'aria-current="page"' : '' ?>>Checklist</a>
+                <a href="<?= e($tasksUrl($tasksView, $tasksDate, 'calendar')) ?>" <?= $tasksCalendar ? 'aria-current="page"' : '' ?>>Calendar</a>
+            </nav>
+        <?php endif; ?>
+    </div>
+
+    <section class="panel daily-task-board" aria-labelledby="daily-task-board-heading">
+        <header class="daily-task-toolbar">
+            <div>
+                <h3 id="daily-task-board-heading"><?= e($tasksTitle) ?></h3>
+                <?php if (!$tasksRecurring): ?>
+                    <p><?= e($tasksDay->format($tasksCalendar ? 'F Y' : 'l, j F Y')) ?></p>
+                <?php endif; ?>
+            </div>
+            <div class="daily-task-toolbar-actions">
+                <?php if ($tasksCalendar): ?>
+                    <div class="daily-task-date">
+                        <?php if ($tasksMonth->format('Y-m') > '1900-01'): ?>
+                            <a class="button ghost small daily-task-arrow" aria-label="Previous month" href="<?= e($tasksUrl($tasksView, $tasksMonth->modify('-1 month')->format('Y-m-d'), 'calendar')) ?>">‹</a>
+                        <?php endif; ?>
+                        <?php if ($tasksMonth->format('Y-m') < '9999-12'): ?>
+                            <a class="button ghost small daily-task-arrow" aria-label="Next month" href="<?= e($tasksUrl($tasksView, $tasksMonth->modify('+1 month')->format('Y-m-d'), 'calendar')) ?>">›</a>
+                        <?php endif; ?>
+                    </div>
+                    <a class="button ghost small" href="<?= e($tasksUrl($tasksView, $tasksToday, 'calendar')) ?>">Today</a>
+                <?php elseif (!$tasksRecurring): ?>
+                    <form class="daily-task-date" method="get" action="<?= e(hub_url('/resources/daily-tasks')) ?>">
+                        <input type="hidden" name="view" value="<?= e($tasksView) ?>">
+                        <?php if ($tasksDate > '1900-01-01'): ?>
+                            <a class="button ghost small daily-task-arrow" aria-label="Previous Rota day" href="<?= e($tasksUrl($tasksView, $tasksDay->modify('-1 day')->format('Y-m-d'))) ?>">‹</a>
+                        <?php endif; ?>
+                        <label class="sr-only" for="daily-task-date">Rota Date</label>
+                        <input id="daily-task-date" type="date" name="date" value="<?= e($tasksDate) ?>" min="1900-01-01" max="9999-12-31" required>
+                        <button class="button ghost small" type="submit">Go</button>
+                        <?php if ($tasksDate < '9999-12-31'): ?>
+                            <a class="button ghost small daily-task-arrow" aria-label="Next Rota day" href="<?= e($tasksUrl($tasksView, $tasksDay->modify('+1 day')->format('Y-m-d'))) ?>">›</a>
+                        <?php endif; ?>
+                    </form>
+                    <a class="button ghost small" href="<?= e($tasksUrl($tasksView, $tasksToday)) ?>">Today</a>
+                <?php endif; ?>
+                <button class="button ghost small" type="button" data-daily-refresh>Refresh</button>
+            </div>
+        </header>
+        <?php if (!$tasksRecurring): ?>
+            <div class="daily-task-day-note">
+                <span><?= $tasksCalendar ? 'Select a date to open its checklist. Counts show completed tasks out of tasks assigned.'
+                    : ($tasksDate > $tasksToday ? 'Tasks can be checked off from this Rota date.' : 'For a night shift, use the date it began on the Rota.') ?></span>
+                <a href="<?= e(hub_url('/rota?month=' . substr($tasksDate, 0, 7))) ?>">Open Rota <span aria-hidden="true">↗</span></a>
+            </div>
+            <?php if (!$tasksCalendar): ?>
+                <div class="daily-task-summary" data-daily-summary hidden>
+                    <div><strong data-daily-progress-text></strong><span data-daily-needs-review></span></div>
+                    <progress data-daily-progress aria-label="Task completion"></progress>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
+        <p class="daily-task-error" role="alert" data-daily-error hidden></p>
+        <div class="daily-task-list<?= $tasksCalendar ? ' daily-task-calendar-list' : '' ?>" data-daily-list></div>
+        <noscript><p class="daily-task-empty">Enable JavaScript to use your shift checklist.</p></noscript>
+    </section>
+</div>
+
+<?php if (!$tasksCalendar && ($tasksTeam || $tasksRecurring)): ?>
+    <dialog class="overlay-dialog daily-task-dialog" data-daily-editor aria-labelledby="daily-task-editor-heading">
+        <form class="dialog-shell" method="dialog">
+            <header class="dialog-head">
+                <div>
+                    <h2 id="daily-task-editor-heading"><?= $tasksRecurring ? 'New Recurring Task' : 'Assign Task' ?></h2>
+                    <p data-daily-editor-context></p>
+                </div>
+                <button class="dialog-close" type="button" data-dialog-close aria-label="Close task editor">×</button>
+            </header>
+            <div class="dialog-body daily-task-fields">
+                <p class="daily-task-error" role="alert" data-daily-form-error hidden></p>
+                <label>Task Title <input name="title" type="text" maxlength="160" required autofocus></label>
+                <label>Instructions <textarea name="instructions" rows="4" maxlength="2000"></textarea></label>
+                <?php if ($tasksRecurring): ?>
+                    <label>Rota Shift Type <select name="shift_type_id" required></select></label>
+                    <div class="daily-task-cadence">
+                        <label>Frequency
+                            <select name="frequency">
+                                <option value="daily">Daily</option>
+                                <option value="weekly">Weekly</option>
+                                <option value="monthly">Monthly</option>
+                            </select>
+                        </label>
+                        <label>Repeat Every
+                            <span class="daily-task-interval">
+                                <input type="number" name="repeat_interval" min="1" max="99" value="1" required>
+                                <span data-daily-repeat-unit>day</span>
+                            </span>
+                        </label>
+                    </div>
+                    <fieldset class="daily-task-weekdays" data-daily-weekdays>
+                        <legend>Days of the Week</legend>
+                        <div>
+                            <?php foreach (['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as $index => $weekday): ?>
+                                <label>
+                                    <input type="checkbox" name="weekdays" value="<?= $index + 1 ?>" aria-label="<?= e($weekday) ?>" checked>
+                                    <span><?= e(substr($weekday, 0, 3)) ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </fieldset>
+                    <label data-daily-monthly hidden>Day of the Month
+                        <input type="number" name="month_day" min="1" max="31" required disabled>
+                    </label>
+                    <p class="muted-text" data-daily-schedule-help></p>
+                    <div class="daily-task-date-range">
+                        <label><span data-daily-start-label>Starts On</span> <input type="date" name="starts_on" min="<?= e($tasksToday) ?>" max="9999-12-31" required></label>
+                        <label>Ends On <input type="date" name="ends_on" min="<?= e($tasksToday) ?>" max="9999-12-31"></label>
+                    </div>
+                    <p class="muted-text">Leave Ends On blank to repeat until a manager stops the assignment.</p>
+                <?php else: ?>
+                    <label>Employee’s Rota Shift <select name="shift" required></select></label>
+                <?php endif; ?>
+            </div>
+            <footer class="dialog-foot">
+                <button class="button ghost" type="button" data-dialog-close>Cancel</button>
+                <button class="button primary" type="submit" data-daily-save>Save Task</button>
+            </footer>
+        </form>
+    </dialog>
+<?php endif; ?>
+<script type="application/json" id="daily-task-initial"><?= json_encode($dailyTasksData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>

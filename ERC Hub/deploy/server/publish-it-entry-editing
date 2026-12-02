@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly admin_config="/home/sam/Desktop/ERC Files/server/server_config.json"
+readonly -a files=(src/ITFaultRepository.php src/PermissionRepository.php public/assets/app.css views/it-faults.php public/assets/it-faults.js)
+readonly -a modes=(0640 0640 0644 0640 0644)
+readonly -a previous_hashes=(
+    974deae9ee21aff5d9196d51f734a957018ae92ede1ab59880edcb33380b5b75
+    2fb10c6a73c6c2c487be75d308d9ce84439654272f1ef8f56af302850b49c938
+    98e622027c0924f62005e36c13b38207eb11887704c6b91102c0cd9d7cf9429f
+    59718d82c4638842c03012ef55ea2bc18734b2a9e8ab0d80d26ce68685651c9e
+    7749ba77feb26247d31abfa434486f8a1e68cad765d72a6e493447a6d70ca5a9
+)
+readonly -a expected_hashes=(
+    38c965a36dc1eb882108a588d3e256950dd723154d20483f0ae6906632f8ee22
+    999fd674e5d27ab17eac509bbf028e8bce2ec400d84c33d66fc8cf2179477b8b
+    15841617c41109f0838e401cf8e365f1bf540ce0ba64f3a9153f9926bcf13097
+    70774707464108f31df4fb2ce7aea4d69ab2457b95b13f6c57b0aba11ecddc7c
+    cca1736de03fda3d78d71aa57e20239b3f18a5bfb4a010ed83d8d173cc6ecc90
+)
+readonly -a helpers=(it-edit-test-mysql.php it-edit-cases.php)
+readonly -a helper_hashes=(
+    5e49cfd2b51ccc4222d8b208e45d090b668e0eba1d19957dd1d1f9693a0a40d3
+    ca2e5f27c60652976ebfadb82e0217f95b3e1b1dcd06fa3e6df17b114cbad16e
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/it-edit-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ -f "$target/$file" && ! -L "$target/$file" ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+    [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+    [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    already_live=0
+done
+for index in "${!helpers[@]}"; do
+    source=$upload/${helpers[$index]}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${helper_hashes[$index]}" ]] || exit 65
+    php -l "$source"
+done
+if [[ "$already_live" == 1 ]]; then
+    php "$upload/it-edit-test-mysql.php" "$target" "$admin_config" "$upload/it-edit-cases.php"
+    echo 'Manager IT entry editing is already live.'
+    exit 0
+fi
+for file in "${files[@]}"; do if [[ "$file" == *.php ]]; then php -l "$upload/it-edit-${file##*/}"; fi; done
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/it-entry-editing-20261028-XXXXXX)
+install -d -m 0700 "$backup/check/src"
+for file in NotificationRepository.php OperationalLogSelection.php ObserverAccess.php; do install -m 0600 "$target/src/$file" "$backup/check/src/$file"; done
+install -m 0600 "$upload/it-edit-ITFaultRepository.php" "$backup/check/src/ITFaultRepository.php"
+php "$upload/it-edit-test-mysql.php" "$backup/check" "$admin_config" "$upload/it-edit-cases.php"
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            file=${files[$index]}
+            install -o root -g www-data -m "${modes[$index]}" "$backup/$file" "${staged[$index]}"
+            mv -T "${staged[$index]}" "$target/$file"
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'IT editing deployment failed; original code retained/restored. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    cp -a "$target/$file" "$backup/$file"
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-it-edit-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/it-edit-${file##*/}" "${staged[$index]}"
+    [[ $(sha256sum "${staged[$index]}" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+done
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+php "$upload/it-edit-test-mysql.php" "$target" "$admin_config" "$upload/it-edit-cases.php"
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nAdministrators and IT managers can edit everyone’s IT entries with retained attribution and full history. No live entries changed during deployment.\nBackup: %s\n' "$backup"

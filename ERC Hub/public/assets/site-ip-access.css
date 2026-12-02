@@ -1,0 +1,107 @@
+.site-ip-access {
+  margin-bottom: 18px;
+  padding: clamp(16px, 2vw, 24px);
+}
+
+.site-ip-access h3 {
+  margin: 4px 0;
+}
+
+.site-ip-access p,
+.site-ip-access-current small {
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+
+.site-ip-access header p {
+  margin: 0 0 16px;
+}
+
+.site-ip-access-controls,
+.site-ip-access-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.site-ip-access .switch-card:focus-within {
+  outline: 2px solid var(--teal-dark);
+  outline-offset: 2px;
+}
+
+.site-ip-access-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f6f9fa;
+}
+
+.site-ip-access-current > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.site-ip-access-current code {
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+
+.site-ip-access-help {
+  margin: 14px 0 8px;
+}
+
+.site-ip-access-lists label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.site-ip-access-lists textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 105px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #f8fafc;
+  color: var(--ink);
+  font-family: Consolas, monospace;
+  font-size: var(--font-ui);
+  resize: vertical;
+}
+
+.site-ip-access footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.site-ip-access .site-ip-access-feedback {
+  flex: 1 1 230px;
+  margin: 0;
+}
+
+.site-ip-access-feedback:empty {
+  display: none;
+}
+
+.site-ip-access .site-ip-access-feedback.is-error {
+  color: #933d37;
+}
+
+@media (max-width: 640px) {
+  .site-ip-access-controls,
+  .site-ip-access-lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

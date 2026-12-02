@@ -1,13 +1,36 @@
 import gc
+import gzip
+import hashlib
+import http.client
+import io
 import json
 import shutil
 import sqlite3
+import sys
 import tempfile
+import threading
 import unittest
 import xml.etree.ElementTree as ET
-from pathlib import Path
+from datetime import date, datetime, timezone
+from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
+from unittest import mock
 
+import ntis_history
 import ntis_receiver
+
+
+def setUpModule():
+    # Some legacy tests replace only the database directory. Give the suite an
+    # isolated default snapshot path before any of those tests can write it.
+    fixture = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(fixture.cleanup)
+    directory = Path(fixture.name)
+    settings = mock.patch.multiple(
+        ntis_receiver, DATA_DIR=directory, SNAPSHOT_PATH=directory / "current" / "events.json"
+    )
+    settings.start()
+    unittest.addModuleCleanup(settings.stop)
 
 
 class StaticResolver:
@@ -556,6 +579,357 @@ class TrafficEnglandMigrationTests(unittest.TestCase):
             ntis_receiver.DATA_DIR = old_data_dir
             ntis_receiver.SNAPSHOT_PATH = old_snapshot_path
             gc.collect()
+
+
+class PublicationStorageTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(ntis_receiver, "DATA_DIR", self.directory))
+        self.enterContext(mock.patch.object(ntis_receiver, "SNAPSHOT_PATH", self.directory / "current" / "events.json"))
+        self.enterContext(mock.patch.object(ntis_receiver, "PUBLICATION_CHUNK_BYTES", 32))
+        ntis_receiver.initialise_database()
+        self.processor = mock.Mock()
+        self.server = ntis_receiver.ReceiverServer(
+            ("127.0.0.1", 0), ntis_receiver.ReceiverHandler, self.processor
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": .01})
+        self.thread.start()
+        self.addCleanup(self.thread.join)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def post(self, body, feed="event", **headers):
+        return self.request("POST", "/ntis/" + feed, body=body, headers=headers)
+
+    def request(self, method, path, **kwargs):
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        try:
+            connection.request(method, path, **kwargs)
+            response = connection.getresponse()
+            return response.status, response.read()
+        finally:
+            connection.close()
+
+    def settings(self, payload=None):
+        if payload is None:
+            status, body = self.request("GET", "/internal/settings")
+        else:
+            status, body = self.request("POST", "/internal/settings", body=json.dumps(payload))
+        return status, json.loads(body)
+
+    def test_history_window_is_saved_without_clearing_publications(self):
+        self.server.event_processor = ntis_receiver.NtisEventProcessor(StaticResolver())
+        self.assertEqual(5, self.settings()[1]["historyDays"])
+        self.assertEqual(200, self.post(b"retained publication", feed="network-model")[0])
+        marker = self.directory / ntis_receiver.HISTORY_REQUEST_FILE
+
+        for invalid in (0, -1, 2.5, True, "5", 2 ** 32):
+            with self.subTest(value=invalid):
+                self.assertEqual(400, self.settings({"historyDays": invalid})[0])
+        self.assertEqual(400, self.settings({"historyDays": 4, "expireOlderHistory": "true"})[0])
+        self.assertEqual(5, self.settings()[1]["historyDays"])
+        self.assertFalse(marker.exists())
+
+        self.assertEqual(200, self.settings({"historyDays": 4})[0])
+        self.assertEqual(4, self.settings()[1]["historyDays"])
+        self.assertFalse(marker.exists())
+
+        status, body = self.settings({"fusedCongestionMaxAgeSeconds": 300})
+        self.assertEqual(200, status)
+        self.assertEqual(5, body["fusedCongestionMaxAgeMinutes"])
+        self.assertEqual(4, body["historyDays"])
+
+        with mock.patch.object(Path, "touch", side_effect=PermissionError("Fixture rejects marker")):
+            with self.assertLogs(level="ERROR"):
+                status, body = self.settings({"historyDays": 6, "expireOlderHistory": True})
+        self.assertEqual(200, status)
+        self.assertIs(body["cleanupQueued"], False)
+        self.assertEqual(6, self.settings()[1]["historyDays"])
+        self.assertFalse(marker.exists())
+
+        for _ in range(2):
+            status, body = self.settings({"historyDays": 4, "expireOlderHistory": True})
+            self.assertEqual(202, status)
+            self.assertIs(body["cleanupQueued"], True)
+            self.assertTrue(marker.is_file())
+        with ntis_receiver.open_database() as db:
+            self.assertEqual(4, ntis_receiver.history_retention_days(db))
+            self.assertEqual(1, db.execute("SELECT COUNT(*) FROM messages").fetchone()[0])
+
+    def test_uploads_are_atomic_and_replay_alongside_legacy_files(self):
+        published_at = ntis_receiver.utc_now().isoformat()
+        record = ET.tostring(make_record())
+        document = (
+            f"<publication><feedType>Update</feedType><publicationTime>{published_at}</publicationTime>"
+            "<situation id='storage-test'>"
+        ).encode() + record + b"</situation></publication>"
+        body = gzip.compress(document, mtime=0)
+        headers = {"Content-Encoding": "gzip", "Content-Type": "application/xml"}
+        self.assertEqual((200, b"OK\n"), self.post(body, **headers))
+        self.assertEqual((200, b"OK\n"), self.post(body, **headers))
+        self.processor.notify.assert_called_once_with()
+        with ntis_receiver.open_database() as db:
+            db.execute(
+                "INSERT INTO network_resolution VALUES ('cache', 52, -1, 'M1', 'M1', 'Test link', 10, ?)",
+                (published_at,),
+            )
+        self.assertEqual((200, b"OK\n"), self.post(b"network model", feed="network-model"))
+        self.assertEqual((200, b"OK\n"), self.post(b"network model", feed="network-model"))
+        self.processor.request_network_refresh.assert_called_once_with()
+        self.assertFalse((self.directory / "incoming").exists())
+
+        legacy = self.directory / "legacy.payload"
+        legacy.write_bytes(b"<publication/>")
+        with ntis_receiver.open_database() as db:
+            row = db.execute(
+                "SELECT path, metadata_path, body, metadata_json FROM messages "
+                "JOIN message_payloads ON message_id=id WHERE feed='event'"
+            ).fetchone()
+            self.assertEqual(("", "", body), row[:3])
+            metadata = json.loads(row[3])
+            self.assertEqual(hashlib.sha256(body).hexdigest(), metadata["sha256"])
+            self.assertEqual("gzip", metadata["contentEncoding"])
+            self.assertEqual(1, db.execute("SELECT COUNT(*) FROM message_payloads").fetchone()[0])
+            self.assertEqual(("",), db.execute("SELECT resolved_at FROM network_resolution").fetchone())
+            db.execute(
+                "INSERT INTO messages (feed, received_at, path, metadata_path, content_type, content_encoding, size_bytes, sha256) "
+                "VALUES ('event', ?, ?, '', 'application/xml', '', 14, 'legacy')",
+                (published_at, str(legacy)),
+            )
+
+        self.assertFalse(ntis_receiver.initialise_database())
+        processor = ntis_receiver.NtisEventProcessor(StaticResolver())
+        self.assertEqual(2, processor._process_pending())
+        with ntis_receiver.open_database() as db:
+            for (processed,) in db.execute("SELECT processed_at FROM messages WHERE feed='event'"):
+                self.assertIsNotNone(ntis_receiver.parse_iso_time(processed))
+            self.assertEqual(0, db.execute("SELECT COUNT(*) FROM message_payloads").fetchone()[0])
+            self.assertEqual(3, db.execute("SELECT COUNT(*) FROM messages").fetchone()[0])
+        self.assertTrue(legacy.exists())
+        self.assertEqual((200, b"OK\n"), self.post(body, **headers))
+        self.processor.notify.assert_called_once_with()
+
+    def test_failed_event_retains_its_body_and_rolls_back_the_update(self):
+        raw = b"<bad-publication>"
+        self.assertEqual((200, b"OK\n"), self.post(raw))
+        processor = ntis_receiver.NtisEventProcessor(StaticResolver())
+
+        def fail_after_a_partial_write(db, *args):
+            ntis_receiver.metadata_set(db, "last_event_received_at", "partial")
+            raise ET.ParseError("invalid publication")
+
+        with mock.patch.object(processor, "_apply_publication", side_effect=fail_after_a_partial_write):
+            with self.assertLogs(level="ERROR"):
+                self.assertEqual(1, processor._process_pending())
+        with ntis_receiver.open_database() as db:
+            self.assertEqual("", ntis_receiver.metadata_get(db, "last_event_received_at"))
+            row = db.execute("SELECT processed_at, body FROM messages JOIN message_payloads ON id=message_id").fetchone()
+            self.assertEqual(("ERROR: invalid publication", raw), row)
+
+    def test_snapshot_recovers_after_a_committed_event_body_is_discarded(self):
+        ntis_receiver.write_json_document(ntis_receiver.SNAPSHOT_PATH, {"alerts": [], "currentRecordCount": 0})
+        published_at = ntis_receiver.utc_now().isoformat()
+        raw = (
+            f"<publication><feedType>Update</feedType><publicationTime>{published_at}</publicationTime>"
+            "<situation id='recovery'>"
+        ).encode() + ET.tostring(make_record()) + b"</situation></publication>"
+        self.assertEqual((200, b"OK\n"), self.post(raw))
+        processor = ntis_receiver.NtisEventProcessor(StaticResolver())
+        with mock.patch.object(processor, "_write_snapshot", side_effect=OSError("interrupted before publication")):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                processor._process_pending()
+
+        with ntis_receiver.open_database() as db:
+            self.assertEqual(0, db.execute("SELECT COUNT(*) FROM message_payloads").fetchone()[0])
+            self.assertEqual(("record-1",), db.execute("SELECT record_id FROM event_state").fetchone())
+            self.assertEqual("1", ntis_receiver.metadata_get(db, ntis_receiver.SNAPSHOT_PENDING_KEY))
+            received_at = ntis_receiver.metadata_get(db, "last_event_received_at")
+            ntis_receiver.metadata_set(db, "traffic_england_schema_version", "previous-format")
+        self.assertFalse(ntis_receiver.initialise_database())
+        self.assertEqual(0, ntis_receiver.NtisEventProcessor(StaticResolver())._process_pending())
+        snapshot = json.loads(ntis_receiver.SNAPSHOT_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(1, snapshot["currentRecordCount"])
+        self.assertEqual(received_at, snapshot["sourceUpdatedAt"])
+        with ntis_receiver.open_database() as db:
+            self.assertFalse(ntis_receiver.metadata_get(db, ntis_receiver.SNAPSHOT_PENDING_KEY))
+
+    def test_storage_reserves_file_slots_and_bytes(self):
+        for slots, blocks in [(0, 2 ** 30), (20000, 0)]:
+            with self.subTest(slots=slots, blocks=blocks), mock.patch.object(
+                ntis_receiver.os, "statvfs", create=True,
+                return_value=SimpleNamespace(f_bavail=blocks, f_frsize=4096, f_files=100000, f_favail=slots),
+            ):
+                self.assertEqual(503, self.post(b"publication")[0])
+        with mock.patch.object(
+            ntis_receiver, "require_publication_capacity",
+            side_effect=[None, ntis_receiver.PublicationStorageUnavailable("Concurrent writes used the reserve")],
+        ):
+            self.assertEqual(503, self.post(b"publication")[0])
+        self.processor.notify.assert_not_called()
+        with ntis_receiver.open_database() as db:
+            self.assertEqual(0, db.execute("SELECT COUNT(*) FROM messages").fetchone()[0])
+            self.assertEqual(0, db.execute("SELECT COUNT(*) FROM message_payloads").fetchone()[0])
+
+    def test_short_body_rolls_back_message_and_archive(self):
+        metadata = {
+            "feed": "event", "receivedAt": ntis_receiver.utc_now().isoformat(),
+            "contentType": "application/xml", "contentEncoding": "", "sizeBytes": 64, "sha256": "test",
+        }
+        with self.assertRaises(EOFError):
+            ntis_receiver.store_publication(io.BytesIO(b"partial"), metadata)
+        with ntis_receiver.open_database() as db:
+            self.assertEqual(0, db.execute("SELECT COUNT(*) FROM messages").fetchone()[0])
+            self.assertEqual(0, db.execute("SELECT COUNT(*) FROM message_payloads").fetchone()[0])
+
+
+class HistoryRetentionTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.snapshot = self.root / "current" / "events.json"
+        self.enterContext(mock.patch.multiple(ntis_receiver, DATA_DIR=self.root, SNAPSHOT_PATH=self.snapshot))
+        self.enterContext(mock.patch.object(ntis_history, "BATCH_ROWS", 2))
+        ntis_receiver.initialise_database()
+        now = datetime(2026, 11, 16, 16, 5, tzinfo=timezone.utc)
+        self.cutoff = ntis_history.history_cutoff(now, 30)
+        self.assertEqual("2026-10-17T00:00:00+00:00", self.cutoff.isoformat())
+
+    def add_message(self, db, name, received, feed="event", processed=None, path=""):
+        cursor = db.execute(
+            "INSERT INTO messages (feed, received_at, path, metadata_path, content_type, "
+            "content_encoding, size_bytes, sha256, processed_at) VALUES (?, ?, ?, '', 'xml', '', 3, ?, ?)",
+            (feed, received, path, name, processed),
+        )
+        if not path:
+            db.execute(
+                "INSERT INTO message_payloads (message_id, metadata_json, body) VALUES (?, '{}', ?)",
+                (cursor.lastrowid, b"xml"),
+            )
+
+    def test_daily_job_uses_saved_window_and_claims_cleanup_request(self):
+        now = datetime(2026, 11, 16, 16, 5, tzinfo=timezone.utc)
+        with ntis_receiver.open_database() as db:
+            ntis_receiver.metadata_set(db, ntis_receiver.HISTORY_RETENTION_DAYS_KEY, 4)
+            self.add_message(db, "older", "2026-11-11T12:00:00+00:00", feed="network-model")
+            self.add_message(db, "current", "2026-11-12T00:00:00+00:00", feed="network-model")
+        marker = self.root / ntis_receiver.HISTORY_REQUEST_FILE
+        marker.touch()
+
+        with mock.patch.object(ntis_receiver, "utc_now", return_value=now), mock.patch.object(
+            ntis_history.os, "geteuid", return_value=0, create=True
+        ), mock.patch("builtins.print") as output:
+            with mock.patch.object(sys, "argv", ["ntis_history.py", "--days", "30"]):
+                ntis_history.main()
+            output.assert_any_call("Preview: 0 feed records are eligible before 2026-10-17 UTC.")
+            self.assertTrue(marker.exists())
+            with mock.patch.object(sys, "argv", ["ntis_history.py", "--apply"]):
+                ntis_history.main()
+            output.assert_any_call("Expired 1 feed records received before 2026-11-12 UTC.", flush=True)
+
+        self.assertFalse(marker.exists())
+        with ntis_receiver.open_database() as db:
+            self.assertEqual([("current",)], db.execute("SELECT sha256 FROM messages").fetchall())
+
+    def test_maintenance_discards_completed_bodies_and_keeps_recent_failures(self):
+        recent = "2026-11-16T10:00:00+00:00"
+        old = "2026-10-16T10:00:00+00:00"
+        legacy = self.root / "incoming" / "event" / "2026" / "11"
+        completed_path = (legacy / "14" / "completed.xml").as_posix()
+        failed_path = (legacy / "15" / "failed.xml").as_posix()
+        with ntis_receiver.open_database() as db:
+            self.add_message(db, "completed", recent, processed=recent)
+            self.add_message(db, "recent-error", recent, processed="ERROR: malformed XML")
+            self.add_message(db, "old-error", old, processed="ERROR: malformed XML")
+            self.add_message(db, "pending", old)
+            self.add_message(db, "completed-file", recent, processed=recent, path=completed_path)
+            self.add_message(db, "error-file", recent, processed="ERROR: malformed XML", path=failed_path)
+
+        with ntis_receiver.open_database() as db:
+            self.assertEqual(1, ntis_history.expire_publications(db, self.cutoff))
+            self.assertEqual(1, ntis_history.discard_processed_payloads(db))
+            self.assertEqual(0, ntis_history.discard_processed_payloads(db))
+            self.assertEqual(
+                [("recent-error",), ("pending",)],
+                db.execute("SELECT sha256 FROM messages JOIN message_payloads ON id=message_id ORDER BY id").fetchall(),
+            )
+            self.assertIsNotNone(db.execute("SELECT sha256 FROM messages WHERE sha256='completed'").fetchone())
+            self.assertEqual({("event", date(2026, 11, 15))}, ntis_history.protected_file_days(db, self.root))
+
+    def test_expiry_keeps_pending_and_active_data_through_an_upgrade(self):
+        old = "2026-10-01T12:00:00+00:00"
+        pending_path = self.root / "incoming" / "event" / "2026" / "10" / "01" / "older.payload"
+        with ntis_receiver.open_database() as db:
+            self.add_message(db, "processed", old, processed=old)
+            self.add_message(db, "pending", old, path=pending_path.as_posix())
+            self.add_message(db, "network", old, feed="network-model")
+            self.add_message(db, "boundary", self.cutoff.isoformat())
+            db.execute(
+                "INSERT INTO event_state (record_id, version, version_time, situation_id, "
+                "refresh_generation, received_at, alert_json) VALUES ('long-running', 1, ?, 'incident', 1, ?, '{}')",
+                (old, old),
+            )
+        ntis_receiver.write_json_document(self.snapshot, {"alerts": [{"id": "long-running"}]})
+        with ntis_receiver.open_database() as db:
+            self.assertEqual(2, ntis_history.expire_publications(db, self.cutoff))
+            self.assertEqual(0, ntis_history.expire_publications(db, self.cutoff))
+            names = db.execute("SELECT sha256 FROM messages ORDER BY id").fetchall()
+            self.assertEqual([("pending",), ("boundary",)], names)
+            self.assertEqual(1, db.execute("SELECT COUNT(*) FROM message_payloads").fetchone()[0])
+            self.assertEqual({("event", date(2026, 10, 1))}, ntis_history.protected_file_days(db, self.root))
+            self.assertEqual(self.cutoff.isoformat(), ntis_receiver.metadata_get(db, ntis_receiver.HISTORY_PRUNED_KEY))
+            ntis_receiver.metadata_set(db, "traffic_england_schema_version", "previous-format")
+
+        self.assertFalse(ntis_receiver.initialise_database())
+        with ntis_receiver.open_database() as db:
+            self.assertEqual(("long-running",), db.execute("SELECT record_id FROM event_state").fetchone())
+            self.assertEqual([("pending", None), ("boundary", None)], db.execute(
+                "SELECT sha256, processed_at FROM messages ORDER BY id"
+            ).fetchall())
+        self.assertEqual([{"id": "long-running"}], json.loads(self.snapshot.read_text())["alerts"])
+
+    def test_expiry_waits_until_a_compatibility_replay_has_finished(self):
+        with ntis_receiver.open_database() as db:
+            received = "2026-10-01T12:00:00+00:00"
+            self.add_message(db, "keep", received, processed=received)
+            ntis_receiver.metadata_set(db, "traffic_england_rebuild_pending", "1")
+        with ntis_receiver.open_database() as db:
+            with self.assertRaisesRegex(RuntimeError, "settled traffic projection"):
+                ntis_history.expire_publications(db, self.cutoff)
+            self.assertEqual(1, db.execute("SELECT COUNT(*) FROM messages").fetchone()[0])
+
+    def test_legacy_plan_keeps_folders_and_images_that_pending_or_failed_messages_need(self):
+        raw = self.root / "incoming"
+        for path in ("event/2026/09/03", "event/2026/09/04", "event/2026/10/01", "network-model/2026/09/01"):
+            (raw / path).mkdir(parents=True)
+        archive = self.root / "archives"
+        archive.mkdir()
+        for file in ("event-2026-09-04.squashfs", "event-2026-10.squashfs"):
+            (archive / file).touch()
+        protected = {("event", date(2026, 9, 3)), ("event", date(2026, 10, 20))}
+        buckets = [bucket for bucket in ntis_history.legacy_buckets(self.root)
+                   if bucket.unreferenced(protected)]
+        self.assertEqual({"event/2026/09/04", "network-model/2026/09/01"},
+                         {bucket.directory.relative_to(raw).as_posix() for bucket in buckets})
+        loose = next(bucket for bucket in buckets if bucket.image is None)
+        with mock.patch.object(ntis_history, "mounts", return_value=[{"target": str(loose.directory)}]):
+            with self.assertRaisesRegex(RuntimeError, "mounted path"):
+                ntis_history.expire_legacy(self.root, [loose])
+        self.assertTrue(loose.directory.is_dir())
+        with mock.patch.object(ntis_history, "mounts", return_value=[]):
+            ntis_history.expire_legacy(self.root, [loose])
+        self.assertFalse(loose.directory.exists())
+        self.assertTrue((raw / "event/2026/09/03").exists())
+
+    def test_only_the_exact_archive_mount_is_removed_from_fstab(self):
+        day = date(2026, 9, 4)
+        bucket = ntis_history.ArchiveBucket(
+            PurePosixPath("/traffic/incoming/event/2026/09/04"), "event", day, day,
+            PurePosixPath("/traffic/archives/event-2026-09-04.squashfs"),
+        )
+        original = "# host mounts\nUUID=root / ext4 defaults 0 1\n"
+        own_entry = f"{bucket.image} {bucket.directory} squashfs ro,loop 0 0\n"
+        self.assertEqual(original, ntis_history.without_archive_mount(original + own_entry, bucket))
+        with self.assertRaisesRegex(RuntimeError, "Unexpected fstab"):
+            ntis_history.without_archive_mount(original + f"/unrelated {bucket.directory} ext4 defaults 0 0\n", bucket)
 
 
 if __name__ == "__main__":

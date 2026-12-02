@@ -45,7 +45,11 @@ This only bypasses ODBC for account creation. `ERC Tools Server.exe` still needs
 
 ## National Highways NTIS Event Data
 
-The preferred online road source is the National Highways NTIS Event Data push feed. The hardened receiver in `deploy/ntis_receiver.py` stores every DATEX II publication, merges overlapping full-refresh partitions by stable record id, applies incremental lifecycle updates, and exposes a compact current snapshot on localhost. The ERC Tools Server polls that local snapshot and advances the client-facing source generation only when its contents change.
+The preferred online road source is the National Highways NTIS Event Data push feed. The receiver in `deploy/ntis_receiver.py` queues DATEX II event publications on disk, merges overlapping full-refresh partitions by stable record id, applies incremental lifecycle updates, and exposes a compact current snapshot on localhost. The ERC Tools Server polls that local snapshot and advances the client-facing source generation only when its contents change.
+
+The receiver uses Python 3.11 or later to commit event bodies to SQLite before acknowledging delivery. As each event is applied, it commits the current incident state and discards the original body together. Small receipts with a SHA-256 fingerprint detect repeated deliveries. A Network Model notification commits its receipt and marks location resolutions for refresh. If the shared volume falls below its free-space or file-slot reserve, the receiver returns HTTP 503 until there is room for new publications.
+
+The NTIS maintenance timer expires failed messages and deduplication receipts nightly using a five-day UTC window by default. Set **Failed Message Retention** in the ERC Tools Server panel to change the window. **Clear Older Failures** saves the window and requests the same job through `erc-ntis-history-request.path`. Maintenance discards old completed bodies and removes legacy folders and archive images once no pending message or retained failure needs them. Parser upgrades preserve the incident state and use subsequent feed updates. SQLite reuses freed space. Run `ntis_history.py` without `--apply` for a preview, or add `--days` to override the saved window for that run.
 
 The receiver recreates the former public Traffic England Alerts contract. **Unplanned Only** contains current, confirmed, non-completed `INCIDENT` and `CONGESTION` records with a general-public presentation, public road identity, and display coordinates. **All Events** additionally includes the other Traffic England categories and preserves the former public-page exception for unconfirmed roadworks. Raw NTIS records remain in the stored snapshot with explicit eligibility flags, but the internal public endpoint never returns them to the map, side panel, or notification checks.
 
@@ -74,6 +78,8 @@ The client login calls `POST /api/auth/login`. An HTTP `401 Unauthorized` means 
 - The selected Pod already has an active online session.
 - The account is disabled.
 - For non-login endpoints, the bearer token is missing, invalid, or expired.
+
+Observer is a recognised position below ERC. An Observer can sign in without choosing a physical Pod; the server assigns a private session identifier instead. Until ERC Tools permissions are configured through the Hub, the desktop shows an Observer holding screen and the server rejects Observer requests for ERC Tools data and actions. Both the updated server and desktop binaries are required for this behaviour.
 
 Use `ERC Tools Account Creator.exe` on the server side to create or update rows in `users`. It uses the same PBKDF2 password hashing as `ERC Tools Server.exe`.
 

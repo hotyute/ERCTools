@@ -1,0 +1,13 @@
+daily-tasks-release.tar: OK
+daily-tasks-base.sha256: OK
+src/RotaRepository.php: OK
+src/PermissionRepository.php: OK
+src/SiteEditorRepository.php: OK
+src/bootstrap.php: OK
+public/index.php: OK
+views/layout.php: OK
+Daily Tasks passed: effective Rota occupants, Powers, private checklists, completion, stale shifts, recurrence, and retries.
+Database backup and schema update completed.
+Daily Tasks passed: effective Rota occupants, Powers, private checklists, completion, stale shifts, recurrence, and retries.
+{"ok":true,"service":"erc-hub"}
+Daily Tasks published. Backup: /var/backups/erc-hub/patches/daily-tasks-20261108-3UVt7V

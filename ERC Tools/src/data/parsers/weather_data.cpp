@@ -537,7 +537,9 @@ struct MetOfficeWarningGeometry
     std::wstring id;
     std::wstring colour;
     std::wstring type;
-    std::vector<GeoPoint> polygon;
+    std::vector<WeatherWarningPolygon> polygons;
+    std::vector<GeoPoint> markerPoints;
+    std::vector<std::optional<GeoPoint>> areaAnchors;
     double latitude = 0.0;
     double longitude = 0.0;
     bool hasLocation = false;
@@ -595,37 +597,44 @@ static bool TryExtractCoordinatePair(const json& point, double& latOut, double& 
     return true;
 }
 
-static bool TryExtractPolygonRing(const json& coords, const std::wstring& type, std::vector<GeoPoint>& ringOut)
+static std::vector<GeoPoint> ExtractWarningRing(const json& coordinates)
 {
-    const json* ring = nullptr;
-    if (type == L"Polygon") {
-        if (coords.is_array() && !coords.empty() && coords[0].is_array())
-            ring = &coords[0];
-    }
-    else if (type == L"MultiPolygon") {
-        if (coords.is_array() && !coords.empty() && coords[0].is_array() && !coords[0].empty() && coords[0][0].is_array())
-            ring = &coords[0][0];
-    }
-
-    if (!ring)
-        return false;
+    if (!coordinates.is_array())
+        return {};
 
     std::vector<GeoPoint> points;
-    for (const json& item : *ring) {
+    points.reserve(coordinates.size());
+    for (const json& item : coordinates) {
         double lat = 0.0;
         double lon = 0.0;
         if (TryExtractCoordinatePair(item, lat, lon))
             points.push_back({ lat, lon });
     }
 
-    if (points.size() < 3)
-        return false;
-
-    ringOut = std::move(points);
-    return true;
+    return points;
 }
 
-static bool TryPolygonCentroid(const std::vector<GeoPoint>& ring, double& latOut, double& lonOut)
+static void AppendWarningPolygon(const json& coordinates, std::vector<WeatherWarningPolygon>& polygons)
+{
+    if (!coordinates.is_array() || coordinates.empty())
+        return;
+
+    WeatherWarningPolygon polygon;
+    polygon.exterior = ExtractWarningRing(coordinates.front());
+    if (polygon.exterior.size() < 3)
+        return;
+    for (size_t i = 1; i < coordinates.size(); ++i) {
+        auto ring = ExtractWarningRing(coordinates[i]);
+        if (ring.size() >= 3)
+            polygon.holes.push_back(std::move(ring));
+    }
+
+    // Multiple features may share one warning ID. Only discard exact duplicates.
+    if (std::find(polygons.begin(), polygons.end(), polygon) == polygons.end())
+        polygons.push_back(std::move(polygon));
+}
+
+static bool TryPolygonCentroid(const std::vector<GeoPoint>& ring, double& latOut, double& lonOut, double& areaOut)
 {
     if (ring.size() < 3)
         return false;
@@ -642,6 +651,7 @@ static bool TryPolygonCentroid(const std::vector<GeoPoint>& ring, double& latOut
         cy += (a.lat + b.lat) * cross;
     }
 
+    areaOut = std::abs(signedArea) * 0.5;
     if (std::abs(signedArea) > 1e-9) {
         signedArea *= 0.5;
         lonOut = cx / (6.0 * signedArea);
@@ -658,6 +668,118 @@ static bool TryPolygonCentroid(const std::vector<GeoPoint>& ring, double& latOut
     latOut = latSum / static_cast<double>(ring.size());
     lonOut = lonSum / static_cast<double>(ring.size());
     return IsValidMapCoordinate(latOut, lonOut);
+}
+
+template<typename Crossing>
+static void VisitWarningRingCrossings(const std::vector<GeoPoint>& ring, double latitude, Crossing addCrossing)
+{
+    if (ring.empty())
+        return;
+    const GeoPoint* previous = &ring.back();
+    for (const GeoPoint& point : ring) {
+        if ((previous->lat > latitude) != (point.lat > latitude)) {
+            addCrossing(previous->lon +
+                (point.lon - previous->lon) * (latitude - previous->lat) / (point.lat - previous->lat));
+        }
+        previous = &point;
+    }
+}
+
+static bool WarningPolygonContainsPoint(const WeatherWarningPolygon& polygon, const GeoPoint& point)
+{
+    const auto ringContainsPoint = [&](const std::vector<GeoPoint>& ring) {
+        bool inside = false;
+        VisitWarningRingCrossings(ring, point.lat, [&](double longitude) {
+            if (longitude > point.lon)
+                inside = !inside;
+        });
+        return inside;
+    };
+    return ringContainsPoint(polygon.exterior) &&
+        std::none_of(polygon.holes.begin(), polygon.holes.end(), ringContainsPoint);
+}
+
+static std::optional<GeoPoint> FindWarningInteriorAnchor(const WeatherWarningPolygon& polygon, const GeoPoint& centroid)
+{
+    if (WarningPolygonContainsPoint(polygon, centroid))
+        return centroid;
+
+    // A concave polygon's centroid can be outside the warning or in a hole.
+    // Pick the middle of a filled scanline interval, counting the holes too.
+    const auto extent = std::minmax_element(polygon.exterior.begin(), polygon.exterior.end(),
+        [](const GeoPoint& a, const GeoPoint& b) { return a.lat < b.lat; });
+    const double minLat = extent.first->lat;
+    const double maxLat = extent.second->lat;
+    double nextLat = maxLat;
+    for (const GeoPoint& point : polygon.exterior) {
+        if (point.lat > minLat)
+            nextLat = std::min(nextLat, point.lat);
+    }
+    std::vector<double> crossings;
+    for (double latitude : { (minLat + maxLat) * 0.5, (minLat + nextLat) * 0.5 }) {
+        crossings.clear();
+        const auto add = [&](double longitude) { crossings.push_back(longitude); };
+        VisitWarningRingCrossings(polygon.exterior, latitude, add);
+        for (const auto& hole : polygon.holes)
+            VisitWarningRingCrossings(hole, latitude, add);
+        std::sort(crossings.begin(), crossings.end());
+
+        double widest = 0.0;
+        std::optional<GeoPoint> anchor;
+        for (size_t i = 1; i < crossings.size(); i += 2) {
+            const double width = crossings[i] - crossings[i - 1];
+            if (width > widest) {
+                widest = width;
+                anchor = GeoPoint{ latitude, crossings[i - 1] + width * 0.5 };
+            }
+        }
+        if (anchor && WarningPolygonContainsPoint(polygon, *anchor))
+            return anchor;
+    }
+    return std::nullopt;
+}
+
+static void ResolveMetOfficeWarningAnchors(MetOfficeWarningGeometry& geometry)
+{
+    const bool multipart = geometry.polygons.size() > 1;
+    if (!multipart && geometry.hasLocation)
+        return;
+
+    // Preserve the representative marker for the single-marker map mode.
+    const bool needsLocation = !geometry.hasLocation;
+    double largestArea = -1.0;
+    if (multipart)
+        geometry.areaAnchors.reserve(geometry.polygons.size());
+    std::vector<bool> usedPoints(geometry.markerPoints.size(), false);
+    for (const auto& polygon : geometry.polygons) {
+        std::optional<GeoPoint> anchor;
+        if (multipart) {
+            // Point and Polygon features carry the same warning ID, but are not
+            // guaranteed to be interleaved or supplied in matching order.
+            for (size_t i = 0; i < geometry.markerPoints.size(); ++i) {
+                if (!usedPoints[i] && WarningPolygonContainsPoint(polygon, geometry.markerPoints[i])) {
+                    usedPoints[i] = true;
+                    anchor = geometry.markerPoints[i];
+                    break;
+                }
+            }
+        }
+        double area = 0.0;
+        if (!anchor || needsLocation) {
+            GeoPoint centroid;
+            if (TryPolygonCentroid(polygon.exterior, centroid.lat, centroid.lon, area) && !anchor)
+                anchor = FindWarningInteriorAnchor(polygon, centroid);
+        }
+        if (multipart)
+            geometry.areaAnchors.push_back(anchor);
+
+        if (needsLocation && anchor && area > largestArea) {
+            largestArea = area;
+            geometry.latitude = anchor->lat;
+            geometry.longitude = anchor->lon;
+            geometry.hasLocation = true;
+        }
+    }
 }
 
 static std::vector<MetOfficeWarningGeometry> ExtractMetOfficeWarningGeometries(const std::string& body)
@@ -730,20 +852,25 @@ static std::vector<MetOfficeWarningGeometry> ExtractMetOfficeWarningGeometries(c
                 double lat = 0.0;
                 double lon = 0.0;
                 if (TryExtractCoordinatePair(*coordsIt, lat, lon)) {
+                    const GeoPoint point{ lat, lon };
+                    if (std::find(geometry.markerPoints.begin(), geometry.markerPoints.end(), point) == geometry.markerPoints.end())
+                        geometry.markerPoints.push_back(point);
                     geometry.latitude = lat;
                     geometry.longitude = lon;
                     geometry.hasLocation = true;
                 }
             }
-            else if (geometry.polygon.empty()) {
-                TryExtractPolygonRing(*coordsIt, geomType, geometry.polygon);
+            else if (geomType == L"Polygon") {
+                AppendWarningPolygon(*coordsIt, geometry.polygons);
+            }
+            else if (geomType == L"MultiPolygon" && coordsIt->is_array()) {
+                for (const json& polygon : *coordsIt)
+                    AppendWarningPolygon(polygon, geometry.polygons);
             }
         }
 
-        for (MetOfficeWarningGeometry& geometry : geometries) {
-            if (!geometry.hasLocation && TryPolygonCentroid(geometry.polygon, geometry.latitude, geometry.longitude))
-                geometry.hasLocation = true;
-        }
+        for (MetOfficeWarningGeometry& geometry : geometries)
+            ResolveMetOfficeWarningAnchors(geometry);
     }
     catch (...) {
         geometries.clear();
@@ -764,15 +891,16 @@ static bool WeatherWarningGeometryMatches(const MetOfficeWarningGeometry& geomet
 
 static bool AssignMetOfficeWarningGeometry(
     WeatherWarningEvent& event,
-    const std::vector<MetOfficeWarningGeometry>& geometries,
+    std::vector<MetOfficeWarningGeometry>& geometries,
     std::vector<bool>& usedGeometries)
 {
     auto assignAt = [&](size_t index) {
-        const MetOfficeWarningGeometry& geometry = geometries[index];
+        MetOfficeWarningGeometry& geometry = geometries[index];
         usedGeometries[index] = true;
         if (!geometry.id.empty())
             event.id = geometry.id;
-        event.polygon = geometry.polygon;
+        event.polygons = std::move(geometry.polygons);
+        event.areaAnchors = std::move(geometry.areaAnchors);
         if (geometry.hasLocation) {
             event.latitude = geometry.latitude;
             event.longitude = geometry.longitude;

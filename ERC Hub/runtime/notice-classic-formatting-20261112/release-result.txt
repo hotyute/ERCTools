@@ -1,0 +1,10 @@
+
+notice-classic.tar: OK
+notice-classic-base.sha256: OK
+views/notice-board.php: OK
+public/assets/notice-board-views.js: OK
+public/assets/app.css: OK
+[12-Nov-2026 11:06:52] NOTICE: configuration file /etc/php/8.5/fpm/php-fpm.conf test is successful
+No syntax errors detected in /var/backups/erc-hub/patches/notice-classic-formatting-20261112-ikKtIl/release/views/notice-board.php
+{"ok":true,"service":"erc-hub"}
+Classic Notice Board formatting published. Backup: /var/backups/erc-hub/patches/notice-classic-formatting-20261112-ikKtIl

@@ -1,0 +1,135 @@
+#pragma once
+
+#include "map/map_overlay_ui.h"
+#include <array>
+
+enum class AllIncidentsTab : size_t
+{
+    Roads,
+    Earthquakes,
+    WeatherSystems,
+    WeatherWarnings,
+    Floods,
+    Count
+};
+
+struct AllIncidentsRow
+{
+    std::wstring id;
+    std::wstring title;
+    std::wstring subtitle;
+    std::wstring details;
+    std::wstring roadSeverity;
+    bool excluded = false;
+};
+
+// Display and interaction state only. MainWindow owns the filtered feeds and
+// handles requests to refresh a source or focus a selected incident.
+class AllIncidentsOverlay
+{
+public:
+    static constexpr size_t TabCount = static_cast<size_t>(AllIncidentsTab::Count);
+
+    enum class Action { None, Redraw, Close, Refresh, Select };
+    struct Request
+    {
+        Action action = Action::None;
+        AllIncidentsTab tab = AllIncidentsTab::Roads;
+        std::wstring id;
+    };
+
+    struct RowTarget
+    {
+        AllIncidentsTab tab = AllIncidentsTab::Count;
+        std::wstring id;
+        bool excluded = false;
+    };
+
+    struct SeverityBrushes
+    {
+        ID2D1Brush* severe;
+        ID2D1Brush* moderate;
+        ID2D1Brush* minor;
+        ID2D1Brush* unknown;
+    };
+
+    void Show();
+    void Hide();
+    bool Visible() const { return m_visible; }
+    void SetRows(AllIncidentsTab tab, std::vector<AllIncidentsRow> rows);
+
+    void SetPosition(float x, float y);
+    float OffsetX() const { return m_x; }
+    float OffsetY() const { return m_y; }
+
+    D2D1_RECT_F Bounds(int width, int height) const;
+    bool HitTest(int width, int height, int x, int y) const;
+    RowTarget HitTestRow(int width, int height, int x, int y) const;
+    Request PointerDown(int width, int height, int x, int y, MapOverlayUiRenderer& ui);
+    bool PointerMove(int width, int height, int x, int y, MapOverlayUiRenderer& ui);
+    bool EndPointer(); // True if the panel was moved.
+    bool Scroll(int width, int height, int x, int y, short delta, MapOverlayUiRenderer& ui);
+    Request KeyDown(int width, int height, WPARAM key);
+    void Draw(int width, int height, POINT hover, bool pressed,
+        ID2D1RenderTarget* target, MapOverlayUiRenderer& ui, const SeverityBrushes& severityBrushes);
+
+private:
+    static constexpr size_t NoRow = static_cast<size_t>(-1);
+    enum class Drag { None, Panel, List, Details };
+
+    struct TabState
+    {
+        std::vector<AllIncidentsRow> rows;
+        size_t selected = NoRow;
+        float listScroll = 0.0f;
+        float detailsScroll = 0.0f;
+    };
+
+    struct Layout
+    {
+        D2D1_RECT_F panel{};
+        D2D1_RECT_F title{};
+        D2D1_RECT_F close{};
+        D2D1_RECT_F toggle{};
+        D2D1_RECT_F refresh{};
+        std::array<D2D1_RECT_F, TabCount> tabs{};
+        D2D1_RECT_F list{};
+        D2D1_RECT_F listTrack{};
+        D2D1_RECT_F detailsTitle{};
+        D2D1_RECT_F details{};
+        D2D1_RECT_F detailsTrack{};
+        bool canExpand = false;
+        bool expanded = false;
+    };
+
+    struct ScrollRange
+    {
+        D2D1_RECT_F viewport{};
+        D2D1_RECT_F track{};
+        float content = 0.0f;
+        float Maximum() const;
+    };
+
+    Layout Arrange(int width, int height, bool boundsOnly = false) const;
+    TabState& ActiveTab() { return m_tabs[m_tab]; }
+    const TabState& ActiveTab() const { return m_tabs[m_tab]; }
+    size_t RowAtPoint(const Layout& layout, int x, int y) const;
+    float DetailsHeight(float width, MapOverlayUiRenderer& ui);
+    ScrollRange GetScrollRange(const Layout& layout, Drag kind, MapOverlayUiRenderer& ui);
+    float& ScrollOffset(Drag kind);
+    bool MoveScrollbar(const ScrollRange& range, float y, float& offset) const;
+    Request SelectRow(size_t row, const Layout& layout);
+
+    std::array<TabState, TabCount> m_tabs;
+    size_t m_tab = 0;
+    float m_x = 0.0f;
+    float m_y = 0.0f;
+    float m_detailsWidth = -1.0f;
+    float m_detailsHeight = 0.0f;
+    Drag m_drag = Drag::None;
+    POINT m_lastPointer{};
+    float m_thumbOffset = 0.0f;
+    bool m_moved = false;
+    bool m_visible = false;
+    bool m_collapsed = false;
+};

@@ -1,0 +1,473 @@
+(() => {
+  'use strict';
+
+  const hub = window.ERCHub;
+  const root = document.querySelector('[data-daily-tasks]');
+  if (!hub || !root) return;
+
+  const apiPath = '/api/daily-tasks';
+  const list = root.querySelector('[data-daily-list]');
+  const notice = root.querySelector('[data-daily-error]');
+  const create = root.querySelector('[data-daily-new]');
+  const refresh = root.querySelector('[data-daily-refresh]');
+  const editor = document.querySelector('[data-daily-editor]');
+  const form = editor?.querySelector('form');
+  const formError = form?.querySelector('[data-daily-form-error]');
+  let board = JSON.parse(document.getElementById('daily-task-initial').textContent);
+  let editing = null;
+  let busy = false;
+
+  const recurring = board.view === 'recurring';
+  const team = board.view === 'team';
+  const calendar = board.layout === 'calendar';
+  const weekdayPicker = form?.querySelector('[data-daily-weekdays]');
+  const weekdayChoices = weekdayPicker ? [...weekdayPicker.querySelectorAll('input')] : [];
+  const weekdayNames = weekdayChoices.map(input => input.nextElementSibling.textContent);
+  const repeatUnits = { daily: 'day', weekly: 'week', monthly: 'month' };
+  const repeatHelp = {
+    daily: 'The interval counts calendar days.',
+    weekly: 'Weeks run from Monday to Sunday.',
+    monthly: 'Months without the chosen date are skipped.',
+  };
+  const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: board.timezone });
+  const timeFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: board.timezone });
+  const dayLabel = day => dayFormat.format(new Date(day + 'T12:00:00Z'));
+  const timeLabel = time => timeFormat.format(new Date(time.replace(' ', 'T') + 'Z'));
+  const shiftKey = shift => [shift.staff_id, shift.assignee_user_id, shift.shift_type_id].join('-');
+  const states = { pending: 'Outstanding', completed: 'Completed', rota_changed: 'Rota Changed', cancelled: 'Cancelled' };
+
+  function node(tag, className, value) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (value !== undefined) element.textContent = value;
+    return element;
+  }
+
+  function action(label, name, key = '') {
+    const button = node('button', 'button ghost small', label);
+    button.type = 'button';
+    button.dataset.dailyAction = name;
+    button.dataset.key = key;
+    return button;
+  }
+
+  function showMessage(target, message) {
+    target.textContent = message;
+    target.hidden = message === '';
+  }
+
+  function canCreate() {
+    return board.can_manage && !calendar
+      && (recurring ? board.shift_types.length > 0 : board.date >= board.today && board.shifts.length > 0);
+  }
+
+  function setBusy(value) {
+    busy = value;
+    root.setAttribute('aria-busy', String(value));
+    refresh.disabled = value;
+    if (create) create.disabled = value || !canCreate();
+    if (form) form.querySelector('[data-daily-save]').disabled = value;
+  }
+
+  function summary() {
+    const counts = { pending: 0, completed: 0, rota_changed: 0, cancelled: 0 };
+    for (const task of board.tasks) counts[task.status]++;
+    const total = counts.completed + counts.pending + counts.rota_changed;
+    root.querySelector('[data-daily-summary]').hidden = total === 0;
+    root.querySelector('[data-daily-progress-text]').textContent = `${counts.completed} of ${total} completed`;
+    root.querySelector('[data-daily-needs-review]').textContent = counts.rota_changed ? `${counts.rota_changed} with a Rota change` : '';
+    const progress = root.querySelector('[data-daily-progress]');
+    progress.max = total || 1;
+    progress.value = counts.completed;
+  }
+
+  function taskRow(task) {
+    const row = node('li', `daily-task-row daily-task-${task.status}`);
+    const content = node(team ? 'div' : 'label', 'daily-task-content');
+    if (!team) {
+      const checkbox = node('input', 'daily-task-check');
+      checkbox.type = 'checkbox';
+      checkbox.checked = task.status === 'completed';
+      checkbox.disabled = !task.can_check;
+      checkbox.dataset.dailyCheck = task.key;
+      checkbox.setAttribute('aria-label', task.title);
+      content.append(checkbox);
+    }
+
+    const details = node('span', 'daily-task-details');
+    const title = node('span', 'daily-task-title', task.title);
+    if (task.rule_id !== null) title.append(node('span', 'daily-task-repeat', 'Recurring'));
+    details.append(title);
+    if (task.instructions) details.append(node('span', 'daily-task-instructions', task.instructions));
+    if (task.completed_at) details.append(node('small', 'daily-task-completion-time', `Checked off ${timeLabel(task.completed_at)}`));
+    content.append(details);
+    row.append(content);
+
+    const controls = node('div', 'daily-task-row-actions');
+    const label = task.status === 'pending' && board.date > board.today ? 'Scheduled' : states[task.status];
+    controls.append(node('span', `daily-task-status status-${task.status}`, label));
+    if (task.can_edit && board.shifts.length) controls.append(action('Edit', 'edit-task', task.key));
+    if (task.can_cancel) controls.append(action('Cancel Task', 'cancel-task', task.key));
+    row.append(controls);
+    return row;
+  }
+
+  function renderShifts() {
+    summary();
+    const groups = new Map(board.shifts.map(shift => [shiftKey(shift), { shift, active: true, tasks: [] }]));
+    for (const task of board.tasks) {
+      const key = shiftKey(task);
+      if (!groups.has(key)) groups.set(key, { shift: task, active: false, tasks: [] });
+      groups.get(key).tasks.push(task);
+    }
+    if (!groups.size) {
+      list.append(node('p', 'daily-task-empty', team
+        ? 'No linked employees are on a Day or Night shift for this date.'
+        : 'You have no shift tasks on this Rota date.'));
+      return;
+    }
+    for (const [key, group] of groups) {
+      const { shift, active, tasks } = group;
+      const card = node('section', 'daily-task-shift');
+      const heading = node('header', 'daily-task-shift-head');
+      const identity = node('div', 'daily-task-shift-identity');
+      const code = node('span', 'daily-task-shift-code', shift.shift_code);
+      const name = node('div');
+      name.append(node('h4', '', team ? shift.assignee_name : shift.shift_name));
+      if (team || !active) name.append(node('p', '', team && active ? shift.shift_name : 'Recorded Shift'));
+      identity.append(code, name);
+      heading.append(identity);
+      const actions = node('div', 'daily-task-row-actions');
+      const openTasks = tasks.filter(task => task.status !== 'cancelled');
+      if (openTasks.length) {
+        const done = openTasks.filter(task => task.status === 'completed').length;
+        actions.append(node('span', 'daily-task-count', `${done}/${openTasks.length} Complete`));
+      }
+      if (team && active && board.date >= board.today) actions.append(action('Assign Task', 'new-task', key));
+      heading.append(actions);
+      card.append(heading);
+      if (tasks.length) {
+        const checklist = node('ul', 'daily-task-checklist');
+        for (const task of tasks) checklist.append(taskRow(task));
+        card.append(checklist);
+      } else {
+        card.append(node('p', 'daily-task-empty', 'No tasks assigned to this shift.'));
+      }
+      list.append(card);
+    }
+  }
+
+  function renderRules() {
+    if (!board.rules.length) {
+      list.append(node('p', 'daily-task-empty', 'There are no active or scheduled recurring assignments.'));
+      return;
+    }
+    for (const rule of board.rules) {
+      const card = node('article', 'daily-task-rule');
+      const copy = node('div', 'daily-task-rule-copy');
+      copy.append(node('h4', '', rule.title));
+      const shift = rule.shift_name || 'Rota Shift Type';
+      const dates = rule.ends_on ? `${dayLabel(rule.starts_on)} to ${dayLabel(rule.ends_on)}` : `From ${dayLabel(rule.starts_on)}`;
+      const { frequency, interval, weekdays, month_day: monthDay } = rule.schedule;
+      const cadence = interval === 1
+        ? frequency[0].toUpperCase() + frequency.slice(1)
+        : `Every ${interval} ${repeatUnits[frequency]}s`;
+      let days = 'All Days';
+      if (frequency === 'monthly') days = `Day ${monthDay}`;
+      else if (weekdays.length < weekdayNames.length) days = weekdays.map(day => weekdayNames[day - 1]).join(', ');
+      copy.append(node('p', 'daily-task-rule-schedule', `${cadence} · ${days} · ${shift} · ${dates}`));
+      if (rule.instructions) copy.append(node('p', 'daily-task-instructions', rule.instructions));
+      const actions = node('div', 'daily-task-row-actions');
+      const future = rule.starts_on > board.today;
+      const endsToday = rule.ends_on === board.today;
+      actions.append(node('span', 'daily-task-status status-pending', future ? 'Scheduled' : endsToday ? 'Ends Today' : 'Active'));
+      if (!endsToday) {
+        actions.append(action('Edit', 'edit-rule', String(rule.id)));
+        actions.append(action(future ? 'Cancel Schedule' : 'End After Today', 'stop-rule', String(rule.id)));
+      }
+      card.append(copy, actions);
+      list.append(card);
+    }
+  }
+
+  function renderCalendar() {
+    const month = board.date.slice(0, 7);
+    const first = new Date(month + '-01T12:00:00Z');
+    const last = new Date(first);
+    last.setUTCMonth(first.getUTCMonth() + 1, 0);
+    const offset = (first.getUTCDay() + 6) % 7;
+    const days = last.getUTCDate();
+    const cellCount = Math.ceil((offset + days) / 7) * 7;
+    const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeZone: board.timezone });
+    const table = node('table', 'daily-task-calendar');
+    table.setAttribute('aria-labelledby', 'daily-task-board-heading');
+    const header = table.createTHead().insertRow();
+    for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+      const heading = node('th', '', day.slice(0, 3));
+      heading.scope = 'col';
+      heading.setAttribute('aria-label', day);
+      header.append(heading);
+    }
+
+    const body = table.createTBody();
+    for (let index = 0; index < cellCount; index++) {
+      if (index % 7 === 0) body.insertRow();
+      const cell = body.rows[body.rows.length - 1].insertCell();
+      const day = index - offset + 1;
+      if (day < 1 || day > days) {
+        cell.className = 'daily-task-calendar-blank';
+        continue;
+      }
+      const date = month + '-' + String(day).padStart(2, '0');
+      const progress = board.days[date];
+      const link = node('a', 'daily-task-calendar-day');
+      link.href = hub.url('/resources/daily-tasks?' + new URLSearchParams({ view: board.view, date }));
+      link.dataset.dailyCalendarDate = date;
+      let label = dateFormat.format(new Date(date + 'T12:00:00Z'));
+      label += progress ? `, ${progress.completed} of ${progress.total} completed` : ', no tasks assigned';
+      if (progress?.rota_changed) label += `, ${progress.rota_changed} with a Rota change`;
+      link.setAttribute('aria-label', label);
+      if (date === board.date) link.classList.add('is-selected');
+      if (date === board.today) {
+        link.classList.add('is-today');
+        link.setAttribute('aria-current', 'date');
+      }
+
+      const top = node('div', 'daily-task-calendar-top');
+      top.append(node('span', 'daily-task-calendar-number', day));
+      if (progress) {
+        const badge = node('span', 'daily-task-calendar-count', `${progress.completed}/${progress.total}`);
+        if (progress.completed === progress.total) badge.classList.add('is-complete');
+        if (progress.rota_changed) {
+          badge.classList.add('has-rota-change');
+          badge.title = 'Rota change';
+        }
+        top.append(badge);
+      }
+      link.append(top);
+      if (progress?.titles.length) {
+        const titles = node('ul', 'daily-task-calendar-titles');
+        for (const title of progress.titles) titles.append(node('li', '', title));
+        link.append(titles);
+      }
+      cell.append(link);
+    }
+    list.append(table);
+  }
+
+  function render(focusKey = '') {
+    list.replaceChildren();
+    if (recurring) renderRules();
+    else if (calendar) renderCalendar();
+    else renderShifts();
+    if (create) create.disabled = busy || !canCreate();
+    if (focusKey) {
+      [...list.querySelectorAll('[data-daily-check]')].find(input => input.dataset.dailyCheck === focusKey)?.focus({ preventScroll: true });
+    }
+  }
+
+  async function reload(focusKey) {
+    const query = new URLSearchParams({ date: board.date, view: board.view, layout: board.layout });
+    const response = await hub.api(apiPath + '?' + query);
+    board = response.data;
+    render(focusKey);
+  }
+
+  async function mutate(path, body, { focusKey, fromEditor = false, success } = {}) {
+    if (busy) return false;
+    showMessage(notice, '');
+    if (fromEditor) showMessage(formError, '');
+    setBusy(true);
+    try {
+      await hub.api(apiPath + path, { method: 'POST', body });
+    } catch (error) {
+      if (error.status === 409) {
+        try { await reload(focusKey); } catch { /* Keep the current view and show the conflict. */ }
+      }
+      showMessage(fromEditor ? formError : notice, error.message);
+      setBusy(false);
+      return false;
+    }
+    if (fromEditor) hub.closeDialog(editor);
+    if (success) hub.toast(success, '', 'success');
+    try {
+      await reload(focusKey);
+    } catch {
+      showMessage(notice, 'Saved. Use Refresh to load the latest checklist.');
+    } finally {
+      setBusy(false);
+    }
+    return true;
+  }
+
+  function updateScheduleFields() {
+    const { frequency, repeat_interval: interval, month_day: monthDay, starts_on: startsOn } = form.elements;
+    const monthly = frequency.value === 'monthly';
+    weekdayPicker.hidden = monthly;
+    weekdayPicker.disabled = monthly;
+    monthDay.closest('label').hidden = !monthly;
+    monthDay.disabled = !monthly;
+    if (monthly && !monthDay.value && startsOn.value) monthDay.value = Number(startsOn.value.slice(-2));
+    const unit = repeatUnits[frequency.value];
+    form.querySelector('[data-daily-repeat-unit]').textContent = Number(interval.value) === 1 ? unit : unit + 's';
+    form.querySelector('[data-daily-schedule-help]').textContent = repeatHelp[frequency.value];
+  }
+
+  function openEditor(record, selectedShift = '') {
+    if (!form || busy || !canCreate()) return;
+    editing = record;
+    form.reset();
+    showMessage(formError, '');
+    form.querySelector('h2').textContent = record
+      ? (recurring ? 'Edit Recurring Task' : 'Edit Task') : (recurring ? 'New Recurring Task' : 'Assign Task');
+    form.elements.title.value = record?.title || '';
+    form.elements.instructions.value = record?.instructions || '';
+    const context = form.querySelector('[data-daily-editor-context]');
+    if (recurring) {
+      const today = new Date(board.today + 'T12:00:00Z');
+      today.setUTCDate(today.getUTCDate() + 1);
+      const activeRule = record && record.starts_on <= board.today;
+      const firstDay = activeRule ? today.toISOString().slice(0, 10) : board.today;
+      form.elements.starts_on.min = firstDay;
+      form.elements.starts_on.value = activeRule ? firstDay : record?.starts_on || firstDay;
+      form.elements.ends_on.min = form.elements.starts_on.value;
+      form.elements.ends_on.value = record?.ends_on || '';
+      form.elements.shift_type_id.replaceChildren(
+        new Option('Choose a working shift type', ''),
+        ...board.shift_types.map(type => new Option(`${type.name} (${type.code})`, type.id))
+      );
+      form.elements.shift_type_id.value = record ? String(record.shift_type_id) : '';
+      if (record?.schedule) {
+        const schedule = record.schedule;
+        form.elements.frequency.value = schedule.frequency;
+        form.elements.repeat_interval.value = schedule.interval;
+        form.elements.month_day.value = schedule.month_day ?? '';
+        if (schedule.frequency !== 'monthly') {
+          for (const day of weekdayChoices) day.checked = schedule.weekdays.includes(Number(day.value));
+        }
+      }
+      updateScheduleFields();
+      context.textContent = activeRule ? 'Choose when these changes should take effect.' : 'Creates one task per matching Rota shift on the scheduled dates.';
+    } else {
+      form.elements.shift.replaceChildren(
+        new Option('Choose a Rota shift', ''),
+        ...board.shifts.map(shift => new Option(`${shift.assignee_name} · ${shift.shift_name} (${shift.shift_code})`, shiftKey(shift)))
+      );
+      form.elements.shift.value = record ? shiftKey(record) : selectedShift;
+      context.textContent = dayLabel(board.date);
+    }
+    hub.showDialog(editor);
+  }
+
+  if (recurring) {
+    form.elements.starts_on.addEventListener('change', () => {
+      form.elements.ends_on.min = form.elements.starts_on.value;
+      updateScheduleFields();
+    });
+    form.elements.frequency.addEventListener('change', updateScheduleFields);
+    form.elements.repeat_interval.addEventListener('input', updateScheduleFields);
+  }
+
+  form?.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy) return;
+    const fields = new FormData(form);
+    const input = { title: fields.get('title'), instructions: fields.get('instructions') };
+    const path = recurring ? '/rules' : '/tasks';
+    if (recurring) {
+      const frequency = fields.get('frequency');
+      const weekdays = fields.getAll('weekdays').map(Number);
+      if (frequency !== 'monthly' && !weekdays.length) {
+        showMessage(formError, 'Choose at least one day of the week.');
+        weekdayChoices[0].focus();
+        return;
+      }
+      Object.assign(input, {
+        shift_type_id: fields.get('shift_type_id'), starts_on: fields.get('starts_on'), ends_on: fields.get('ends_on'),
+        schedule: {
+          frequency, interval: Number(fields.get('repeat_interval')), weekdays,
+          month_day: frequency === 'monthly' ? Number(fields.get('month_day')) : null,
+        },
+      });
+    } else {
+      const shift = board.shifts.find(item => shiftKey(item) === fields.get('shift'));
+      if (!shift) {
+        showMessage(formError, 'Choose an employee’s working shift.');
+        return;
+      }
+      Object.assign(input, {
+        staff_id: shift.staff_id, shift_date: board.date,
+        assignee_user_id: shift.assignee_user_id, shift_type_id: shift.shift_type_id,
+      });
+    }
+    if (editing) input.version = editing.version;
+    await mutate(path + (editing ? '/' + editing.id : ''), input, { fromEditor: true, success: 'Task Saved' });
+  });
+
+  editor?.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  editor?.addEventListener('click', event => {
+    if (busy && (event.target === editor || event.target.closest('[data-dialog-close]'))) event.stopImmediatePropagation();
+  }, true);
+
+  create?.addEventListener('click', () => openEditor(null));
+  refresh.addEventListener('click', async () => {
+    if (busy) return;
+    setBusy(true);
+    showMessage(notice, '');
+    try { await reload(); }
+    catch (error) { showMessage(notice, error.message); }
+    finally { setBusy(false); }
+  });
+
+  list.addEventListener('change', async event => {
+    const checkbox = event.target.closest('[data-daily-check]');
+    if (!checkbox) return;
+    const task = board.tasks.find(item => item.key === checkbox.dataset.dailyCheck);
+    if (!task) return;
+    const checked = task.status === 'completed';
+    if (busy || !task.can_check) {
+      checkbox.checked = checked;
+      return;
+    }
+    checkbox.disabled = true;
+    const body = task.id === null
+      ? { rule_id: task.rule_id, staff_id: task.staff_id, shift_date: board.date }
+      : { id: task.id };
+    const saved = await mutate('/complete', { ...body, completed: checkbox.checked, version: task.version }, { focusKey: task.key });
+    if (!saved && checkbox.isConnected) checkbox.checked = checked;
+    if (checkbox.isConnected) checkbox.disabled = saved;
+  });
+
+  list.addEventListener('click', async event => {
+    const button = event.target.closest('[data-daily-action]');
+    if (!button || busy) return;
+    const key = button.dataset.key;
+    const operation = button.dataset.dailyAction;
+    if (operation === 'new-task') {
+      openEditor(null, key);
+      return;
+    }
+    const record = recurring ? board.rules.find(rule => String(rule.id) === key) : board.tasks.find(task => task.key === key);
+    if (!record) return;
+    if (operation === 'edit-task' || operation === 'edit-rule') {
+      openEditor(record);
+      return;
+    }
+    if (operation === 'cancel-task' && await hub.confirm({
+      title: 'Cancel This Task?', message: record.title, confirmLabel: 'Cancel Task', danger: true,
+    })) {
+      await mutate('/tasks/' + record.id + '/cancel', { version: record.version }, { success: 'Task Cancelled' });
+    }
+    if (operation === 'stop-rule') {
+      const future = record.starts_on > board.today;
+      if (await hub.confirm({
+        title: future ? 'Cancel This Schedule?' : 'End This Recurring Task After Today?',
+        message: record.title, confirmLabel: future ? 'Cancel Schedule' : 'End After Today', danger: true,
+      })) {
+        await mutate('/rules/' + record.id + '/stop', { version: record.version }, { success: 'Schedule Updated' });
+      }
+    }
+  });
+
+  render();
+})();

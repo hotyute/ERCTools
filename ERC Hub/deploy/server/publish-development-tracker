@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly admin_config="/home/sam/Desktop/ERC Files/server/server_config.json"
+readonly -a files=(src/DevelopmentTrackerRepository.php views/development-tracker.php public/assets/development-tracker.js public/assets/development-tracker.css database/migrations/20261027-development-tracker.sql src/PermissionRepository.php src/ObserverAccess.php src/LiveUpdateRepository.php src/SiteEditorRepository.php src/HubSearchRepository.php src/NotificationRepository.php views/layout.php src/bootstrap.php public/index.php)
+readonly -a modes=(0640 0640 0644 0644 0640 0640 0640 0640 0640 0640 0640 0640 0640 0640)
+readonly -a previous_hashes=(
+    absent
+    absent
+    absent
+    absent
+    absent
+    a5e0d0c5e19cc5960b97d18637ebaba5a26ea067c4d9c912b8e15a22b0e5faa3
+    3f81fb27e3d3d6ba945e99a0349d9a642d8f172f2010c242bcfdd7494f7c8885
+    14b2b974fee87b49320c34dda21eeae6e33c8af368d5355caa83f3ef385efe1c
+    8b71ce6d639b9ca713f14ddba35174c677243fe1242f002355461a7be49e7d4a
+    1d29e7394d0b8c51e6b22803abc0efd50143a271d0d6cd2edbd0d27c13df6bee
+    07364d3776cdc22bfdf03187a9185298093a447d45967ed77c0e778ff7decab3
+    c32646a04a5040cd99d49841293c07e92b32373cad0d3226312587fc249d4680
+    17006fe520d4afe1e8b0b39f1921f0c5ce12829e469880adde893db680264e36
+    4bc16d92e658959aa0d919612f8b1955e972bb57426f2a3b9e40ab5c86f13d88
+)
+readonly -a expected_hashes=(
+    6bf501a3905a575215c32e8c68fb3a2aaad39e3d67baa7cbe0e38a9334893e36
+    294da2f40045929d3843fe5719f5b38a43893d42d53527a0facebee2ed07e5d7
+    2f51fff39d1a52f23dcf338ad7fe9f430671717e5aa46cf63597f46d413ca050
+    382bc1fc04a04e13a485c56f35edc678f4bac73a5a72ab82e935716d3284cbea
+    08c1714f50f84a91a4bf3ff8a5bf8e6e6dacbbc10afbce41ed0d7fbc5f664e5f
+    2fb10c6a73c6c2c487be75d308d9ce84439654272f1ef8f56af302850b49c938
+    7b5bda91ca833abea9f5f03868221ee10c82f3c9c977d0912127ea0b07980d6c
+    0a64404e29b8512e3b564ce1ffc5d57955106d4863002e59bef3f2dcc94ce2dd
+    63a21ddb392adbe7b8701527c869f9350ad1414e27a813672c43bb44c89e109f
+    42588818545805e744ff8c0963649748077083400251609723d1da6565ffd58b
+    f2738c82e31c57e71197b05ede5f88a35b7a89a81df18076e835d8568a606a50
+    5036e1541f8a46fd0af3fd2af57b01df33fa792a6636ffa7da4add19848d833c
+    9ef3488c641da945d1909944c7c0567ec90473b0c77be452b267af3996e36249
+    e0e662379a556a3d46fa26ad8ae074ef605bf3c87843bf3a2610e11bb1a77496
+)
+readonly -a helpers=(development-migration.sql development-apply-schema.php development-test-mysql.php development-tracker-cases.php)
+readonly -a helper_hashes=(
+    08c1714f50f84a91a4bf3ff8a5bf8e6e6dacbbc10afbce41ed0d7fbc5f664e5f
+    dafab232b1793afd4c9fa1853355c836d263da35220b9811b068225f709f7538
+    152d7b7522c2a5c1bfba6b29eed3942ef4a5b039026c147e77aa37fca1b49e59
+    05a30d3c4519861a9d8aef3d61071d66a62767e4023b5d661672f00d5ec84262
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+declare -a existed=()
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/development-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    [[ ! -L "$target/$file" ]] || exit 65
+    if [[ -f "$target/$file" ]]; then
+        existed[$index]=1
+        current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+        [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+        # Accept the initial same-day release for the narrow-header polish.
+        if [[ "$file" == public/assets/development-tracker.css && "$current_hash" == 161b19f6dd644a97318420fa1208b7508718938c4cd3dcb1d94d9915179a27cd ]]; then already_live=0; continue; fi
+        [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    else
+        existed[$index]=0
+        [[ ! -e "$target/$file" && "${previous_hashes[$index]}" == absent ]] || exit 65
+    fi
+    already_live=0
+done
+for index in "${!helpers[@]}"; do
+    source=$upload/${helpers[$index]}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${helper_hashes[$index]}" ]] || exit 65
+done
+if [[ "$already_live" == 1 ]]; then
+    php "$upload/development-test-mysql.php" "$target" /etc/erc-hub/config.php "$admin_config" --installed
+    echo 'Checked Development Tracker is already live.'
+    exit 0
+fi
+for file in "${files[@]}"; do if [[ "$file" == *.php ]]; then php -l "$upload/development-${file##*/}"; fi; done
+php -l "$upload/development-test-mysql.php"
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/development-tracker-20261027-XXXXXX)
+install -d -m 0700 "$backup/check"
+cp -a "$target/src" "$backup/check/src"
+for file in "${files[@]}"; do
+    if [[ "$file" == src/* ]]; then install -m 0640 "$upload/development-${file##*/}" "$backup/check/$file"; fi
+done
+# Connection-private temporary tables only; never insert test requests into the live tracker.
+php "$upload/development-test-mysql.php" "$backup/check" /etc/erc-hub/config.php "$admin_config"
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            file=${files[$index]}
+            if [[ "${existed[$index]}" == 1 ]]; then
+                install -o root -g www-data -m "${modes[$index]}" "$backup/$file" "${staged[$index]}"
+                mv -T "${staged[$index]}" "$target/$file"
+            elif [[ -f "$target/$file" ]]; then
+                mv -T "$target/$file" "$backup/failed-${file##*/}"
+            fi
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Development Tracker deployment failed; original code retained/restored. Additive tracker tables are retained if created. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+[[ -d "$target/database" && ! -L "$target/database" && ! -L "$target/database/migrations" ]] || exit 65
+install -d -o root -g www-data -m 0750 "$target/database/migrations"
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    if [[ "${existed[$index]}" == 1 ]]; then cp -a "$target/$file" "$backup/$file"; fi
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-development-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/development-${file##*/}" "${staged[$index]}"
+done
+install -m 0600 "$upload/development-migration.sql" "$backup/migration.sql"
+php "$upload/development-apply-schema.php" "$admin_config" "$backup/migration.sql" "$backup/database.sql"
+chmod 0600 "$backup/database.sql"
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+php "$upload/development-test-mysql.php" "$target" /etc/erc-hub/config.php "$admin_config" --installed
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nDevelopment Tracker deployed. Existing module records were not changed; no test requests entered the live tracker.\nBackup: %s\n' "$backup"

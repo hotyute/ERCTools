@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+domain_config_source=${1:-}
+if [[ -z "$domain_config_source" || ! -f "$domain_config_source" ]]; then
+    echo 'Usage: setup-erc-hub-domain NGINX_CONFIG' >&2
+    exit 64
+fi
+
+domain_config=/etc/nginx/sites-available/erc-hub-domain
+enabled_config=/etc/nginx/sites-enabled/erc-hub-domain
+backup_root=/var/backups/erc-hub/nginx
+timestamp=$(date -u +%Y%m%d-%H%M%S)
+
+install -d -m 750 "$backup_root"
+if [[ -f "$domain_config" ]]; then
+    cp -a "$domain_config" "$backup_root/erc-hub-domain.$timestamp.conf"
+fi
+
+install -o root -g root -m 644 "$domain_config_source" "$domain_config"
+ln -sfn "$domain_config" "$enabled_config"
+
+nginx -t
+systemctl reload nginx
+
+if ! certbot plugins 2>/dev/null | grep -q '\* nginx'; then
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y python3-certbot-nginx
+fi
+
+certbot --nginx \
+    --non-interactive \
+    --agree-tos \
+    --redirect \
+    --cert-name erchub.co.uk \
+    -d erchub.co.uk \
+    -d www.erchub.co.uk
+
+nginx -t
+systemctl reload nginx
+systemctl enable --now certbot.timer >/dev/null
+
+curl --fail --silent --show-error --max-time 15 https://erchub.co.uk/health >/dev/null
+curl --fail --silent --show-error --max-time 15 https://www.erchub.co.uk/health >/dev/null
+
+echo 'ERC Hub domain and HTTPS configured successfully.'

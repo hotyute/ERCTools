@@ -1,0 +1,1 @@
+sam ALL=(root) NOPASSWD: /usr/local/sbin/publish-erc-hub

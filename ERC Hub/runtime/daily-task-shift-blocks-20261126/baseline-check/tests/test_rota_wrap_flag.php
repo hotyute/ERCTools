@@ -1,0 +1,23 @@
+<?php
+declare(strict_types=1);
+ob_start(); require __DIR__ . '/test_rota_position_accounts.php'; ob_end_clean();
+$db->exec('DROP TRIGGER reject_position_audit'); $reset();
+$payload = ['staff_id'=>101,'date'=>$today,'kind'=>'shift','type_code'=>'D','display_code'=>'D/SS/CS/E','text_size_px'=>16,'note'=>'Keep note','confirmed'=>true];
+$default = $repo->saveCell($payload, $manager);
+$check($default['wrap_text'] === true, 'Existing entries must default to wrapped display codes.');
+$off = $repo->saveCell($payload + ['wrap_text'=>false], $manager);
+$check($off['wrap_text'] === false && (int) $db->query("SELECT wrap_text FROM rota_entries WHERE staff_id=101 AND shift_date='$today'")->fetchColumn() === 0, 'Disabling wrap must persist and return a boolean.');
+$legacy = $repo->saveEntry($payload, $manager);
+$check($legacy['wrap_text'] === false, 'Older clients must not reset an existing wrap preference when they omit the field.');
+$month = $repo->month(substr($today,0,7), $manager);
+$check($month['entries']['101:'.$today]['wrap_text'] === false, 'Reloads and snapshots must preserve wrap-off.');
+$on = $repo->saveCell(array_replace($payload,['wrap_text'=>true]), $manager);
+$check($on['wrap_text'] === true && $on['display_code'] === 'D/SS/CS/E' && $on['note'] === 'Keep note' && $on['text_size_px'] === 16, 'Re-enabling wrap must not alter code, size or notes.');
+$new = $repo->saveCell(array_replace($payload,['date'=>$offset(2)]), $manager);
+$check($new['wrap_text'] === true, 'New entries must default to wrap-on.');
+$batch = $repo->saveCells([array_replace($payload,['wrap_text'=>false]),array_replace($payload,['date'=>$offset(2),'wrap_text'=>false])], $manager);
+$check(count($batch) === 2 && !$batch[0]['wrap_text'] && !$batch[1]['wrap_text'], 'Batch copy, paste and history operations must retain wrap-off.');
+$frozen = $snapshot();
+$fails(fn() => $repo->saveCell($payload + ['wrap_text'=>'not-a-boolean'], $manager), 'should wrap');
+$check($snapshot() === $frozen, 'An invalid flag must roll back without changing the entry.');
+echo "Rota wrap flag: default-on, persistent booleans, legacy-client preservation, reloads, batch operations, unchanged metadata and invalid-input rollback passed.\n";

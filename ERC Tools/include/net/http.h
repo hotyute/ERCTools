@@ -13,7 +13,7 @@ bool HttpPostJsonTextStatus(const std::wstring& inputUrl, const std::string& jso
 bool HttpPutJsonText(const std::wstring& inputUrl, const std::string& jsonBody, std::string& bodyOut, std::wstring& errorOut);
 bool HttpPatchJsonText(const std::wstring& inputUrl, const std::string& jsonBody, std::string& bodyOut, std::wstring& errorOut);
 bool HttpDeleteText(const std::wstring& inputUrl, std::string& bodyOut, std::wstring& errorOut);
-bool HttpGetTextWithHeaders(const std::wstring& inputUrl, const std::wstring& extraHeaders, std::string& bodyOut, std::wstring& errorOut);
+bool HttpGetTextWithHeaders(const std::wstring& inputUrl, const std::wstring& extraHeaders, std::string& bodyOut, std::wstring& errorOut, DWORD* statusOut = nullptr);
 bool HttpPostJsonTextWithHeaders(const std::wstring& inputUrl, const std::string& jsonBody, const std::wstring& extraHeaders, std::string& bodyOut, std::wstring& errorOut);
 bool HttpPutJsonTextWithHeaders(const std::wstring& inputUrl, const std::string& jsonBody, const std::wstring& extraHeaders, std::string& bodyOut, std::wstring& errorOut);
 bool HttpPatchJsonTextWithHeaders(const std::wstring& inputUrl, const std::string& jsonBody, const std::wstring& extraHeaders, std::string& bodyOut, std::wstring& errorOut);

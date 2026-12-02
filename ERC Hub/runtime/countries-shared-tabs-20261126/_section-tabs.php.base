@@ -1,0 +1,8 @@
+<?php
+/** @var array{label: string, current: string, items: array<string, array{label: string, href: string}>} $sectionTabs */
+?>
+<nav class="section-tabs" aria-label="<?= e($sectionTabs['label']) ?>">
+  <?php foreach ($sectionTabs['items'] as $sectionTabKey => $sectionTab): ?>
+    <a href="<?= e($sectionTab['href']) ?>"<?= $sectionTabKey === $sectionTabs['current'] ? ' aria-current="page"' : '' ?>><?= e($sectionTab['label']) ?></a>
+  <?php endforeach; ?>
+</nav>

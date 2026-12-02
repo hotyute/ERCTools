@@ -24,6 +24,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdint>
+#include <cwchar>
 #include <cwctype>
 #include <cstring>
 #include <filesystem>
@@ -357,6 +358,8 @@ static std::wstring CanonicalPosition(std::wstring position)
         return L"Manager";
     if (key == L"erc")
         return L"ERC";
+    if (key == L"observer")
+        return L"Observer";
     return TrimWide(position);
 }
 
@@ -371,7 +374,9 @@ static int PositionRank(const std::wstring& position)
         return 2;
     if (key == L"erc")
         return 1;
-    return 0;
+    if (key == L"observer")
+        return 0;
+    return -1;
 }
 
 static std::wstring PickWide(const json& obj, std::initializer_list<const char*> keys)
@@ -780,12 +785,15 @@ public:
         std::wstring requestedPosition = CanonicalPosition(position);
         int requestedRank = PositionRank(requestedPosition);
         int accountRank = PositionRank(row[3]);
-        if (requestedRank <= 0 || accountRank <= 0 || requestedRank > accountRank) {
+        if (requestedRank < 0 || accountRank < 0 || requestedRank > accountRank) {
             errorOut = L"This account cannot sign in as the selected position.";
             codeOut = "position_not_allowed";
             return false;
         }
-        std::wstring sessionPod = TrimWide(pod);
+        // Observer sessions are not workstations and must never reserve Pod 1-10.
+        std::wstring sessionPod = requestedPosition == L"Observer"
+            ? L"OBS-" + row[0]
+            : TrimWide(pod);
         bool podInUse = false;
         if (!CheckPodInUse(db, sessionPod, podInUse, errorOut)) {
             errorOut = L"Database pod availability check failed: " + errorOut;
@@ -828,7 +836,7 @@ public:
         if (cleanDisplayName.empty())
             cleanDisplayName = cleanUsername;
 
-        if (cleanUsername.empty() || cleanPassword.empty() || cleanDisplayName.empty() || PositionRank(cleanPosition) <= 0) {
+        if (cleanUsername.empty() || cleanPassword.empty() || cleanDisplayName.empty() || PositionRank(cleanPosition) < 0) {
             errorOut = L"Username, display name, password and position are required.";
             codeOut = "missing_fields";
             return false;
@@ -1113,7 +1121,7 @@ public:
             L"CASE WHEN u.active = 0 THEN 'Disabled' WHEN EXISTS(SELECT 1 FROM user_sessions s WHERE s.user_id = u.id "
             L"AND s.expires_at > CURRENT_TIMESTAMP AND COALESCE(s.last_seen_at, s.created_at) >= "
             L"DATE_SUB(CURRENT_TIMESTAMP, INTERVAL " + OnlineTimeoutSecondsText() + L" SECOND)) THEN 'Online' ELSE 'Offline' END "
-            L"FROM users u ORDER BY u.active DESC, FIELD(u.position, 'Administrator', 'Supervisor', 'Manager', 'ERC') ASC, u.username";
+            L"FROM users u ORDER BY u.active DESC, FIELD(u.position, 'Administrator', 'Supervisor', 'Manager', 'ERC', 'Observer') ASC, u.username";
 
         auto rows = db.Query(sql, {}, errorOut);
         if (!errorOut.empty())
@@ -1629,7 +1637,7 @@ public:
             target.pod = row[5];
         }
         const int targetRank = PositionRank(target.position);
-        if (targetRank <= 0 || actorRank <= targetRank) {
+        if (targetRank < 0 || actorRank <= targetRank) {
             errorOut = L"You can only delete responder chat messages from users below your position.";
             return false;
         }
@@ -1911,7 +1919,7 @@ private:
             errorOut = L"Only Managers, Supervisors and Administrators can manage users.";
             return false;
         }
-        if (targetRank <= 0 || actorRank <= targetRank) {
+        if (targetRank < 0 || actorRank <= targetRank) {
             errorOut = L"You can only manage users below your current position.";
             return false;
         }
@@ -2045,6 +2053,13 @@ struct SourceCacheEntry
     json options = json::object();
     uint32_t generation = 0;
     uint32_t deltaBaseGeneration = 0;
+};
+
+struct SourceLoadRequest
+{
+    std::wstring key;
+    std::wstring sourceType;
+    json options;
 };
 
 static std::wstring WinErrorText(DWORD error)
@@ -2231,6 +2246,15 @@ static bool JsonBoolOption(const json& options, const char* key, bool fallback)
     if (it != options.end() && it->is_boolean())
         return it->get<bool>();
     return fallback;
+}
+
+static uint32_t HistoryDaysFromNtisSettings(const json& settings)
+{
+    auto days = settings.find("historyDays");
+    if (days == settings.end() || !days->is_number_unsigned())
+        return 0;
+    const uint64_t value = days->get<uint64_t>();
+    return value <= std::numeric_limits<uint32_t>::max() ? static_cast<uint32_t>(value) : 0;
 }
 
 static std::wstring JsonWideOption(const json& options, const char* key, const std::wstring& fallback = L"")
@@ -2503,17 +2527,24 @@ public:
         m_ntisPollIntervalMs.store(
             ClampNtisPollIntervalMs(static_cast<uint64_t>(std::max(1, m_config.ntisPollIntervalSeconds)) * 1000ull),
             std::memory_order_release);
-        RefreshFusedCongestionFreshnessMinutes();
+        RefreshNtisSettings();
         m_serveStaleSourceCache.store(m_config.serveStaleSourceCache, std::memory_order_release);
-        m_sourceRefreshThread = std::thread([this]() { SourceRefreshLoop(); });
+        try {
+            // A normal client subscribes to six feeds. Each can make progress
+            // while another is waiting for its upstream provider.
+            for (size_t worker = 0; worker < 6; ++worker)
+                m_sourceLoadWorkers.emplace_back([this]() { SourceLoadLoop(); });
+            m_sourceRefreshThread = std::thread([this]() { SourceRefreshLoop(); });
+        }
+        catch (...) {
+            StopSourceThreads();
+            throw;
+        }
     }
 
     ~ErcServer()
     {
-        m_sourceRefreshStop.store(true, std::memory_order_release);
-        m_sourceRefreshCv.notify_all();
-        if (m_sourceRefreshThread.joinable())
-            m_sourceRefreshThread.join();
+        StopSourceThreads();
     }
 
     uint32_t SourceFetchIntervalMs() const
@@ -2558,22 +2589,20 @@ public:
         return m_fusedCongestionFreshnessMinutes.load(std::memory_order_acquire);
     }
 
-    bool RefreshFusedCongestionFreshnessMinutes()
+    void RefreshNtisSettings()
     {
         std::string response;
         std::wstring error;
         if (!ServerHttpGetText(NtisSettingsUrl(), response, error, 2000))
-            return false;
+            return;
         try {
             const json document = json::parse(response);
             const uint32_t minutes = static_cast<uint32_t>(std::clamp(
                 document.value("fusedCongestionMaxAgeMinutes", 10), 2, 10));
             m_fusedCongestionFreshnessMinutes.store(minutes, std::memory_order_release);
-            return true;
+            m_historyRetentionDays.store(HistoryDaysFromNtisSettings(document), std::memory_order_release);
         }
-        catch (...) {
-            return false;
-        }
+        catch (const json::exception&) {}
     }
 
     bool SetFusedCongestionFreshnessMinutes(uint32_t minutes)
@@ -2587,6 +2616,35 @@ public:
         if (!ServerHttpPostJsonText(NtisSettingsUrl(), body, response, error, 2000))
             return false;
         m_fusedCongestionFreshnessMinutes.store(minutes, std::memory_order_release);
+        return true;
+    }
+
+    uint32_t HistoryRetentionDays() const
+    {
+        return m_historyRetentionDays.load(std::memory_order_acquire);
+    }
+
+    bool SetHistoryRetentionDays(uint32_t days, bool expireOlder, std::wstring& error)
+    {
+        std::string response;
+        const std::string body = json{
+            { "historyDays", days },
+            { "expireOlderHistory", expireOlder }
+        }.dump();
+        if (!ServerHttpPostJsonText(NtisSettingsUrl(), body, response, error, 2000))
+            return false;
+
+        const json settings = json::parse(response, nullptr, false);
+        if (HistoryDaysFromNtisSettings(settings) != days) {
+            error = L"The receiver did not confirm the saved window.";
+            return false;
+        }
+
+        m_historyRetentionDays.store(days, std::memory_order_release);
+        if (expireOlder && !JsonBoolOption(settings, "cleanupQueued", false)) {
+            error = L"History window saved. Cleanup could not be requested.";
+            return false;
+        }
         return true;
     }
 
@@ -2683,6 +2741,9 @@ public:
             if (!m_database.Authenticate(WideToUtf8(token), user, authError))
                 return BinaryError(opcode, IsDatabaseErrorMessage(authError) ? 500 : 401, IsDatabaseErrorMessage(authError) ? "database_error" : "session_invalid", authError);
 
+            if (PositionRank(user.position) <= 0)
+                return BinaryError(opcode, 403, "observer_access_not_configured", L"Observer access to ERC Tools is not configured yet.");
+
             switch (opcode) {
             case kBinaryPoll:
                 return HandleBinaryPoll(opcode, reader, user, WideToUtf8(token));
@@ -2745,6 +2806,9 @@ public:
             std::wstring authError;
             if (!m_database.Authenticate(BearerToken(req), user, authError))
                 return ErrorResponse(IsDatabaseErrorMessage(authError) ? 500 : 401, authError, IsDatabaseErrorMessage(authError) ? "database_error" : "session_invalid");
+
+            if (PositionRank(user.position) <= 0)
+                return ErrorResponse(403, L"Observer access to ERC Tools is not configured yet.", "observer_access_not_configured");
 
             if (req.method == "GET" && req.path == "/api/users/online")
                 return HandleOnlineUsers();
@@ -3073,55 +3137,88 @@ private:
         m_sourceCache[key] = std::move(entry);
     }
 
-    void RefreshDueSourceCacheEntries()
+    bool QueueSourceLoadLocked(const std::wstring& key, const std::wstring& sourceType, const json& options)
     {
-        struct RefreshTarget
-        {
-            std::wstring key;
-            std::wstring sourceType;
-            json options;
-        };
+        if (m_sourceLoadQueue.size() >= 64 || m_sourceCacheInFlight.count(key))
+            return false;
 
-        std::vector<RefreshTarget> targets;
-        {
-            std::lock_guard<std::mutex> lock(m_sourceCacheMutex);
-            for (const auto& [key, entry] : m_sourceCache) {
-                const uint32_t ttlMs = SourceFetchIntervalMsFor(entry.sourceType);
-                if (entry.sourceType.empty() ||
-                    SourceBundleAgeMs(entry.bundle) < ttlMs ||
-                    m_sourceCacheInFlight.find(key) != m_sourceCacheInFlight.end())
-                {
-                    continue;
-                }
-                m_sourceCacheInFlight.insert(key);
-                targets.push_back({ key, entry.sourceType, entry.options });
+        m_sourceLoadQueue.push({ key, sourceType, options });
+        m_sourceCacheInFlight.insert(key);
+        return true;
+    }
+
+    void SourceLoadLoop()
+    {
+        for (;;) {
+            SourceLoadRequest request;
+            {
+                std::unique_lock<std::mutex> lock(m_sourceCacheMutex);
+                m_sourceLoadReady.wait(lock, [&]() {
+                    return m_sourceRefreshStop.load(std::memory_order_acquire) || !m_sourceLoadQueue.empty();
+                });
+                if (m_sourceRefreshStop.load(std::memory_order_acquire))
+                    return;
+                request = std::move(m_sourceLoadQueue.front());
+                m_sourceLoadQueue.pop();
             }
-        }
 
-        for (const RefreshTarget& target : targets) {
             SourceBundle fresh;
             std::wstring error;
-            const bool fetched = BuildSourceBundle(target.sourceType, target.options, m_config, fresh, error);
-            if (fetched)
-                fresh.fetchedAt = std::chrono::steady_clock::now();
+            bool fetched = false;
+            try {
+                fetched = BuildSourceBundle(request.sourceType, request.options, m_config, fresh, error);
+            }
+            catch (const std::exception& e) {
+                OutputDebugStringW((L"Source load failed: " + Utf8ToWide(e.what()) + L"\n").c_str());
+            }
+            fresh.fetchedAt = std::chrono::steady_clock::now();
 
             {
                 std::lock_guard<std::mutex> lock(m_sourceCacheMutex);
                 if (fetched) {
-                    auto existing = m_sourceCache.find(target.key);
+                    auto existing = m_sourceCache.find(request.key);
                     if (existing != m_sourceCache.end() &&
                         SourceBundlePayloadMatches(existing->second.bundle, fresh))
                     {
                         existing->second.bundle = std::move(fresh);
                     }
                     else {
-                        StoreSourceCacheEntryLocked(target.key, std::move(fresh), target.sourceType, target.options);
+                        StoreSourceCacheEntryLocked(request.key, std::move(fresh), request.sourceType, request.options);
                     }
                 }
-                m_sourceCacheInFlight.erase(target.key);
+                m_sourceCacheInFlight.erase(request.key);
             }
             m_sourceCacheChanged.notify_all();
         }
+    }
+
+    void RefreshDueSourceCacheEntries()
+    {
+        bool queued = false;
+        {
+            std::lock_guard<std::mutex> lock(m_sourceCacheMutex);
+            for (const auto& [key, entry] : m_sourceCache) {
+                const uint32_t ttlMs = SourceFetchIntervalMsFor(entry.sourceType);
+                if (!entry.sourceType.empty() && SourceBundleAgeMs(entry.bundle) >= ttlMs)
+                    queued = QueueSourceLoadLocked(key, entry.sourceType, entry.options) || queued;
+            }
+        }
+        if (queued)
+            m_sourceLoadReady.notify_all();
+    }
+
+    void StopSourceThreads()
+    {
+        {
+            std::scoped_lock lock(m_sourceCacheMutex, m_sourceRefreshMutex);
+            m_sourceRefreshStop.store(true, std::memory_order_release);
+        }
+        m_sourceRefreshCv.notify_all();
+        m_sourceLoadReady.notify_all();
+        if (m_sourceRefreshThread.joinable())
+            m_sourceRefreshThread.join();
+        for (std::thread& worker : m_sourceLoadWorkers)
+            worker.join();
     }
 
     void SourceRefreshLoop()
@@ -3409,8 +3506,7 @@ private:
             return true;
         for (const auto& subscription : subscriptions) {
             const auto it = m_sourceCache.find(SourceCacheKey(subscription.sourceType, subscription.options));
-            if (it == m_sourceCache.end() || subscription.knownGeneration == 0 ||
-                it->second.generation != subscription.knownGeneration)
+            if (it != m_sourceCache.end() && it->second.generation != subscription.knownGeneration)
             {
                 return true;
             }
@@ -3527,19 +3623,23 @@ private:
             m_database.ReportSessionPing(bearerToken, pingMs, pingError);
         }
 
-        std::vector<UnifiedSourceSubscription> seededSubscriptions;
-        seededSubscriptions.reserve(subscriptions.size());
-        for (const auto& subscription : subscriptions) {
-            std::wstring seedError;
-            if (EnsureSourceCacheEntry(subscription.sourceType, subscription.options, seedError))
-                seededSubscriptions.push_back(subscription);
+        bool queued = false;
+        {
+            std::lock_guard<std::mutex> lock(m_sourceCacheMutex);
+            for (const auto& subscription : subscriptions) {
+                const auto key = SourceCacheKey(subscription.sourceType, subscription.options);
+                if (!m_sourceCache.count(key))
+                    queued = QueueSourceLoadLocked(key, subscription.sourceType, subscription.options) || queued;
+            }
         }
+        if (queued)
+            m_sourceLoadReady.notify_all();
 
         const auto waitStarted = std::chrono::steady_clock::now();
         {
             std::unique_lock<std::mutex> lock(m_sourceCacheMutex);
             m_sourceCacheChanged.wait_for(lock, std::chrono::seconds(25), [&]() {
-                return UnifiedStateChangedLocked(knownCollaborationVersion, seededSubscriptions);
+                return UnifiedStateChangedLocked(knownCollaborationVersion, subscriptions);
             });
         }
         const uint32_t waitMs = static_cast<uint32_t>(std::min<int64_t>(
@@ -3562,7 +3662,7 @@ private:
         std::vector<std::pair<SourceCacheEntry, uint32_t>> changedSources;
         {
             std::lock_guard<std::mutex> lock(m_sourceCacheMutex);
-            for (const auto& subscription : seededSubscriptions) {
+            for (const auto& subscription : subscriptions) {
                 const auto it = m_sourceCache.find(SourceCacheKey(subscription.sourceType, subscription.options));
                 if (it != m_sourceCache.end() &&
                     (subscription.knownGeneration == 0 || it->second.generation != subscription.knownGeneration))
@@ -4048,7 +4148,7 @@ private:
         std::wstring password = PickWide(body, { "password" });
         std::wstring position = PickWide(body, { "position" });
         std::wstring pod = PickWide(body, { "pod" });
-        if (username.empty() || password.empty() || position.empty() || pod.empty())
+        if (username.empty() || password.empty() || position.empty() || (pod.empty() && CanonicalPosition(position) != L"Observer"))
             return ErrorResponse(400, L"Username, password, position and pod are required.", "missing_fields");
 
         UserRecord user;
@@ -4539,6 +4639,9 @@ private:
     std::condition_variable m_sourceCacheChanged;
     std::unordered_map<std::wstring, SourceCacheEntry> m_sourceCache;
     std::unordered_set<std::wstring> m_sourceCacheInFlight;
+    std::condition_variable m_sourceLoadReady;
+    std::queue<SourceLoadRequest> m_sourceLoadQueue;
+    std::vector<std::thread> m_sourceLoadWorkers;
     uint32_t m_nextSourceCacheGeneration = 1;
     std::mutex m_sourceRefreshMutex;
     std::condition_variable m_sourceRefreshCv;
@@ -4547,6 +4650,7 @@ private:
     std::atomic<uint32_t> m_sourceFetchIntervalMs{ 60u * 1000u };
     std::atomic<uint32_t> m_ntisPollIntervalMs{ 2u * 1000u };
     std::atomic<uint32_t> m_fusedCongestionFreshnessMinutes{ 10u };
+    std::atomic<uint32_t> m_historyRetentionDays{ 0u };
     std::atomic_bool m_serveStaleSourceCache{ true };
     ServerConfig m_config;
     Database m_database;
@@ -4784,6 +4888,12 @@ constexpr int kServerSettingsFusedFreshnessValue = 5109;
 constexpr int kServerSettingsSourceLabel = 5110;
 constexpr int kServerSettingsNtisLabel = 5111;
 constexpr int kServerSettingsFreshnessLabel = 5112;
+constexpr int kServerSettingsHistoryLabel = 5113;
+constexpr int kServerSettingsHistoryEdit = 5114;
+constexpr int kServerSettingsHistoryUnit = 5115;
+constexpr int kServerSettingsHistorySave = 5116;
+constexpr int kServerSettingsHistoryClear = 5117;
+constexpr int kServerSettingsHistoryStatus = 5118;
 constexpr int kServerUsersSummary = 5120;
 constexpr int kServerUsersList = 5121;
 constexpr int kServerUsersRefresh = 5122;
@@ -4814,7 +4924,9 @@ static const int kServerPageControlIds[] = {
     kServerSettingsIntervalEdit, kServerSettingsApplyButton, kServerSettingsStaleCheck,
     kServerSettingsClearCacheButton, kServerSettingsStatusLabel, kServerSettingsNtisIntervalEdit,
     kServerSettingsFusedFreshnessSlider, kServerSettingsFusedFreshnessValue,
-    kServerSettingsSourceLabel, kServerSettingsNtisLabel, kServerSettingsFreshnessLabel
+    kServerSettingsSourceLabel, kServerSettingsNtisLabel, kServerSettingsFreshnessLabel,
+    kServerSettingsHistoryLabel, kServerSettingsHistoryEdit, kServerSettingsHistoryUnit,
+    kServerSettingsHistorySave, kServerSettingsHistoryClear, kServerSettingsHistoryStatus
 };
 
 static const int kUsersPageControlIds[] = {
@@ -4973,6 +5085,42 @@ static uint32_t ParseNtisIntervalEditSeconds(HWND edit)
     return ClampNtisPollIntervalMs(static_cast<uint64_t>(seconds) * 1000ull) / 1000u;
 }
 
+static void SaveServerHistorySettings(HWND hwnd, ErcServer& server, bool expireOlder)
+{
+    HWND edit = GetDlgItem(hwnd, kServerSettingsHistoryEdit);
+    HWND status = GetDlgItem(hwnd, kServerSettingsHistoryStatus);
+    wchar_t buffer[12]{};
+    const int length = GetWindowTextW(edit, buffer, static_cast<int>(_countof(buffer)));
+    const bool digitsOnly = std::all_of(buffer, buffer + length, [](wchar_t character) {
+        return character >= L'0' && character <= L'9';
+    });
+    const auto days = digitsOnly ? std::wcstoull(buffer, nullptr, 10) : 0;
+    if (days == 0 || days > std::numeric_limits<uint32_t>::max()) {
+        SetWindowTextW(status, L"Enter a positive whole number of days.");
+        SetFocus(edit);
+        return;
+    }
+
+    const std::wstring window = std::to_wstring(days) + (days == 1 ? L" day" : L" days");
+    if (expireOlder) {
+        const std::wstring prompt = L"Save a " + window + L" retention window and permanently clear older failed feed messages?";
+        if (MessageBoxW(hwnd, prompt.c_str(), L"Clear Older Failures", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+            return;
+    }
+
+    std::wstring error;
+    if (!server.SetHistoryRetentionDays(static_cast<uint32_t>(days), expireOlder, error)) {
+        SetWindowTextW(status, error.c_str());
+        return;
+    }
+
+    SetWindowTextW(edit, std::to_wstring(days).c_str());
+    const std::wstring message = expireOlder
+        ? L"Cleanup requested for failed feed messages older than " + window + L"."
+        : L"Saved " + window + L" for nightly cleanup.";
+    SetWindowTextW(status, message.c_str());
+}
+
 struct ServerCreateAccountState
 {
     ErcServer* server = nullptr;
@@ -5025,7 +5173,7 @@ static LRESULT CALLBACK ServerCreateAccountWndProc(HWND hwnd, UINT msg, WPARAM w
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
             122, 134, 236, 140, hwnd,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(kServerCreatePosition)), instance, nullptr);
-        for (const wchar_t* role : { L"Administrator", L"Supervisor", L"Manager", L"ERC" })
+        for (const wchar_t* role : { L"Administrator", L"Supervisor", L"Manager", L"ERC", L"Observer" })
             SendMessageW(position, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(role));
         SendMessageW(position, CB_SETCURSEL, 3, 0);
         HWND active = CreateWindowExW(0, L"BUTTON", L"Account enabled",
@@ -5171,6 +5319,19 @@ static LRESULT CALLBACK ServerSettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam
         HWND status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE,
             24, 212, 636, 40, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kServerSettingsStatusLabel)), GetModuleHandleW(nullptr), nullptr);
 
+        HWND historyLabel = CreateWindowExW(0, L"STATIC", L"Failed Message Retention", WS_CHILD | SS_CENTERIMAGE,
+            24, 260, 142, 28, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kServerSettingsHistoryLabel)), GetModuleHandleW(nullptr), nullptr);
+        HWND historyEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL | ES_NUMBER,
+            170, 261, 76, 25, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kServerSettingsHistoryEdit)), GetModuleHandleW(nullptr), nullptr);
+        HWND historyUnit = CreateWindowExW(0, L"STATIC", L"days", WS_CHILD | SS_CENTERIMAGE,
+            252, 260, 32, 28, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kServerSettingsHistoryUnit)), GetModuleHandleW(nullptr), nullptr);
+        HWND historySave = CreateWindowExW(0, L"BUTTON", L"Save", WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+            294, 260, 72, 28, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kServerSettingsHistorySave)), GetModuleHandleW(nullptr), nullptr);
+        HWND historyClear = CreateWindowExW(0, L"BUTTON", L"Clear Older Failures...", WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+            510, 260, 150, 28, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kServerSettingsHistoryClear)), GetModuleHandleW(nullptr), nullptr);
+        HWND historyStatus = CreateWindowExW(0, L"STATIC", L"Failed feed messages are kept for troubleshooting.", WS_CHILD,
+            24, 299, 636, 34, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kServerSettingsHistoryStatus)), GetModuleHandleW(nullptr), nullptr);
+
         HWND usersSummary = CreateWindowExW(0, L"STATIC", L"Loading users...", WS_CHILD,
             24, 43, 300, 20, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kServerUsersSummary)), GetModuleHandleW(nullptr), nullptr);
         HWND usersRefresh = CreateWindowExW(0, L"BUTTON", L"Refresh", WS_CHILD | BS_PUSHBUTTON,
@@ -5205,12 +5366,14 @@ static LRESULT CALLBACK ServerSettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam
             24, 329, 636, 22, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kServerUsersActionStatus)), GetModuleHandleW(nullptr), nullptr);
 
         for (HWND control : { tab, sourceLabel, edit, apply, ntisLabel, ntisEdit, freshLabel, freshnessValue,
-            freshnessSlider, stale, clear, status, usersSummary, usersRefresh, usersList, kick, mute, unmute,
+            freshnessSlider, stale, clear, status, historyLabel, historyEdit, historyUnit, historySave,
+            historyClear, historyStatus, usersSummary, usersRefresh, usersList, kick, mute, unmute,
             disable, enable, createUser, actionStatus })
             SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
 
         SendMessageW(freshnessSlider, TBM_SETRANGE, TRUE, MAKELPARAM(2, 10));
         SendMessageW(freshnessSlider, TBM_SETTICFREQ, 1, 0);
+        SendMessageW(historyEdit, EM_SETLIMITTEXT, 10, 0);
 
         if (server) {
             const std::wstring seconds = std::to_wstring(server->SourceFetchIntervalMs() / 1000u);
@@ -5219,6 +5382,11 @@ static LRESULT CALLBACK ServerSettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam
             SetWindowTextW(ntisEdit, ntisSeconds.c_str());
             SendMessageW(freshnessSlider, TBM_SETPOS, TRUE, server->FusedCongestionFreshnessMinutes());
             SendMessageW(stale, BM_SETCHECK, server->ServeStaleSourceCache() ? BST_CHECKED : BST_UNCHECKED, 0);
+            const uint32_t historyDays = server->HistoryRetentionDays();
+            if (historyDays)
+                SetWindowTextW(historyEdit, std::to_wstring(historyDays).c_str());
+            else
+                SetWindowTextW(historyStatus, L"Could not load the saved history window.");
         }
         SetServerPanelTab(hwnd, 0);
         UpdateServerSettingsWindow(hwnd);
@@ -5255,6 +5423,10 @@ static LRESULT CALLBACK ServerSettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam
         if (id == kServerSettingsClearCacheButton && HIWORD(wParam) == BN_CLICKED) {
             server->ClearSourceCache();
             UpdateServerSettingsWindow(hwnd);
+            return 0;
+        }
+        if ((id == kServerSettingsHistorySave || id == kServerSettingsHistoryClear) && HIWORD(wParam) == BN_CLICKED) {
+            SaveServerHistorySettings(hwnd, *server, id == kServerSettingsHistoryClear);
             return 0;
         }
         if (id == kServerUsersRefresh && HIWORD(wParam) == BN_CLICKED) {

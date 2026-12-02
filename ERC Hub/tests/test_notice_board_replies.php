@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/NotificationRepository.php';
+require dirname(__DIR__) . '/src/NoticeBoardRepository.php';
+
+use ERCHub\NoticeBoardRepository;
+use ERCHub\NotificationRepository;
+
+function check(bool $condition, string $message): void
+{
+    if (!$condition) throw new RuntimeException($message);
+}
+
+$db = new class ('sqlite::memory:') extends PDO {
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        return parent::prepare(str_replace('INSERT IGNORE INTO', 'INSERT OR IGNORE INTO', $query), $options);
+    }
+};
+$db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$db->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+@ $db->sqliteCreateFunction('UTC_TIMESTAMP', static fn (): string => gmdate('Y-m-d H:i:s'));
+@ $db->sqliteCreateFunction('DATE_FORMAT', static fn (?string $value, string $format): ?string =>
+    $value === null ? null : (new DateTimeImmutable($value, new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s\Z'));
+@ $db->sqliteCreateFunction('IF', static fn (mixed $condition, mixed $yes, mixed $no): mixed => $condition ? $yes : $no);
+$db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, display_name TEXT, initials TEXT, avatar_colour TEXT, position TEXT, active INTEGER DEFAULT 1)');
+$db->exec("INSERT INTO users (id, username, display_name, initials, avatar_colour, position) VALUES
+    (7, 'author', 'Author', 'AU', '', 'ERC'), (8, 'reader', 'Reader', 'RE', '', 'ERC'), (9, 'other', 'Other', 'OT', '', 'ERC')");
+$db->exec("CREATE TABLE hub_notice_posts (
+    id INTEGER PRIMARY KEY, author_user_id INTEGER, title TEXT DEFAULT 'Notice', body TEXT DEFAULT 'Notice content',
+    body_html TEXT DEFAULT '', kind TEXT DEFAULT 'standard', status TEXT DEFAULT 'published', expires_at TEXT,
+    legacy_author_id INTEGER, updated_by_user_id INTEGER, pinned INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)");
+$db->exec('CREATE TABLE hub_notice_required_readers (notice_id INTEGER, user_id INTEGER, PRIMARY KEY (notice_id, user_id))');
+$db->exec('CREATE TABLE hub_notice_reads (notice_id INTEGER, user_id INTEGER, PRIMARY KEY (notice_id, user_id))');
+$db->exec('CREATE TABLE hub_notice_import_authors (id INTEGER PRIMARY KEY, display_name TEXT, initials TEXT)');
+$db->exec('CREATE TABLE hub_notice_replies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, notice_id INTEGER, author_user_id INTEGER, legacy_author_id INTEGER,
+    body TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+)');
+$db->exec('CREATE TABLE hub_notice_reply_reads (
+    reply_id INTEGER, user_id INTEGER, seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (reply_id, user_id)
+)');
+$db->exec('CREATE TABLE hub_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, type TEXT, title TEXT, message TEXT, link_url TEXT, actor_user_id INTEGER,
+    is_read INTEGER NOT NULL DEFAULT 0, read_at TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)');
+$db->exec("INSERT INTO hub_notice_posts (id, author_user_id, status, kind, expires_at) VALUES
+    (1, 7, 'published', 'standard', NULL),
+    (2, 7, 'published', 'standard', '2000-01-01 00:00:00'),
+    (3, 7, 'archived', 'standard', NULL),
+    (4, 7, 'published', 'sticky', NULL),
+    (5, NULL, 'published', 'standard', NULL)");
+$db->exec('INSERT INTO hub_notice_required_readers VALUES (1, 8), (2, 8)');
+$db->exec("UPDATE hub_notice_posts SET created_at = '2026-08-31 23:30:00' WHERE id = 1");
+$inbox = new NotificationRepository($db);
+$repo = new NoticeBoardRepository($db, $inbox);
+$author = ['id' => 7, 'username' => 'author', 'display_name' => 'Author', 'position' => 'ERC'];
+$reader = ['id' => 8, 'username' => 'reader', 'display_name' => 'Reader', 'position' => 'ERC'];
+
+$context = $repo->replies(1, 7);
+check($context['can_reply'] && !$context['is_required'], 'An author outside the required-reader list cannot open the reply composer.');
+$discussion = $repo->addReply(1, 'A follow-up from the author', $author);
+check($discussion['reply_count'] === 1 && $discussion['replies'][0]['is_viewer'], 'The author reply was not saved.');
+check((int) $db->query('SELECT COUNT(*) FROM hub_notifications')->fetchColumn() === 0, 'The author was notified of their own reply.');
+
+$discussion = $repo->addReply(1, 'A reply from the required reader', $reader);
+check($discussion['reply_count'] === 2 && $discussion['is_required'] && $discussion['can_reply'], 'A required reader without a read receipt cannot reply.');
+check((int) $db->query("SELECT COUNT(*) FROM hub_notifications WHERE user_id = 7 AND type = 'notice_reply'")->fetchColumn() === 1,
+    'A required-reader reply did not notify the author.');
+check($db->query('SELECT link_url FROM hub_notifications WHERE id = 1')->fetchColumn() === '/tools/notice-board?month=2026-09&reply=2#notice-1',
+    'The reply notification must point at the exact reply and use the notice’s local month.');
+check((int) $db->query('SELECT COUNT(*) FROM hub_notice_reads')->fetchColumn() === 0, 'Replying should not mark the notice as read.');
+check($db->query('SELECT user_id FROM hub_notice_required_readers WHERE notice_id = 1')->fetchAll(PDO::FETCH_COLUMN) === [8],
+    'Replying should not add the author to the required-reader list.');
+
+$db->exec('INSERT INTO hub_notice_required_readers VALUES (1, 7)');
+$discussion = $repo->addReply(1, 'The author is also a required reader', $author);
+check($discussion['reply_count'] === 3, 'An author who is also a required reader created a duplicate reply.');
+check((int) $db->query('SELECT COUNT(*) FROM hub_notifications')->fetchColumn() === 1, 'An author reply created a self-notification.');
+check(!$repo->replies(1, 9)['can_reply'] && !$repo->replies(5, 9)['can_reply'], 'Unrelated viewers should not gain reply permissions.');
+
+foreach ([[1, 9], [2, 7], [3, 7], [4, 7], [99, 7]] as [$noticeId, $userId]) {
+    $rejected = false;
+    try {
+        $repo->addReply($noticeId, 'A disallowed reply', ['id' => $userId]);
+    } catch (InvalidArgumentException) {
+        $rejected = true;
+    }
+    check($rejected, "An unauthorized, expired, archived, sticky or missing notice accepted a reply: {$noticeId}/{$userId}.");
+}
+check((int) $db->query('SELECT COUNT(*) FROM hub_notice_replies')->fetchColumn() === 3, 'A rejected reply reached the database.');
+
+$normalise = new ReflectionMethod($repo, 'normaliseNotice');
+$notice = $db->query('SELECT * FROM hub_notice_posts WHERE id = 1')->fetch();
+$notice['is_required'] = false;
+$notice['is_read'] = false;
+check($normalise->invoke($repo, $notice, 7)['can_reply'], 'The notice card still denies the author reply access.');
+check(!$normalise->invoke($repo, $notice, 9)['can_reply'], 'The notice card allows an unrelated viewer to reply.');
+$notice['expired'] = true;
+check(!$normalise->invoke($repo, $notice, 7)['can_reply'], 'An expired notice card enables author replies.');
+
+$otherAlert = $inbox->create(7, 'notice_reply', 'Another reply', 'Unrelated fixture', '/tools/notice-board?month=2026-09&reply=99#notice-1', 8);
+$inbox->create(7, 'notice_posted', 'A new notice', 'Routine board alert', '/tools/notice-board?month=2026-09#notice-2', 8);
+check($inbox->markReadForLocation(7, '/tools/notice-board') === 1, 'Browsing the board dismissed reply alerts or retained a regular board alert.');
+check((int) $db->query('SELECT is_read FROM hub_notifications WHERE id = 1')->fetchColumn() === 0, 'The reply alert disappeared before the reply was seen.');
+check($repo->replies(1, 7)['replies'][1]['seen_by'] === [], 'Fetching the discussion already counted as seeing its replies.');
+check($repo->markRepliesSeen(2, 9, [1, 2]) === 0, 'Reply IDs from another discussion were accepted.');
+check($repo->markRepliesSeen(1, 7, [1, 2, 2, 3]) === 1, 'An own reply was counted or the same receipt was added twice.');
+check((int) $db->query('SELECT is_read FROM hub_notifications WHERE id = 1')->fetchColumn() === 1
+    && (int) $db->query('SELECT is_read FROM hub_notifications WHERE id = ' . $otherAlert)->fetchColumn() === 0,
+    'Seeing a reply must clear just its alert.');
+$db->exec("UPDATE hub_notice_reply_reads SET seen_at = '2000-01-01 10:00:00' WHERE reply_id = 2 AND user_id = 7");
+check($repo->markRepliesSeen(1, 7, [2]) === 0, 'Reopening a seen reply counted a duplicate receipt.');
+check($repo->markRepliesSeen(1, 9, [2]) === 1, 'An authorized viewer should not need replying rights to be recorded.');
+$seenReply = $repo->replies(1, 9)['replies'][1];
+check($seenReply['seen_by_viewer'] && array_column($seenReply['seen_by'], 'display_name') === ['Author', 'Other']
+    && $seenReply['seen_by'][0]['seen_at'] === '2000-01-01T10:00:00Z', 'The list lacks the first seen times or the people who viewed the reply.');
+check(!$repo->replies(1, 8)['replies'][1]['seen_by_viewer'], 'The reply author appeared in their own seen list.');
+check((int) $db->query('SELECT COUNT(*) FROM hub_notice_reads')->fetchColumn() === 0, 'Seeing replies acknowledged the whole notice.');
+$db->exec('UPDATE users SET active = 0 WHERE id = 9');
+check($repo->markRepliesSeen(1, 9, [1]) === 0, 'An inactive account recorded a new receipt.');
+$db->exec('UPDATE users SET active = 1 WHERE id = 9');
+foreach ([fn () => $repo->markRepliesSeen(3, 9, [2]), fn () => $repo->markRepliesSeen(4, 9, [2]),
+    fn () => $repo->markRepliesSeen(1, 9, ['2']), fn () => $repo->markRepliesSeen(1, 9, array_fill(0, 101, 2))] as $badReceipt) {
+    try { $badReceipt(); throw new LogicException('An invalid receipt request was accepted.'); }
+    catch (InvalidArgumentException) {}
+}
+
+echo "Notice Board reply alerts, permissions, automatic receipts, and first seen times checks passed.\n";

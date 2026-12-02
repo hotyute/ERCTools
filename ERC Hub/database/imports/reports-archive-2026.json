@@ -1,0 +1,3558 @@
+{
+  "format": "erc-hub-reports-archive-v1",
+  "reports": [
+    {
+      "legacy_source_key": "7564d76260942356eda530f9c77c98a02c0398710a390b573974b968d0e07968",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/April 2026/19.04.2026 Fire Bomb London_.docx",
+      "content_hash": "4f669fe9e1c6a0326ad042b69551c3280b095368be0b97548b61f76eea04b8db",
+      "category_code": "general",
+      "region": "general",
+      "country": "United Kingdom",
+      "incident_date": "2026-04-19",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "London UK Shaftesbury Ave, Harrow HA3 0RD — Fire Bomb",
+      "local_time": "10:10",
+      "uk_time": "",
+      "source_date_time": "19.04.2026 Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "bombing",
+      "school_phase": "",
+      "incident_types": [
+        "bombing"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "London UK Shaftesbury Ave, Harrow HA3 0RD"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "19.04.2026",
+      "police_arrived": "Unknown",
+      "incident_report": "Counter terror police are investigating an attempted 'firebomb' attack at a synagogue in northwest London - the second suspected antisemitic hate crime in as many days. A Metropolitan Police statement said officers on deterrence and reassurance patrols \"noticed damage to a window\" of the Kenton United Synagogue at around midnight. \"On further inspection they saw smoke inside a room and evidence that a bottle with some sort of accelerant had been thrown through the window,\" the statement continued. The force said the incident is being treated as arson. Possible Iran link investigated - as police warn of campaign\ntargeting London's Jewish community",
+      "updates": [
+        {
+          "when": "",
+          "body": "(UPDATE 20/04/2026) A 17-year-old boy and a 19-year-old man have been arrested over the arson attack on the synagogue, police said."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "39d0c4c5325282ab14823c99726e752044947e2464fab33bbd1e88ce6cffab0e",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/April 2026/24.04.2026Shooting La Baton Rouge Louisiana.docx",
+      "content_hash": "0f4bb8bf5dc58db75ae2ccd78cd9b7c53b5bb99e7c8f1b126f3be04d47e0865e",
+      "category_code": "general",
+      "region": "general",
+      "country": "United States",
+      "incident_date": "2026-04-24",
+      "source_name": "Emergency and Disaster Site (LT)",
+      "source_url": "",
+      "incident_title": "La Baton Rouge Louisiana USA 9WR7+F6M South Baton Rouge, Baton Rouge, LA, USA — shooting",
+      "local_time": "13:22 (07:22 local uk time )",
+      "uk_time": "",
+      "source_date_time": "25.04.2026 Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "shooting",
+      "school_phase": "",
+      "incident_types": [
+        "shooting"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "La Baton Rouge Louisiana USA 9WR7+F6M South Baton Rouge, Baton Rouge, LA, USA"
+        }
+      ],
+      "casualties_amount": 6,
+      "casualties_injured": 5,
+      "casualties_dead": 1,
+      "police_reported": "13:22",
+      "police_arrived": "13:22 on site before hand",
+      "incident_report": "One person was killed and five others were injured in a shooting at a Louisiana shopping mall in which two groups opened fire at each other Five suspects were taken into custody, Baton Rouge Police Chief Thomas Morse Jr. said. They have not been arrested but are being detained and interviewed, he said.“This was not a random act. This was a disagreement, a fight between two different groups of people\n“And unfortunately, innocent victims got caught in the crossfire.”Of the five injured, one person was in critical condition Three of the victims are high school seniors,",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "5d9f015aaa0bf4785fce4255f09d08c350d9de28c99bdd4f24353b8514f21ef3",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/April 2026/25_04_2026 Bomb Northern Ireland _.docx",
+      "content_hash": "01afccf731b75044c2b81aa2031d362087c079e1a2fe986fa315be304446f62b",
+      "category_code": "general",
+      "region": "general",
+      "country": "United Kingdom",
+      "incident_date": "2026-04-25",
+      "source_name": "Emergency and Disaster Site/ BBC News /SKY News (LT)",
+      "source_url": "",
+      "incident_title": "Dunmurry area on the outskirts of west Belfast, Northern Ireland, — Bomb",
+      "local_time": "Unknown",
+      "uk_time": "",
+      "source_date_time": "26.04.2026 09:00",
+      "lockdown_type": "",
+      "primary_incident_type": "bombing",
+      "school_phase": "",
+      "incident_types": [
+        "bombing"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "Dunmurry area on the outskirts of west Belfast, Northern Ireland,"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "23:00",
+      "police_arrived": "23:00",
+      "incident_report": "A device that exploded in a car outside a police station aimed \"to kill officers and cause maximum harm\", the chair of the Northern Ireland Policing Board has said.\nHomes were evacuated after the explosion late on Saturday in the Kingsway area of Dunmurry, on the outskirts of Belfast.\nMembers of the public have been asked to avoid the area, with cordons still in place.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "9410d4f8e0ebf532a60f49143c53dfd40f3142e9c65d6004c131ceb1fee029ed",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/April 2026/26.04.2026 Arson Fenny Stratford Pink Punters Night Club.docx",
+      "content_hash": "2508b1d6e7b372d80d6d365de4f6658eaba73dfb3ce1ec16bea1a86d729fbd08",
+      "category_code": "general",
+      "region": "general",
+      "country": "United Kingdom",
+      "incident_date": "2026-04-26",
+      "source_name": "BBC News Online (JS)",
+      "source_url": "",
+      "incident_title": "Fenny Stratford UK Pink Punters Night Club — Arson Evacuation",
+      "local_time": "02:09",
+      "uk_time": "",
+      "source_date_time": "26.04.2026 Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "Fenny Stratford UK Pink Punters Night Club"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "02:09",
+      "police_arrived": "Unknown",
+      "incident_report": "Bucks Fire and Rescue reported they had been called to a Fire at Pink Punters Nightclub in Fenny Stratford. The building was safely evacuated and there were no reports of any injuries. The fire was extinguised and initial reports that the incident was being investigated as Suspected Arson",
+      "updates": [
+        {
+          "when": "",
+          "body": "27 Apr 26. Thames Valley Police confirmed that a 51 yo male from Milton Keynes had been arrested on Suspicion of Arson with Intent to Endanger Life."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "c9c1b159bf3bcb951732342e75c6e8c723dea9410c37993f5e7ef0d58f1abb6e",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/April 2026/29.04.2026Stabbing Golders Green Rd, Golders Green, London_.docx",
+      "content_hash": "9f94606f995fa8b004c57719bfd4d0a73f8966f61205e6057ead3258e30c2999",
+      "category_code": "general",
+      "region": "general",
+      "country": "United Kingdom",
+      "incident_date": "2026-04-29",
+      "source_name": "X (Unknown )",
+      "source_url": "",
+      "incident_title": "Golders Green Rd, Golders Green, London UK — Stabbing",
+      "local_time": "11:14",
+      "uk_time": "",
+      "source_date_time": "29 Apr 2026 Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "stabbing",
+      "school_phase": "",
+      "incident_types": [
+        "stabbing"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "Golders Green Rd, Golders Green, London UK"
+        }
+      ],
+      "casualties_amount": 2,
+      "casualties_injured": 2,
+      "casualties_dead": 0,
+      "police_reported": "11:14",
+      "police_arrived": "11:16",
+      "incident_report": "Two men of Jewish ethnicity (aged 76 and 34) have been stabbed out the Netzach Yisroel Synagogue and nearby shop in Golders Green, North London after a 45 year old man with a knife was seen running down the high street, attempting to stab Jewish people in the area. Shomrim detained the suspect speedily. Once Police attended, reports are that a taser was deployed to subdue the suspect.\n\nhttps://x.com/JaviXCubaLibre/status/2049449669780971543?s=20\nhttps://x.com/daveatherton/status/2049456773271097396?s=20\nhttps://x.com/InfoR00M/status/2049460757264523626?s=20\nhttps://x.com/AntSpeaks/status/2049480075024711735?s=20",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "87c95958bea391469b63c28a9ea5cbbf71ea3af5c79bee049e6376ad0fc8287f",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/June 2026/08.06.2026 Suspected Shooting at Dales Grove, London_.docx",
+      "content_hash": "086a2fa22e14b075d8bfc31919d7059d8db46a7acdf0786fff730c739bf5201a",
+      "category_code": "general",
+      "region": "general",
+      "country": "United Kingdom",
+      "incident_date": "2026-06-08",
+      "source_name": "",
+      "source_url": "",
+      "incident_title": "London UK Finchley, Dale Grove — shooting",
+      "local_time": "00:15",
+      "uk_time": "",
+      "source_date_time": "Unknown Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "shooting",
+      "school_phase": "",
+      "incident_types": [
+        "shooting"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "London UK Finchley, Dale Grove"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 1,
+      "police_reported": "00:15",
+      "police_arrived": "00:20–00:30",
+      "incident_report": "A 19-year-old woman died after reports of gunshots at a house in Dale Grove in Finchley, north London. It happened in the early hours of Monday 8 June 2026. Paramedics called the police at about 00:15 BST. Emergency services tried to save her but she was pronounced dead at the scene. The Metropolitan Police opened a murder investigation. Officers appealed for witnesses and for doorbell or dashcam footage from around midnight near Dale Grove. Investigations are still ongoing.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "f0fbe83b1b3b9811a3813ea9eb0f15b972dfb18c9500bbedd67d8cf3ee7fd0c9",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/June 2026/27_06_2026 vehicle hits pedestrians in London.docx",
+      "content_hash": "e745e5d86699bc22dd562f659e90a88cd3f69de97556cb7c3f04905394c87b55",
+      "category_code": "general",
+      "region": "general",
+      "country": "United Kingdom",
+      "incident_date": "2026-06-27",
+      "source_name": "Sky News",
+      "source_url": "",
+      "incident_title": "London UK Ealing Broadway, Ealing, west London — Vehicle Driven into a crowd",
+      "local_time": "14.30",
+      "uk_time": "",
+      "source_date_time": "27/06/2026 - 22:44",
+      "lockdown_type": "",
+      "primary_incident_type": "vehicle_weapon",
+      "school_phase": "",
+      "incident_types": [
+        "vehicle_weapon"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "London UK Ealing Broadway, Ealing, west London"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 5,
+      "casualties_dead": 0,
+      "police_reported": "14.30",
+      "police_arrived": "not known",
+      "incident_report": "A man has been arrested on suspicion of attempted murder after a vehicle hit multiple pedestrians on a busy London road before driving away, police have said.\nFive people were injured, including three who were later taken to hospital, during the incident in Ealing Broadway, Ealing, west London, at about 2.30pm on Saturday.\nCounter-terrorism policing London conducted initial inquiries, but it is not being treated as terrorism.\nA Somalia-born British man was arrested on suspicion of dangerous driving and attempted murder, the Metropolitan police said.\nHe was detained in nearby Grange Park “a short time later”, the force added.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "a3268bed01916073c3813a22b35be283e2f11db26b307e038044947a1593a9ea",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/March 2026/23.03.2026Arson_Antisemitism  Golders Green, London.docx",
+      "content_hash": "7d530e512ef129367e4c7e65aaaaf645180673f2decb8d71bd7319661404325e",
+      "category_code": "general",
+      "region": "general",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-23",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Golders Green, London UK — Arson/Antisemitism",
+      "local_time": "01:45",
+      "uk_time": "",
+      "source_date_time": "23 Mar 26 Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "Golders Green, London UK"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "01:45",
+      "police_arrived": "Unknown",
+      "incident_report": "Four ambulances belonging to the Jewish Community Ambulance Service in Golders Green, London. No injuries were reported. 4 men have subsequently arrested.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "c3a335d7034ca409a55c346bcead53fd8647fca22918713c3efd172ea3a4ece5",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/May 2026/01.05.2026 Bomb Scare Birmingham_.docx",
+      "content_hash": "ad05948ac90df13c7dec2c5c1632bf9c27dbb9b6241289347a0587d65c658ae5",
+      "category_code": "general",
+      "region": "general",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-01",
+      "source_name": "Sky News (JH)",
+      "source_url": "",
+      "incident_title": "Birmingham Utilita Arena UK — Misc / Bomb Scare",
+      "local_time": "20:45",
+      "uk_time": "",
+      "source_date_time": "02.05.2026 08:00",
+      "lockdown_type": "evacuation",
+      "primary_incident_type": "bombing",
+      "school_phase": "",
+      "incident_types": [
+        "bombing"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "Birmingham Utilita Arena UK"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "20:45",
+      "police_arrived": "Security onsite (no police called)",
+      "incident_report": "Comedian Peter Kay was rushed off stage mid-performance and the audience at his Birmingham show was evacuated after a suspicious bag was found.\nA 19-year-old man is being held and the area was searched as a precaution on Friday night.\n\"We are carrying out an evacuation at the Utilita Arena in Birmingham after a potential suspicious bag was found,\" West Midlands Police said.\n\"A 19-year-old man is in custody and as a precaution the site is currently subject of a search",
+      "updates": [
+        {
+          "when": "",
+          "body": "02/05/2026 West Midlands Police arrested a 19-year-old man following the incident and evacuated the entire venue, with social media videos showing the arena emptying out as the house lights came on.\nThe force confirmed in an update on Saturday (May 2) that no items of a suspicious nature were found, and that the suspect remains in custody following a suspected bomb hoax offence.\nFollowing searches of the Utilita Arena last night no items of a suspicious nature were found"
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "7c8c34935d7688cb7307fc1869a94f19669e31b3b5246ce552100be289d08b6e",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/May 2026/04.05.2026Bomb Scare Preston_.docx",
+      "content_hash": "123ae73af0641fca8cc2939cce5608b45fe2e0a8d7597532de1d3ec110f08b1d",
+      "category_code": "general",
+      "region": "general",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-04",
+      "source_name": "Mirror Online (JS)",
+      "source_url": "",
+      "incident_title": "Preston UK St Georges Shopping Centre 28 Friargate, Preston PR1 2TU — Bomb Scare/Evacuation",
+      "local_time": "15:30",
+      "uk_time": "",
+      "source_date_time": "04 May 26 Unknown",
+      "lockdown_type": "evacuation",
+      "primary_incident_type": "bombing",
+      "school_phase": "",
+      "incident_types": [
+        "bombing"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "Preston UK St Georges Shopping Centre 28 Friargate, Preston PR1 2TU"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "15:30",
+      "police_arrived": "Unknown",
+      "incident_report": "A report of a bomb was made to the Centre, the Centre was evacuated and a sweep carried out by the Police, nothing suspicious was found",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "6266f970fe9e67cf82660911d1b2bc96c9ca298145a27feb80382e9d9d37fd96",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/May 2026/12.05.2026Bomb Scare Manchester.docx",
+      "content_hash": "a025f40f6f430f3a477a7aa04862b90f6dc44de6ef8cacc2c0cb5903cacd2f00",
+      "category_code": "general",
+      "region": "general",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-11",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Manchester UK Canal Street — Bomb Hoax/Evacuation",
+      "local_time": "10:45",
+      "uk_time": "",
+      "source_date_time": "Unknown Unknown",
+      "lockdown_type": "evacuation",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "",
+          "address": "Manchester UK Canal Street"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "10:45",
+      "police_arrived": "10:50",
+      "incident_report": "A man has been arrested on suspicion of making an explosive device amid a major emergency response in Manchester. A large cordon was put in place on a stretch of the busy street and the hotel was evacuated along with a number of nearby bars and pubs. The man, who was believed to be staying in the room, was detained on suspicion of making an explosive device. He was taken into custody for questioning.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "51bd73a6c2d68d3ed1217020a19958c6e7d14988b03d5fa847798fcf91bbf645",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/May 2026/19.05.2026 USA - Shooting by teen San Diego Mosque.docx",
+      "content_hash": "8f42594157d5018811af4ccb167a9efca5c27f0980eb30f412d4136d68611958",
+      "category_code": "general",
+      "region": "general",
+      "country": "United States",
+      "incident_date": "2026-05-18",
+      "source_name": "Chat GPT / The Guardian uk",
+      "source_url": "",
+      "incident_title": "Islamic Center of San Diego / USA — shooter at the mosque complex on Eckstrom Avenue",
+      "local_time": "11:40 a.m",
+      "uk_time": "",
+      "source_date_time": "Mon 18 May 2026 23.43 BST",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "shooting",
+      "school_phase": "",
+      "incident_types": [
+        "shooting"
+      ],
+      "schools": [
+        {
+          "name": "",
+          "address": "Islamic Center of San Diego / USA"
+        }
+      ],
+      "casualties_amount": 5,
+      "casualties_injured": 5,
+      "casualties_dead": 5,
+      "police_reported": "11:40 a.m",
+      "police_arrived": "Officers arrived within approximately four minutes",
+      "incident_report": "Around 11:40 a.m. local time, San Diego Police received multiple 911 calls reporting an active shooter at the mosque complex on Eckstrom Avenue.\nOfficers arrived within approximately four minutes and discovered three deceased victims outside the building.\nTactical teams entered both the mosque and its adjacent school facilities to search for additional threats.\nNearby schools and educational facilities were placed on lockdown or evacuated as a precaution.\nPolice later located two teenage suspects dead inside a nearby vehicle from apparent self-inflicted gunshot wounds.\nAuthorities announced that the threat had been “neutralized” shortly afterward.\nSchools and educational facilities near the mosque complex were temporarily locked down or evacuated during the incident while police searched the surrounding area for additional threats.",
+      "updates": [
+        {
+          "when": "",
+          "body": "Times of San Diego - May 18, 2026, 5:54 p.m - One of the victims was identified by community members as security guard Amin Abdullah, who police say likely prevented the attack from becoming even deadlier."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "ff2d23df90835fcf7f7191efb1e580cf6c6c0a108cfff073e055dc8f818babcc",
+      "legacy_source_path": "AGL - Incidents-20260929T155653Z-1-001.zip/AGL - Incidents/2026/September 2026/RAF Fairford Gloucestershire.docx",
+      "content_hash": "770d7c7868f1133a0ccc5dd5b4dc7a707d0315ef9f4c52fb0f52f4ad915df45f",
+      "category_code": "general",
+      "region": "general",
+      "country": "Germany",
+      "incident_date": "2026-07-25",
+      "source_name": "Social media, mainline news around the world",
+      "source_url": "",
+      "incident_title": "Tiergarten park, near the iconic Brandenburg Gate, Germany — Vehicle-weapon as weapon",
+      "local_time": "22.00",
+      "uk_time": "",
+      "source_date_time": "25/07/2026 - 22.05",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "",
+          "address": "Tiergarten park, near the iconic Brandenburg Gate, Germany"
+        }
+      ],
+      "casualties_amount": 17,
+      "casualties_injured": 16,
+      "casualties_dead": 1,
+      "police_reported": "22.00",
+      "police_arrived": "22.00",
+      "incident_report": "One woman was killed and 16 others were injured after a white minivan or compact SUV was driven at high speed into a crowd of pedestrians on Saturday evening, 25 July 2026, during the annual Berlin Pride celebrations (Christopher Street Day). The incident occurred shortly before 22:00 local time on a footpath inside the central Tiergarten park, near the iconic Brandenburg Gate.\n\nPotential Stabbing Reports: Eyewitnesses at the scene reported that the driver may have also attacked people with a knife immediately after the vehicle collision\n\nThe Suspect: Berlin police have officially identified a male suspect who is known to authorities and believed to be associated with the city's Islamist scene. No arrests have been made yet.\n\nImmediate Response: Organisers immediately called off the remainder of the Pride event—one of Europe's largest LGBTQ+ gatherings—and issued evacuation notices to hundreds of thousands of attendees. Emergency responders set up a helicopter landing pad near the Reichstag parliament building to airlift the critically wounded to hospitals",
+      "updates": [
+        {
+          "when": "",
+          "body": "26/07/2026 - 05.40 am\nGerman authorities have issued a public wanted notice for the fugitive prime suspect, naming him as 21-year-old Abdul B.. He remains at large, and police have warned the public that he is considered armed and dangerous.\n👤 Profile and Description\nName: Abdul B.\nAge: 21 years old\nPhysical Appearance: He is described as having a slim build with black hair.\nClothing at the Scene: At the time of the attack, he was reportedly wearing a black hoodie and white trousers.\nImage issued by police.\nBackground and Ideology\nIslamist Connections: Berlin police spokesperson Florian Nath confirmed that the suspect is known to law enforcement and has clear ties to local Islamic circles / the city's Islamist scene.\nPrior Monitoring: While authorities have not yet specified exactly why he was already on their radar, they confirmed he was previously flagged within the capital's radical Islamist spectrum.\n\n27/07/2026 - update 24 hours after the attack.\nReported on social media and news channels, the suspect was found and killed at an allotment after attacking police with a knife."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "b5485de43f2c23baba57596217db7398b512c0530a2c17f89c5f8b11f84fac2d",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/2. February 2026/10.02.2026 Tumbler ridge school shooting_.docx",
+      "content_hash": "e389a0fde37a26130e9fe1f5141bf9137e88ac0636e8dbfb71b26dda6ff04562",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Canada",
+      "incident_date": "2026-02-10",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Tumbler Ridge School — Shooting",
+      "local_time": "13:30",
+      "uk_time": "20:30",
+      "source_date_time": "Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Tumbler Ridge School",
+          "address": "180 Southgate St, Tumbler Ridge, BC V0C 2W0, Canada"
+        }
+      ],
+      "casualties_amount": 33,
+      "casualties_injured": 33,
+      "casualties_dead": 8,
+      "police_reported": "13:30",
+      "police_arrived": "13:32",
+      "incident_report": "Police identified the shooter as Jesse Van Rootselaar, 18, a former student who had dropped out four years prior. Van Rootselaar was found dead at the school from a self-inflicted gunshot wound. Upon arriving, officers immediately heard active gunfire and were themselves fired upon as they approached the building.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "182e07035a5714c32ac56bfa9e324bb14653bf9a1f4c1f4203c9b210724f0463",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/2. February 2026/11.02.2026 Patong prathan kiriwat School _ Gunman _ Hostage standoff.docx",
+      "content_hash": "9222d1c9aaf67bf7e1fe75e51cf3eb32dec942309b2968b29042a19df22d9a7d",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Thailand",
+      "incident_date": "2026-02-11",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Patong Prathan Kiriwat School — Hostage standoff",
+      "local_time": "17:00",
+      "uk_time": "10:00",
+      "source_date_time": "",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Patong Prathan Kiriwat School",
+          "address": "VF5F+2W Phatong, Hat Yai District, Songkhla, Thailand"
+        }
+      ],
+      "casualties_amount": 2,
+      "casualties_injured": 2,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "Unknown",
+      "incident_report": "A 17-year-old gunman was arrested after a two-hour hostage standoff. The assailant reportedly attacked a police officer earlier that day, stealing a government-issued 9mm firearm which he then used at the school.",
+      "updates": [
+        {
+          "when": "",
+          "body": "(UPDATE 20/04/2026) The School Director Sasiphat Sinsamosorn sucummbed to his injuries at approx. 0300 local (8:00 PM BST) .\n(UPDATE 20/04/2026) The 14 year old boy who was shot is in stable condition following surgery."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "3443adec6ddbf993b19a4dab54760ad64ea95d2bf20ac08c7eef3af7a7e9812d",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/2. February 2026/16.02.2026 Dennis M Lynch Arena - Shooting.docx",
+      "content_hash": "8558df7ef106bc76f55989b13bb6b4896a1e343eafbfe16381ab76b2dd6f9f9d",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-02-16",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Dennis M Lynch Arena — Shooting",
+      "local_time": "14:30",
+      "uk_time": "19:30",
+      "source_date_time": "Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Dennis M Lynch Arena",
+          "address": "25 Andrew D Ferland Way, Pawtucket, RI 02860, United States"
+        }
+      ],
+      "casualties_amount": 6,
+      "casualties_injured": 3,
+      "casualties_dead": 3,
+      "police_reported": "Unknown",
+      "police_arrived": "13:20",
+      "incident_report": "Police arrived at the school at 13:20 An unknown (at this time) gunman opened fire at a school hockey match at the Dennis M Lynch Arena in Pawtucket. Two adults were shot dead and the suspect died of self-inflicted injuries.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "7c78611fe9d8096d09e8afee4c0e58f9db001c8474ceeaa30da24d0196d8abab",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/3. March 2026/12.03.2026 West Bloomfield Township - Shooting.docx",
+      "content_hash": "ed7ce9f183aa3495c20b50fd33655509f1efc0dd5213058e764f3f261eb4e953",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-03-12",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "West Bloomfield Township Detroit Michigan — Shooting",
+      "local_time": "13:23",
+      "uk_time": "17:23",
+      "source_date_time": "Unkown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "West Bloomfield Township Detroit Michigan",
+          "address": "Unknown"
+        }
+      ],
+      "casualties_amount": 1,
+      "casualties_injured": 0,
+      "casualties_dead": 1,
+      "police_reported": "",
+      "police_arrived": "Unconfirmed, within minutes",
+      "incident_report": "An (at this time) unknown male drove a vehicle, possibly a pick up into the front doors of Temple Israel School, housed within a synagogue. This caused an explosion, there were then reports of gunfire. Initially it was believed the gun man was at large. However, it was confirmed by the FBI and local law enforcement that the driver and gunman were the same person and is deceased. Other local schools were placed in lock down.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "ea1dd7112056f47e37a5ace46c482d39565ffe162eabdc38a72d27033fbefb8b",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/4. April 2026/07.04.2026 Dobryanka School Student stabbed teacher_.docx",
+      "content_hash": "07af1af7489d7656f0c290f91d4ee328964f4a9e1e33851401d97f666a6df3c0",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Russia",
+      "incident_date": "2026-04-07",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Dobryanka — Stabbing - Teacher killed by student",
+      "local_time": "11:20",
+      "uk_time": "15:20",
+      "source_date_time": "Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Dobryanka",
+          "address": "Russia"
+        }
+      ],
+      "casualties_amount": 1,
+      "casualties_injured": 1,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "Unknown",
+      "incident_report": "A 17-year-old student killed his teacher with a knife at a school in the Perm region before being arrested on Tuesday, Perm region Governor Dmitry Makhonin said the deadly incident took place at School No. 5 in Dobryanka, a town of around 30,000 people located 50 kilometers (30 miles) north of the regional capital.\nLaw enforcement authorities said they arrested the suspected assailant, who was identified as a ninth-grade student at the school. The Investigative Committee, Russia’s top investigative body, said its federal office would take over a criminal probe into murder and negligence. Education officials in the Perm region said afternoon classes were canceled at School No. 5 in Dobryanka, while security measures were stepped up at other schools. in the region. In February, Russian Interior Minister Vladimir Kolokoltsev said law enforcement had prevented 21 school attacks across the country since the start of 2026.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "2e6475f8fc174eb52cdd563453eea851580f7794f2ef572e59f4d7f187837d06",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/4. April 2026/14.04.2026 vocational high school - Shooting.docx",
+      "content_hash": "557502d94b0e2a62a05b34a8c00cfcb5e6af097a25788f512c06a9da9bff177f",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Turkey",
+      "incident_date": "2026-04-14",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "vocational high school — Shooting",
+      "local_time": "11:26",
+      "uk_time": "09:26",
+      "source_date_time": "Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "vocational high school",
+          "address": "Unknown Turkey"
+        }
+      ],
+      "casualties_amount": 16,
+      "casualties_injured": 16,
+      "casualties_dead": 0,
+      "police_reported": "Unkown",
+      "police_arrived": "Unkown",
+      "incident_report": "A school shooting rampage in Turkey has left at least 16 people injured after a former student opened fire with a pump action shotgun / Rifle Special security forces were deployed to the Ahmet Koyuncu Vocational and Technical Anatolian High School in the Siverek district of Sanliurfa province following the brutal attack Students and teachers have since been evacuated from the scene. Governor Hasan Sildak told local media that the gunman, 18, took his own life with his weapon when police attempted to capture him.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "b247fed092f721e62a775431275cc6b2cb662c1f9663ccdea907a12907a824b8",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/4. April 2026/15.04.2026 Ayser Calik Secondary School - Shooting_.docx",
+      "content_hash": "49cae0f37d2ce41d45147c6cdf1a59c8427cf2e0010e9cb967549f2a931fb387",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Turkey",
+      "incident_date": "2026-04-15",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Ayser Calik Secondary School — Shooting",
+      "local_time": "13:30",
+      "uk_time": "16:30",
+      "source_date_time": "Unkown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Ayser Calik Secondary School",
+          "address": "Haydar Bey Mahallesi, 66th Street, No. 3, Behind Yeşil Kent Site, Onikişubat/KAHRAMANMARAŞ"
+        }
+      ],
+      "casualties_amount": 22,
+      "casualties_injured": 13,
+      "casualties_dead": 9,
+      "police_reported": "Unknown",
+      "police_arrived": "13:45",
+      "incident_report": "The incident involved a lone attacker who opened fire during the school day, causing panic as students and staff tried to take cover or escape. Emergency services responded quickly, containing the situation within minutes. Multiple people were injured and there were fatalities. Authorities then began an investigation into the attacker’s motive while providing support to victims and families.",
+      "updates": [
+        {
+          "when": "",
+          "body": "(UPDATE 20/04/2026) the 14-year-old perpetrator, İsa Aras Mersinli, autopsy results on 16 April revealed he died of hypovolemic shock (blood loss).\n(UPDATE 20/04/2026) İsa Aras Mersinli's manifesto revealed a sense of social isolation and an obsession with his self-proclaimed high intelligence."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "33b1b37c5d722048e3f812effe0cba54615076798cd7e43394f1c9a7d4aaf3f6",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/4. April 2026/30.04.2026 Foss High School - stabbing_.docx",
+      "content_hash": "d4128a284ebf7cf60277a9c2d5427844fd715b88e1cb98272f2b695249e83b8f",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-04-30",
+      "source_name": "Emergency and disaster /x (LT)",
+      "source_url": "",
+      "incident_title": "Foss high School — Stabbing",
+      "local_time": "1:30",
+      "uk_time": "",
+      "source_date_time": "01.05.2026 / 1:30",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Foss high School",
+          "address": "2112 S Tyler St. TacomaWA98405"
+        }
+      ],
+      "casualties_amount": 6,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "",
+      "police_arrived": "01:38",
+      "incident_report": "Boy, 16, charged for stabbing at Foss High School that injured 4 students, security guard. The suspect was identified as Waleed Emad Essakhi, according to authorities, and was arrested shortly after the incident.\nOne of the victims claimed Essakhi was \"egging them on\" to fight him as he slapped his own face. the school was placed into lockdown at 01:38 the students where later released at 02:45pm. the student allegedly stole a vape pen from a fellow student the previous day at a skatepark, Four of the student’s friends later approached him in retaliation. the suspect allegedly pulling an object from his pocket before the four students began to fight him. None of the victims were armed.",
+      "updates": [
+        {
+          "when": "",
+          "body": "An omnibus hearing is set for June 1, while a jury trial is scheduled for June 17."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "ab0854b7b5c3ca24fbd79a536900a27a8b990ff48c2c6f8943495c0befa83b36",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/5. May 2026/04.05.2026 European school Luxembourg.docx",
+      "content_hash": "d77fb1dbc0d29ca74f9f81dcb03d3c652d06a7d5116e4cfce847a31cc1c7cb5f",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Luxembourg",
+      "incident_date": "2026-05-04",
+      "source_name": "RTL today (LT)",
+      "source_url": "",
+      "incident_title": "The European School — Shooting threat",
+      "local_time": "08:30 07:30 uk time",
+      "uk_time": "",
+      "source_date_time": "04.05.2026 12:07",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email",
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "The European School",
+          "address": "23 Boulevard Konrad Adenauer, 1115 Kirchberg Luxemburg, Luxembourg"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "08:30",
+      "police_arrived": "06:00",
+      "incident_report": "The European School in Kirchberg remained closed on Monday morning after a written threat warning of a possible shooting was discovered on a toilet door .European School I in Kirchberg was closed to pupils and staff on Monday, following the discovery of a specific written threat on a toilet door. The message threatened that a shooting would take place at the school that day, reportedly stating: \"Be ready.\" In response, heavily armed police officers were stationed outside the school, while other officers and a sniffer dog were deployed inside the building from as early as 6am, according to RTL sources. School security staff turned away everyone who arrived at the premises on Monday morning, ensuring that no one entered as a precautionary measure.Parents told RTL that they received an email on Monday informing them that the school would remain closed for the day due to the incident. The public prosecutor's office added at around 8.30am that authorities were notified about the discovery of the concerning graffiti and launched an investigation with the Grand Ducal Police.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "5d933c2b0c25eab278fcb0be0dd12604956b384ff5930bed802a118fa70b1aad",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/5. May 2026/27.05.2026 Multiple School Ireland Email Threat_.docx",
+      "content_hash": "2dcb6d9b44bf1f3dca63f4f16c541aad3c161c09cd24d894827c2e67a1e65428",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Ireland",
+      "incident_date": "2026-05-27",
+      "source_name": "The Sun",
+      "source_url": "",
+      "incident_title": "Multiple schools in Carlow — “mass shooting” email threats",
+      "local_time": "unknown",
+      "uk_time": "",
+      "source_date_time": "11:28",
+      "lockdown_type": "",
+      "primary_incident_type": "malicious_email",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email"
+      ],
+      "schools": [
+        {
+          "name": "Multiple schools in Carlow",
+          "address": "Carlow Ireland"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "unknown",
+      "police_arrived": "unknown",
+      "incident_report": "Ireland: Multiple schools closed after “mass shooting” email threats\nIn County Carlow, Ireland, around 18–20 primary schools either closed or activated emergency safety measures after receiving emails threatening a “mass shooting” and warning of “blood in the halls.” Gardaí (Irish police) treated the threats seriously, deploying armed patrols while investigating what is currently believed to be a hoax. Authorities also warned schools not to open suspicious email attachments.The incident sparked wide-spread panic after the message was sent to a large number of primary schools, with over ten deciding to close for the day. An investigation team has been established at Carlow Garda Station, but at this stage it is believed to be a hoax.However, sources said officers are carrying out targeted patrols, including armed ones, across the county.Work is underway to establish who sent the email.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "326f03037b816529f4b1d0962ff058c2392a90a91bd138d551893c3dd21bae40",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/6. June 2026/San Jose National High School Tacloban City Philipines.docx",
+      "content_hash": "dcd94f20df984852331559475ced455bb0e5d90d5960430f4f54d9a3a6e7b16d",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Philippines",
+      "incident_date": "2026-06-22",
+      "source_name": "BBC News",
+      "source_url": "",
+      "incident_title": "San Jose National High School — School Shooting",
+      "local_time": "0900",
+      "uk_time": "",
+      "source_date_time": "22 Jun 2026 0200",
+      "lockdown_type": "",
+      "primary_incident_type": "shooting",
+      "school_phase": "",
+      "incident_types": [
+        "shooting"
+      ],
+      "schools": [
+        {
+          "name": "San Jose National High School",
+          "address": "Tacolban City Philippines"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 5,
+      "casualties_dead": 3,
+      "police_reported": "",
+      "police_arrived": "",
+      "incident_report": "What is known so far\nThe incident happened at San Jose National High School in Tacloban City, central Philippines\nThree students were killed\nFive to seven others were injured (reports vary as information is still being updated)\nThe attackers were two male students aged 14 and 15\nBoth suspects have been taken into custody (one was arrested at the scene, the other later nearby\nWhat authorities are saying\nPolice say the shooting happened around 9:00 a.m. local time during school hours\nThe suspects reportedly used handguns brought onto campus\nInvestigators are still working to confirm the motive, though early reports mention possible bullying concerns, which have not been officially verifie",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "28ed499df38e1aa647074c2e9f2113a90c3745832754743bc881feb9de27897d",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/7. July 2026/Brisbane Islamic College Stabbing.docx",
+      "content_hash": "f040046aa1a7e6c313ef3a52977dcd92df4673e62fb7067c68b3e43b99fb6504",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Australia",
+      "incident_date": "2026-07-14",
+      "source_name": "Daily mail / Google Alerts",
+      "source_url": "",
+      "incident_title": "Islamic College of Brisbane — Stabbing",
+      "local_time": "12:00 Local Time",
+      "uk_time": "",
+      "source_date_time": "14/07/2026 23:41",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "stabbing",
+      "school_phase": "",
+      "incident_types": [
+        "stabbing"
+      ],
+      "schools": [
+        {
+          "name": "Islamic College of Brisbane",
+          "address": "45 Acacia Rd, Karawatha QLD 4117, Australia"
+        }
+      ],
+      "casualties_amount": 1,
+      "casualties_injured": 1,
+      "casualties_dead": 0,
+      "police_reported": "12:00 local t ime",
+      "police_arrived": "N/K",
+      "incident_report": "A teenage boy is fighting for life after he was stabbed at a school in Brisbane. Emergency services were called to the Islamic College of Brisbane in Karawatha shortly before midday on Tuesday following reports of an alleged stabbing. It is understood two boys were involved in an altercation in the school courtyard, during which one was allegedly stabbed multiple times with a kitchen knife.\n\nA Queensland Ambulance spokesperson confirmed a male patient, 17, was rushed to Princess Alexandra Hospital in a life-threatening condition. Police said officers were initially unable to find the second boy but, following enquiries, he was later located in a vehicle on Gowan Road, Stretton.\n\nThe 16-year old boy, who is known to the injured student, was arrested and is assisting police with inquiries. The school was placed into lockdown during lunch, according to students who spoke to the ABC. Multiple police cars remained at the scene on Tuesday afternoon. The school implemented a lockdown while police secured the campus and conducted enquiries.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "132c37fb3c18e04d132357e9645289d3155850e6aec187dc44889f0ade0f53ca",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/7. July 2026/Drouin Secondary College Austria.docx",
+      "content_hash": "8f1b8d91c55d829cc687c033c98b7a9177394f3eab4b50a4ea485e49269a8600",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Australia",
+      "incident_date": "2026-07-28",
+      "source_name": "The Gazette",
+      "source_url": "https://www.thegazette.com.au/headline-793/",
+      "incident_title": "Drouin Secondary College — Aggressive Intruder",
+      "local_time": "08:45 AST",
+      "uk_time": "11:45 BST",
+      "source_date_time": "05/08/2026 09:00",
+      "lockdown_type": "precautionary",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Drouin Secondary College",
+          "address": "52 Main South Road, Drouin, VIC, Australia, 3818"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "08:45 AEST",
+      "police_arrived": "08:50 AEST (Est.)",
+      "incident_report": "On 28 July 2026 at approximately 08:45 AM AEST a 47-year-old male parent entered the reception area of Drouin Secondary College. The individual displayed aggressive and volatile behavior. He verbally threatened school staff and physically destroyed an electronic sign-in tablet on the front desk.\nAdministration immediately initiated safety protocols and placed the campus into a precautionary lockdown to secure students and staff. Victoria Police responded to the emergency call and arrived shortly after to arrest the suspect on school grounds.\nNo students or staff were injured during the event. The suspect has been charged with criminal damage and using threatening words in a public place. He is scheduled to appear at the Latrobe Valley Magistrates Court on 12 October 2026. The lockdown was safely lifted and normal school operations resumed after police cleared the scene.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "163f74af9e6696fafc4ef23836bfbd2a1a2a2b1a968ff27939300190c5a19f32",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/7. July 2026/Pascoe Vale South.docx",
+      "content_hash": "f25461feee310a95a5e8aafd4fecd3595b28896ea3c5750afa0347b69e0b07c3",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Australia",
+      "incident_date": "2026-07-21",
+      "source_name": "New .com.au",
+      "source_url": "",
+      "incident_title": "Pascoe Vale South, Melbourne — Gunman Sparked Lockdown",
+      "local_time": "",
+      "uk_time": "",
+      "source_date_time": "22/07/26 16:36",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Pascoe Vale South, Melbourne",
+          "address": "411-429 Reynard St, Pascoe Vale South VIC 3044, Australia"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "09:00",
+      "police_arrived": "N/K",
+      "incident_report": "A primary school in a major city suburb was put into lockdown after a man, allegedly armed with a gun, fled the scene of a nearby crash As pupils were beginning the school day on Tuesday, police were called to reports that a man carrying a gun had left the scene of a crash, where an allegedly stolen car had ploughed into a fence at Pascoe Vale South, Melbourne.\nThe incident happened in Coonans Road, after a Volvo SUV which had been reported as stolen crashed into a fence, shortly after 9am. The man, believed to have been allegedly carrying a gun, fled the scene of the crash on foot, but was apprehended in Parkstone Ave within 10 minutes.Police also recovered a firearm near the scene, with a 29-year-old man from Pascoe Vale South questioned over the incident.",
+      "updates": [
+        {
+          "when": "",
+          "body": "Non"
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "07381f2c8724b4bff90c589b313da9ea37d2566abcc5e4f69e19306e4c71675e",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/7. July 2026/Wallan Secondary College  Australia_.docx",
+      "content_hash": "25d29be3fdebfcee73e3f3d4ba343fccaca63dbed9b13338138689f4f6584743",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Australia",
+      "incident_date": "2026-07-30",
+      "source_name": "Herald Sun",
+      "source_url": "",
+      "incident_title": "Wallan Secondary College Australia — School into Lockdown",
+      "local_time": "30",
+      "uk_time": "07/2026/ AM",
+      "source_date_time": "05/08/2026 09:00",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Wallan Secondary College Australia",
+          "address": "100 Duke St, Wallan VIC 3756, Australia"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Not Known",
+      "police_arrived": "Not Reported",
+      "incident_report": "Students and staff at a secondary school in Melbourne’s north were ordered to stay indoors when the school abruptly went into lockdown on Thursday morning In a statement shared early on Thursday afternoon, Wallan Secondary College told parents that kids were not in any “immediate risk”, but the school did go into lockdown to safeguard students and staff. The lockdown has since been lifted, as the situation was deemed safe and the school returned to its regular activities.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "e43c3d1a89d96e3576ee03f2c36658768ca2452105c4ab89008b718f74244370",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/7. July 2026/Welfen High School Schongau Bavaria.docx",
+      "content_hash": "d00976fca28f02c4d4b60886628196a4eda783693fa73244bd8e01deb224effb",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Germany",
+      "incident_date": "2026-07-08",
+      "source_name": "BBC NEWS /WTOP NEWS /",
+      "source_url": "",
+      "incident_title": "Welfen High School Schongau Bavaria — Wounding",
+      "local_time": "15:15",
+      "uk_time": "uk 16:15",
+      "source_date_time": "",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [
+        "shooting",
+        "stabbing"
+      ],
+      "schools": [
+        {
+          "name": "Welfen High School Schongau Bavaria",
+          "address": "Dornauer Weg 21, 86956 Schongau, Germany"
+        }
+      ],
+      "casualties_amount": 2,
+      "casualties_injured": 2,
+      "casualties_dead": 0,
+      "police_reported": "15:15",
+      "police_arrived": "N/K",
+      "incident_report": "Two 13-year-old girls have been seriously injured and a 16-year-old suspect arrested after an incident at a school in Upper Bavaria, Germany. Police said a major operation was under way in the area of Welfen-Gymnasium secondary school in the small town of Schongau.Neither of the girls are in life-threatening condition, but the number of other people involved and the severity of their injuries are currently being clarified,\nThe suspect was carrying a knife and a firearm, but it wasn’t immediately clear how he wounded the two girls. Police added that the suspect is believed to have acted alone. Bavaria’s state interior minister, Joachim Herrmann, told German news agency dpa that the suspect had received psychiatric treatment in the past. He didn’t give further details, but said he was a Croatian national who was living with his parents.\nThe police spokeswoman added the force believed the incident to be a \"rampage\".",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "1b8f74faf586ac24c37e5f6a0465285c20b122cf7e631141beea53341afbaed3",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/07.08.2026 Debsirin Thailand School Shooting.docx",
+      "content_hash": "672166a160fec86db3d24f3e7920ce212f3d0eff6318af8a78421e09eac5dd84",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Thailand",
+      "incident_date": "2026-08-07",
+      "source_name": "Reuters",
+      "source_url": "",
+      "incident_title": "Debsirin Nonthaburi School — School Shooting",
+      "local_time": "10:40 ICT",
+      "uk_time": "04:40 BST",
+      "source_date_time": "07/08/2026",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "shooting",
+      "school_phase": "",
+      "incident_types": [
+        "shooting"
+      ],
+      "schools": [
+        {
+          "name": "Debsirin Nonthaburi School",
+          "address": "86 Moo 2, Kanchanaphisek Rd, Bang Khu Wiang, Bang Kruai, Nonthaburi 11130, Thailand"
+        }
+      ],
+      "casualties_amount": 21,
+      "casualties_injured": 15,
+      "casualties_dead": 6,
+      "police_reported": "10:40 ICT",
+      "police_arrived": "Within Minutes",
+      "incident_report": "A 14-year-old student opened fire at Debsirin Nonthaburi School in Nonthaburi Province located northwest of Bangkok, Thailand. The attacker had reportedly killed his grandparents before arriving at the school with a handgun believed to belong to his grandfather. Multiple rounds were fired inside the school, resulting in the deaths of teachers and students and numerous injuries. Police secured the scene and evacuated students and staff. Emergency medical teams treated the wounded. Authorities have launched an investigation into the motive and the circumstances surrounding the attack. Casualty figures remain subject to change as the aftermath of the incident unfolds.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "845a884c50612a02cfccd4607cc27cb5a745822b4da949595f4ad62ac233348b",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/10_08_2026 - Clinton School (Clinton, Louisiana USA).docx",
+      "content_hash": "e8842360086e3ad2cf0e8bf526a76234312b9f7fc586caba4ce2ece1adcc0b24",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-08-10",
+      "source_name": "WBRZ2 & Chat GPT",
+      "source_url": "",
+      "incident_title": "Clinton Elementary School — Gunfight Near School",
+      "local_time": "0930hrs Local Time",
+      "uk_time": "",
+      "source_date_time": "10/08/2026 1213hrs Local Time",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [
+        "shooting",
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Clinton Elementary School",
+          "address": "10701 Reiley St Clinton LA 70722 United States"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "1213hrs Local Time",
+      "police_arrived": "",
+      "incident_report": "A Clinton school was placed on lockdown Monday morning due to a gunfight in a nearby neighborhood. It continued into Monday morning and escalated to gunfire around 9:30 a.m. along Roosevelt Street, which is near both Silliman Institute and Clinton Elementary School. Police arrested a 46-year-old male of Clinton and a 35-year-old of Slaughter. Both the men were booked for attempted second-degree murder, aggravated assault with a firearm and illegal use of weapons.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "fa0e004dd56a47e6acc9e498c61170af498ecac169b21a176b9785ffaccbca75",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/10_08_2026 - Marjory Stoneman Douglas High School (Coral Springs, Florida USA).docx",
+      "content_hash": "f787b7168977da0d787211e5de660a7c3fd515cbcccc6834e934c5b0fa502b5b",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-08-10",
+      "source_name": "Coral Springs Local News & Chat GPT",
+      "source_url": "",
+      "incident_title": "Marjory Stoneman Douglas High School — Bomb Threat",
+      "local_time": "0830hrs EDT",
+      "uk_time": "",
+      "source_date_time": "10/08/2026 1155hrs",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Marjory Stoneman Douglas High School",
+          "address": "5901 Pine Island Rd, Parkland FL 33076 United States"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "0830hrs",
+      "police_arrived": "",
+      "incident_report": "The first day of school at Marjory Stoneman Douglas High School, which serves parts of Coral Springs, included a temporary lockdown due to a bomb threat early in the school day. The school was put on a temporary hold status for about an hour before it was cleared. Investigators cleared the school by around 0945hrs local time.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "26a5c4401e86c80b20c3ef59ca12163b44a2389b50803b451e33a0943b8ae557",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/10_08_2026 - Rutherford & Mosley High School (Bay County Florida USA).docx",
+      "content_hash": "59e132bbdf3a9d74afb27962c5e84146f574ac55b330ee019e6e9c5359889b66",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-08-10",
+      "source_name": "WFSU Local News & Chat GPT",
+      "source_url": "",
+      "incident_title": "Rutherford High School — Anonymous Bomb Threats (Phone Calls)",
+      "local_time": "0830 & 0930",
+      "uk_time": "",
+      "source_date_time": "10/08/2026 1337hrs EDT",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Rutherford High School",
+          "address": "1000 School Ave, Panama City, FL 32401 United States"
+        },
+        {
+          "name": "Mosley High School",
+          "address": "501 Mosley Dr, Lynn Haven FL 32444 United States"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "",
+      "police_arrived": "",
+      "incident_report": "Two Bay county schools entered lockdown early Monday morning after anonymous bomb threats were phoned in.\nAccording to statements from the Bay County Sheriff's Office, an anonymous phone call was made with bomb threats at Rutherford High School at about 8:30 a.m. Another anonymous call making a bomb threat directed at Mosley High School came in at about 9 a.m. Both schools were searched and ultimately nothing was found.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "32ecc5960aa74d9643eda77c01bcf2ed09353f6c8df1da22db6d7a0ef66aa361",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/10_08_26 - O_Connor High School (San Antonio, TX USA).docx",
+      "content_hash": "eb920f0cbee9d5d1d84ef69cda035bef4cc6e25b1d6c9dfc1e45afd1b53779ef",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-08-10",
+      "source_name": "San Antonio News (Chat GPT)",
+      "source_url": "",
+      "incident_title": "O’Connor High School — ‘Phoned In Threat’",
+      "local_time": "0930hrs CDT",
+      "uk_time": "",
+      "source_date_time": "10/08/26 1950hrs (Chat GPT)",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "O’Connor High School",
+          "address": "12221 Leslie Road, Helotes TX 78023."
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "",
+      "police_arrived": "",
+      "incident_report": "O'Connor High School, a campus with the Northside Independent School District, went into a short lockdown on the first day of school. NISD told MySA the lockdown was a result of a \"phoned-in threat\" toward the campus. District officials said officers believed the call was a hoax.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "4919316fbbe53410b8ab47bed1450eae10adcdc6ae4f47501534b35fa79ba229",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/11_08_2026 - Fort Payne City - USA.docx",
+      "content_hash": "cc31adda69d513fed522f48f3423e2303535b6eff6a0a2b9a3bb7584b6af9268",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-08-11",
+      "source_name": "256 Today (Chat GPT)",
+      "source_url": "",
+      "incident_title": "Fort Payne City Schools (All Schools In District) — Hoax Call",
+      "local_time": "1045hrs 11/08/2026",
+      "uk_time": "",
+      "source_date_time": "11/08/2026",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email",
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Fort Payne City Schools (All Schools In District)",
+          "address": "Fort Payne, AL USA"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "1057hrs",
+      "police_arrived": "Not Known",
+      "incident_report": "Hoax call placed to school ‘unknown’ all schools in district placed on lockdown. See details below:\n\nFort Payne City Schools were placed on lockdown for nearly three hours Monday after a caller claiming to be an armed student threatened to harm himself and other students — a threat police now believe was a hoax.\n\nThe lockdown, which began around 10:45 a.m., was lifted for all schools just before 2 p.m.\n\nThat prompted police to contact Fort Payne City Schools, which placed its campuses on lockdown. With the caller’s location unknown, officers searched every school in the district as law enforcement and emergency personnel from across the area responded.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "a20b49a91b280c90f9e13f953ab62d423a12026e456eb191950506bf16857833",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/120826-Warner Robins High School - GA - USA.docx",
+      "content_hash": "ae018d77a0644a52f315b1d6aca147e838cc4e676ded8ae9fab7234a4fae16c3",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-08-12",
+      "source_name": "WGXA (Chat GPT)",
+      "source_url": "",
+      "incident_title": "Warner Robins High School — Shooting",
+      "local_time": "12/08/2026 1415hrs",
+      "uk_time": "",
+      "source_date_time": "12/08/2026 0252hrs",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "shooting",
+      "school_phase": "",
+      "incident_types": [
+        "shooting"
+      ],
+      "schools": [
+        {
+          "name": "Warner Robins High School",
+          "address": "401 S Davis Dr, Warner Robins, GA 31088, United States"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "1415hrs",
+      "police_arrived": "Not Known",
+      "incident_report": "A student was injured, and a 14-year-old suspect was taken in custody after a shooting at Warner Robins High School. The Houston County Sheriff's Office said the two students were in a verbal altercation inside a school bathroom when the altercation turned physical. That's when the 14-year-old suspect brandished his firearm and shot the victim in the leg.",
+      "updates": [
+        {
+          "when": "",
+          "body": "The 14-year-old suspect, Denzelle Willis, Jr., is expected to appear in front of a Superior Court judge Thursday afternoon. WGXA will be in attendance, providing updates as soon as they become available.\nMeanwhile, students at Warner Robins High School will not return to class until Monday, Aug. 17, and staff will return to campus on Friday, Aug. 14."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "dff910d48efb16eab6694f21afecc2c1506a155b5d171c2ab4c0e1559d1c7e26",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/13_08_2026 -  Hammond Eastside Upper School - LA - USA.docx",
+      "content_hash": "18b00df1bf1487dd1775e97a5709b6beb12f968454d75d2120ce9a07edac03b1",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-08-12",
+      "source_name": "Fox 8 Local First (Chat GPT)",
+      "source_url": "",
+      "incident_title": "Hammond Eastside Upper Elementary School — Bringing 2 x BB Guns To School",
+      "local_time": "12/08/2026 NOT KNOWN",
+      "uk_time": "",
+      "source_date_time": "12/08/2026 0924hrs",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Hammond Eastside Upper Elementary School",
+          "address": "43014 Yokum Rd, Hammond, LA 70403, United States"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "NOT KNOWN",
+      "police_arrived": "NOT KNOWN",
+      "incident_report": "On Wednesday (Aug. 12), a student at Hammond Eastside Upper School reported to a teacher that another student had a gun in his school bag. The student was immediately taken into custody by a school resource officer, and two BB guns were found in his bag, deputies said.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "80bdb57961d5ca6aad6638acd798f232d13a9b30522c7bcf33cff8f0b0b5d02c",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/18.08.2026 Ateneo de Zamboanga Uni Pilippines.docx",
+      "content_hash": "e50102353680fdd5f57bf240239eda00be3ef7065a8f75f9509feb0c8158ce68",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Philippines",
+      "incident_date": "2026-08-18",
+      "source_name": "Reuters",
+      "source_url": "",
+      "incident_title": "Ateneo de XZamboanga University — Shooting/Suicide",
+      "local_time": "18 Aug 26",
+      "uk_time": "",
+      "source_date_time": "18 Aug 26 03:05",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Ateneo de XZamboanga University",
+          "address": "Zamboanga Philippines"
+        }
+      ],
+      "casualties_amount": 4,
+      "casualties_injured": 2,
+      "casualties_dead": 2,
+      "police_reported": "",
+      "police_arrived": "",
+      "incident_report": "Two students were killed in a shooting at a high school in the southern Philippines on Tuesday, one of them the gunman, and the situation was now under control, ​officials said, the second such incident in the country in less than two months.\nPhilippine President Ferdinand Marcos ​Jr ordered law enforcement agencies to investigate and to determine measures to be ⁠taken to prevent violence in schools.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "049e6f8728330c6b1f3e0a9bf8294c3cf768da83be4359312b36e95d4dd459e1",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/21.08.2026 Arlington Heights High School -  Texas USA.docx",
+      "content_hash": "00c2dbc99edb6ca78fbc0eba08b0a34aba67bf6daaf3c254973120b30bd767d6",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "United States",
+      "incident_date": "2026-08-21",
+      "source_name": "Fox 4 also Chat GPT",
+      "source_url": "",
+      "incident_title": "Arlington Heights High School — Gun Shot reported",
+      "local_time": "21/08/2026 08:15",
+      "uk_time": "",
+      "source_date_time": "21/08/2026 15:43",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Arlington Heights High School",
+          "address": "4501 West Fwy, Fort Worth, TX 76107, United States"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "",
+      "police_arrived": "",
+      "incident_report": "On Friday, Aug. 21, at around 8:15 a.m., Fort Worth Police responded to Arlington Heights High School after reports were made about possible gunfire inside the school.Fort Worth PD, school resource officers, neighborhood police officers and patrol officers responded to the incident, and Arlington Heights High School was placed on lockdown.\nWhen officers arrived at the scene, they determined that fireworks had been set off inside a bathroom in the school, and there were no gunshots fired.The lockdown at Arlington Heights HS has been lifted, and there is no active threat at this time.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "ac237172929eb3331f46628bce0ecbfaa1f3b01c55adb904ff70983b182c8bdb",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/21_08_2026 Australia, Sydney stabbing.docx",
+      "content_hash": "3ae0822b24247d7d1c4713f99d34f058b5a6389b2636303eb629acb4d76cdb28",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Australia",
+      "incident_date": "2026-09-30",
+      "source_name": "Express",
+      "source_url": "",
+      "incident_title": "Granville South Creative and Performing Arts High School. — Stabbing",
+      "local_time": "10:15",
+      "uk_time": "",
+      "source_date_time": "21/08/2026",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "stabbing",
+      "school_phase": "",
+      "incident_types": [
+        "stabbing"
+      ],
+      "schools": [
+        {
+          "name": "Granville South Creative and Performing Arts High School.",
+          "address": "3 Rowley Rd, Guildford NSW 2161, Australia"
+        }
+      ],
+      "casualties_amount": 1,
+      "casualties_injured": 1,
+      "casualties_dead": 0,
+      "police_reported": "10:15",
+      "police_arrived": "Not Known",
+      "incident_report": "Police were told the boy had suffered a cut to his abdomen.The teenager was treated at the scene by paramedics before being taken to Westmead Children's Hospital in a stable condition.It is understood the incident occurred at Granville South Creative and Performing Arts High School. A second boy, also aged 14, was arrested at the scene and taken into custody. A knife was located at the scene and seized for further examination. \"Police remain on scene working with staff at the school; no further incidents have been reported, and all students are reported to be safe,\" a NSW Police statement read.",
+      "updates": [
+        {
+          "when": "",
+          "body": "No updates at this time."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "41ec9832dbced4d5ab67020d510204b0342dd4400552609238700fda305f9ec7",
+      "legacy_source_path": "AGL - Non UK School Incidents-20260929T155646Z-1-001.zip/AGL - Non UK School Incidents/8. August 2026/Fagersta-Sweden.docx",
+      "content_hash": "fc1cc9afe57f2a7f6f97b99af2ce947edeed4a76e253b54c90a7736f3ea9cd98",
+      "category_code": "non_uk",
+      "region": "non_uk",
+      "country": "Sweden",
+      "incident_date": "2026-08-21",
+      "source_name": "The Guardian, TT& Chat GPT",
+      "source_url": "",
+      "incident_title": "Brinell High School — Sword Attack",
+      "local_time": "1400hrs 21/08/2026",
+      "uk_time": "",
+      "source_date_time": "19:11hrs 22/08/26",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "stabbing",
+      "school_phase": "",
+      "incident_types": [
+        "stabbing"
+      ],
+      "schools": [
+        {
+          "name": "Brinell High School",
+          "address": "Fridavbagen 737 41 Fagersta Sweden"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 3,
+      "casualties_dead": 1,
+      "police_reported": "1400hrs 21/08/8/26",
+      "police_arrived": "Not Known",
+      "incident_report": "A 17-year-old girl has been killed after a teenager brandishing a sword attacked students at a school in Sweden, police have confirmed. Three other people were wounded in the incident during classes in the central town of Fagersta on Friday afternoon, including two boys aged 12 and 17 who sustained minor injuries. The third person, who was also under 18, was also left with minor injuries and has been discharged from hospital, Swedish news agency TT reported.\nAn 18-year-old man has been arrested over the incident at Brinell high school. Intelligence indicates that the 18 year old suspect was a student at Brinell School.",
+      "updates": [
+        {
+          "when": "",
+          "body": "Swedish police are investigating whether the suspect was involved in online communities promoting school violence, a police source said. “The investigators are looking into various online communities that may have egged on the suspect to carry out the attack,” the police source said."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "6a25b965db0dc5dcd5f571ca966b1a5ed5744337fcc614fbf22d586a6fda71d8",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/1. January 2026/16.01.2026 The Minster School _ Public disturbance man on roof near schoolroof_.docx",
+      "content_hash": "89922bf1c9ab53ebe5936a8773413a33810eb54f9cb10064a045c3230c782b9f",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-01-16",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "The Minster School — Public disturbance - Man on roof near school",
+      "local_time": "16.01.2026",
+      "uk_time": "",
+      "source_date_time": "Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "The Minster School",
+          "address": "Nottingham Road, Southwell, Nottinghamshire NG25 0LG"
+        },
+        {
+          "name": "Lowe's Wong Infant School",
+          "address": "Lowe's Wong Infant School Queen Street Southwell Nottinghamshire NG25 0AA"
+        },
+        {
+          "name": "Holy Trinity CofE Infant School",
+          "address": "Westgate, Southwell, Nottinghamshire, NG25 0LD"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "Unknown",
+      "incident_report": "Emergency Services attended an incident on Queen Street Southwell, where a male had climbed on top of buildings. Subsequently residents and business owners were instructed to remain indoors and the schools locked down. The incident ended peacefully.",
+      "updates": [
+        {
+          "when": "",
+          "body": "30 Apr 2026 - There is no requirement for a conclusion as this was a matter unrelated to the schools."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "bdd6fbfa86dd4c7d8fdbe257fe5bd6168ae9b942308be60e4f6615a526694118",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/1. January 2026/21.01.2026 West Derby School _ Malicious emails sent to school.docx",
+      "content_hash": "837612e5e0cc9cbee4aab3052341f7f7af77a36f1f9d3b98b829dc43bfabe0e2",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-02-21",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "West Derby School — Malicious emails sent to school",
+      "local_time": "Unknown",
+      "uk_time": "",
+      "source_date_time": "Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "West Derby School",
+          "address": "364 W Derby Rd, Tuebrook, Liverpool L13 7HQ"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "Unknown",
+      "incident_report": "Liverpool Council and Merseyside Police reported that the school had been the target of malicious emails and was subsequently locked down. These are being investigated and believed to be a hoax.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "1d4812e8921689140a85b9b7310b4617ad95592aa080923d41039149d4bc2099",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/1. January 2026/26.01.2026 Belvedere Academy Hoax Threats_.docx",
+      "content_hash": "6cf9af3d51b1313d25f66b82be459bbc28ff5ad0489a6d1bcc2321ff2bc7bae2",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-01-26",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "The Belvedere Academy — Hoax Threat / Malicious communications",
+      "local_time": "08:35",
+      "uk_time": "",
+      "source_date_time": "Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "The Belvedere Academy",
+          "address": "Princes Park, 17 Belvidere Rd, Princes Park, Liverpool L8 3TF"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "",
+      "police_arrived": "08:35",
+      "incident_report": "Superintendent Anthony Fairhurst said: \"We can confirm that enquiries are ongoing after a report of malicious communications at Belvedere Academy in Liverpool at around 8.35am this morning. \"At this stage it is believed to be a hoax, and we will be looking to identify those involved and take appropriate action.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "2bcc1026f11bbabdb74927feb4cc44c3cd490c458b8b1f868e83ea81b289bb4b",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/1. January 2026/26.01.2026 Winterbourne Academy Bomb Hoax - Evacuation.docx",
+      "content_hash": "92d7d342c87fac2cadc671f3b1273e8607dd4eb0f12269b1526e51725b15d8e4",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-01-26",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Winterbourne Academy — Bomb Hoax",
+      "local_time": "08:13",
+      "uk_time": "",
+      "source_date_time": "Unknown",
+      "lockdown_type": "evacuation",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Winterbourne Academy",
+          "address": "17 High St, Winterbourne, Bristol BS36 1JL"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "08:13",
+      "incident_report": "A spokesperson for Avon and Somerset Police said: “At 8.13am today we were made aware by staff at Winterbourne Academy that they had received a message over the weekend from an unknown person who claimed a bomb had been left somewhere on the school's grounds. There was no other information to support this claim. Officers attended the school out of an abundance of caution and, with school staff, searched the site. Nothing suspicious was found and the call is being treated as malicious. As a precaution, students were evacuated by staff before returning to continue the school day. An investigation is underway to identify the person responsible for the call.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "0335181fc64b55f9f21f5f4a76d0f8a75d16f7e79fdad6535422196576c7581b",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/2. February 2026/05.02.2026 Co-Op Academy Fire Arm Incident_.docx",
+      "content_hash": "263477b549d4fc0dfe433a6fd31b0791e450c25c74edf1f9b999b6c6c167c791",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-02-05",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Clarice Cliff Primary School — Firearm Incident",
+      "local_time": "15:20",
+      "uk_time": "",
+      "source_date_time": "05.02.2026",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Clarice Cliff Primary School",
+          "address": "Goldenhill Rd, Longton, Stoke-on-Trent ST4 3DP"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "15:20",
+      "incident_report": "A primary school was put into lockdown amid concerns a gunman was on the loose. Staffordshire Police said in a statement: \"A man has been arrested on suspicion of weapons offences following reports of suspicious activity in Stoke-on-Trent. We were called at 3.20pm today to Carron Street in Fenton after reports of a man\nacting suspiciously in the area with a possible handgun. Firearms officers attended the scene. An air pistol, a knife and a hatchet were recovered. A 26-year-old man, from Stoke-on-Trent, was detained at the scene.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "18d75d90a27072a68cfcaa01be232281acdfac005e8efbae3d56f8f3062eb8ff",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/2. February 2026/09.02.2026 Haute Vallee Secondary School Stabbing_.docx",
+      "content_hash": "89988130189fd42fcc4f43a44970a9fefa4fb83705e05b3ae7ed41585af1dc86",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-02-09",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Haute Vallee Secondary School — Stabbing",
+      "local_time": "Unknown",
+      "uk_time": "",
+      "source_date_time": "10.02.2026 Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Haute Vallee Secondary School",
+          "address": "St Helier, Jersey"
+        }
+      ],
+      "casualties_amount": 1,
+      "casualties_injured": 1,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "Unknown",
+      "incident_report": "A 14 year old boy was restrained and subsequently arrested following a serious knife incident where another student received a minor injury to the hand.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "67be63d8355fde3ee80dcaf21022d2262e067fea89b295ff296b10d4b008e139",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/2. February 2026/10.02.2026 Bluecoat Academy Suspicious Male.docx",
+      "content_hash": "e45b80b8a26638de6fd74ed61f1f61fa47244fb2fa6c7ad6eeeb32a2e95e69a1",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-02-10",
+      "source_name": "BBC\nBluecoat Beechdale Academy",
+      "source_url": "https://www.bbc.co.uk/news/articles/cz9qp3e835xo",
+      "incident_title": "Bluecoat Beechdale Academy — Lockdown Suspicious Male",
+      "local_time": "14:17",
+      "uk_time": "",
+      "source_date_time": "10 Feb 2026",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Bluecoat Beechdale Academy",
+          "address": "Harvey Road Bilborough NG8 3BP"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "14:17",
+      "police_arrived": "Not Reported",
+      "incident_report": "A school in Nottingham was locked down after a report of a man with a knife outside the premises.Nottinghamshire Police was called to Bluecoat Beechdale Academy at 14:17 GMT on Monday. The force confirmed a male was stopped and searched but no knife was found. It was believed he had been carrying a stick.\nThe school confirmed a lockdown was implemented as a \"precautionary measure\" and confirmed nobody accessed the site\nA spokesperson for Nottinghamshire Police said: \"The initial report we received was that there was a male outside the school and the caller saw what they thought looked like a knife in his hand. \"A person matching the description given was stopped and searched by officers but no knife was found. It is currently believed the male had been walking around with a stick. \"No further action was taken following the stop-and-search.\"\nThe school said all pupils and staff were safe. Rachael Frearson, the school's principal, said site safety procedures were implemented as a \"precautionary measure\". She added: \"I can confirm that it was investigated immediately and the school responded as quickly and efficiently as possible and nobody accessed the site. \"Our pupils acted with the vigilance and maturity we would expect and we were very proud of their conduct.\"",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "999fc9b2bdebcc8a1db752c4307b762bf895afe87ae669b0e0df3f08ce5a1ab2",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/2. February 2026/10.02.2026 KINGSBURY HIGH SCHOOL Stabbing_.docx",
+      "content_hash": "3659dd65399847b839ed556c2c2045571a85788ec4a99e9641f23f58775c9fc7",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-02-10",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "KINGSBURY HIGH SCHOOL — Stabbing",
+      "local_time": "12:30",
+      "uk_time": "",
+      "source_date_time": "10.02.2026 Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "KINGSBURY HIGH SCHOOL",
+          "address": "Kingsbury High School, Princes Ave, London NW9 9JR"
+        }
+      ],
+      "casualties_amount": 2,
+      "casualties_injured": 2,
+      "casualties_dead": 0,
+      "police_reported": "12:30",
+      "police_arrived": "12:39",
+      "incident_report": "A 13-year-old boy has been charged with two counts of attempted murder following a double stabbing. The suspect, a former pupil, allegedly entered the school, he reportedly used an old uniform as a disguise to gain entry He first entered a first-floor classroom, where he allegedly sprayed a non-noxious substance (reported as insect spray) at one child before stabbing a 13-year-old boy. He then fled to the ground floor and stabbed a 12-year-old boy before leaving the premises.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "32a4d92d5f16e994801aa5e2b0159bcd8268cfb8d0c46550497424d9d2b978db",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/2. February 2026/26.02.2026Fir Vale Academy Sheffield Fighting_.docx",
+      "content_hash": "e541ea862343f99bedaa2e822c72f2cb83fec35b4d2de997fe5095e455f8c618",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-02-26",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Fir Vale Academy — Fighting",
+      "local_time": "Unknown",
+      "uk_time": "",
+      "source_date_time": "Unknown Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Fir Vale Academy",
+          "address": "Owler Ln, Sheffield S4 8GB"
+        }
+      ],
+      "casualties_amount": 2,
+      "casualties_injured": 2,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "13:20",
+      "incident_report": "Officers from South Yorkshire Police were sent to Fir Vale Ace Demy on Owler Lane in Sheffield at around midday. Several staff members and students received minor injuries which did not require medical treatment, police said. One staff member was taken to hospital but has since been discharged.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "f1be2da0d26693985ba51a6d6646ae57a52b873c57482105264d01edfea2e7f6",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/3. March 2026/02.03.2026 Maesydderwen School threats sent to school relating to serious harm.docx",
+      "content_hash": "49cf1e5d4a9037b6cbf9c26fb20124e4049540484b9909cb2d0a2b82ab678df1",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-02",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Maesydderwen Comprehensive School — Sending digital communications conveying threats of death or serious harm, with the intent to cause fear.",
+      "local_time": "10:45",
+      "uk_time": "",
+      "source_date_time": "03.03.2026 / Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Maesydderwen Comprehensive School",
+          "address": "Tudor Street Ystradgynlais Swansea SA9 1AP"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "",
+      "police_arrived": "10:45",
+      "incident_report": "A 17-year-old boy from Pontardawe has been arrested after allegedly sending threats relating to death or serious harm, which forced a Powys school into lockdown earlier this week. Dyfed-Powys Police were called to Maesydderwen Comprehensive School in Ystradgynlais at around 10:45 on Monday 2 March. The force says the boy has been arrested on suspicion of sending digital communications conveying threats of death or serious harm, with the intent to cause fear.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "a2e034b829a075cafab1ab9f0467bba867c0b1b35831f5d892c8ad4681476c29",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/3. March 2026/02.03.2026 Smilechildcare Nursery man stabbed outside of school grounds_.docx",
+      "content_hash": "f3528cb0ca3e714ff7324c201c5d3216d200474c33b23e584315b5eb7eb28d47",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-02",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Smilechildcare Nursery School — Stabbing near to school",
+      "local_time": "08:34",
+      "uk_time": "",
+      "source_date_time": "02.03.2026 / Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Smilechildcare Nursery School",
+          "address": "17 Calder Grove Edinburgh EH11 4LZ"
+        }
+      ],
+      "casualties_amount": 2,
+      "casualties_injured": 2,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "08:34",
+      "incident_report": "A man has been arrested after an incident in the west of Edinburgh where another man was stabbed, police have said. Police Scotland confirmed they have arrested a man after reports of someone with a “bladed weapon” near Calder.Two people were injured – a man who was stabbed and suffered “non life threatening injuries” and a woman with a laceration to the head which was “not believed to be caused by a bladed weapon”. Nearby schools and nurseries were locked down",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "72ccf98a561393e4da3f559d7c53da98a243a5a71c020d0c18d7d61aa1b31bbb",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/3. March 2026/03.03.2026 Rosary Catholic Primary Man stabbed outside school_.docx",
+      "content_hash": "63595e725629f251c3ec6b44c1ed1d5f1fa83f86fe80ed3ed37cd95b055807d8",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-03",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "The Rosary catholic primary — Stabbing - Man in 20s stabbed outside the school",
+      "local_time": "12:06",
+      "uk_time": "",
+      "source_date_time": "03.03.2026 22:08",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "The Rosary catholic primary",
+          "address": "The Rosary catholic primary, Saltley, Birmingham B8 3SF"
+        }
+      ],
+      "casualties_amount": 1,
+      "casualties_injured": 1,
+      "casualties_dead": 1,
+      "police_reported": "",
+      "police_arrived": "",
+      "incident_report": "A murder investigation has been launched after a man in his 20s was stabbed to death in the street outside a primary school and nursery in Birmingham. The nearby nursery and school were placed in lockdown. Armed counter-terror officers raced to the scene in Alum Rock after the attack shortly before midday. said to have run inside a block of flats and barricaded himself inside. A 32-year-old man has been arrested over the attack and remains in custody. A woman also suffered injuries that were not life-threatening, Three ambulances, two paramedic officers, a trauma team and the Warwickshire and Northamptonshire Air Ambulance all responded to the incident. Officers said the incident is not being treated as terror-related.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "bb741cedbcd5f3ce7c060ebe22c25020bff7505e5722a2c9840ea026e96ae830",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/3. March 2026/05.03.2026 Nottingham University Student stabbing.docx",
+      "content_hash": "e7ef99830e6b287ebfd1d88f0ee95f711bfd93b415bc615cdb1a0a694969df78",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-05",
+      "source_name": "BBC News",
+      "source_url": "",
+      "incident_title": "Nottingham University Academy of Science and Technology — Stabbing - Student stabs fellow student age both 15 years old",
+      "local_time": "13:36",
+      "uk_time": "",
+      "source_date_time": "05.03.2025 / Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Nottingham University Academy of Science and Technology",
+          "address": "93 Abbey St, Lenton, Nottingham NG7 2PL"
+        }
+      ],
+      "casualties_amount": 1,
+      "casualties_injured": 1,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "Within minute",
+      "incident_report": "A 15-year-old boy has sustained a stab injury, His injuries are currently believed to be serious. The 15-year-old was taken to the Queen's Medical Centre and another boy. 15, was arrested at the scene in connection with the incident. A spokesperson for the Nottingham Police Force said the two pupils were known to each other and that there was \"no wider threat to any other pupils at the school\". (NUAST) head teacher Dave Thompson said the school would be closed on Friday while the police investigation continues.",
+      "updates": [
+        {
+          "when": "",
+          "body": "13/04/2026 - Update - A 15-year-old boy has been charged with attempted murder of a schoolgirl by stabbing her in the back with a carving knife, CCTV of the toilet area shows a male all in black wearing a black mask' carrying a 'carving knife with a lengthy blade, They are both pupils at the mixed state secondary."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "40151eb7801ae28b662d6f4391da57b419c81fe936306de4b479c394e35e8315",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/3. March 2026/06.03.2026 Penninghame Primary _ Stray animal.docx",
+      "content_hash": "c53f3074ad742e953f2b11954ffce8afb9342f1a719a3054b5c39e3923deae0f",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-06",
+      "source_name": "BBC News",
+      "source_url": "",
+      "incident_title": "Douglas Ewart High School — Stray animal - Bull loose near two schools",
+      "local_time": "Unknown",
+      "uk_time": "",
+      "source_date_time": "10.03.2026 / Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Douglas Ewart High School",
+          "address": "Douglas Ewart High School Crosbie Road Newton Stewart DG8 6JQ"
+        },
+        {
+          "name": "Penninghame Primary School",
+          "address": "Auchendoon Road Newton Stewart DG8 6HD"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "Unknown",
+      "incident_report": "Hundreds of children at two south of Scotland schools had to be locked down following reports of a bull on the loose nearby. Police contacted Penninghame Primary and Douglas Ewart High School in Newton Stewart at lunchtime on Friday to ask that pupils be kept inside as a precaution.Students who had already left the secondary were directed back along \"safe routes\" by officers.The bull was later captured and pupils stayed inside the buildings until the end of the school day. \"School staff immediately made announcements instructing pupils to return to the buildings, and police officers supported this by directing pupils along safe routes back to school. \"The bull was subsequently captured, and pupils remained inside the buildings until the end of the school day as a precaution.\"Douglas Ewart High School has a roll of about 600 pupils while Penninghame Primary caters for about 250 children.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "3e34c434e35e54447ffa17e0afe644f6ba393a7bc8d931cf30e721d89728ffa4",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/3. March 2026/11.03.2026 Thorpe St Andrews Norwich stabbing.docx",
+      "content_hash": "3565e5b45db42a889fc7289b77e7e9b92a88cd7932dceda1676ef6bbe8f6c3e2",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-11",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Thorpe St Andrews School (Secondary School) — Stabbing - Student stabbed in school grounds",
+      "local_time": "10:24",
+      "uk_time": "",
+      "source_date_time": "11.03.2026",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Thorpe St Andrews School (Secondary School)",
+          "address": "Laundry Ln, Norwich NR7 0XS"
+        }
+      ],
+      "casualties_amount": 1,
+      "casualties_injured": 1,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "10:24",
+      "incident_report": "Police were called to a school on Laundry Lane, Thorpe St Andrew at 10.24am this morning following reports that a teenage girl had been stabbed. Emergency services are on scene. The victim has been taken to hospital with minor injuries. Officers are currently conducting a thorough area search to locate the suspect. School was placed in Lockdown, 10:25 reported still in lockdown after 2 hours.\n11:53- 16 yo Boy arrested. A police spokesperson said: \"This incident is not believed to be linked to a hate crime reported at the same school last week.\"\n12:47- Evacuation Brief commenced\n12:49- Armed Police leave scene.\n13:00-The school announced it would close\n13:17- Incident ended, Pupils and Staff released from school\n13:56- An email sent to parents, stated that the school closed at 1pm.\" Students will exit the school. For students who aren't able to leave at that time, we will hold them safely in the school hall.\" 14:00- roads reopened\n17:49- update from police it said while it had previously reported the boy who had been arrested was 16, he was actually 15.",
+      "updates": [
+        {
+          "when": "",
+          "body": "13/04/2026 Update - A 15-year-old boy has been charged with attempted murder of a schoolgirl by stabbing her in the back with a carving knife, CCTV of the toilet area shows a male all in black wearing a black mask' carrying a 'carving knife with a lengthy blade, They are both pupils at the mixed state secondary."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "f750e3caaf23ff9104e209d25d5a87291e2b221f07ebd1871e63f444213c3d50",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/3. March 2026/15-17.03.2026 Eastern High School _ Malicious Communications.docx",
+      "content_hash": "94e68f7e8e85edf0fa012fdde04b76593fe6aa59c3a12ffe7d4df22e4b66b45a",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-15",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Llanishen High School — Malicious Communications",
+      "local_time": "20:30",
+      "uk_time": "",
+      "source_date_time": "17.03.2026",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Llanishen High School",
+          "address": "Heol Hir, Cardiff CF14 5YL"
+        },
+        {
+          "name": "Eastern High Community Campus",
+          "address": "Campws Cymunedol Y Dwyrain Eastern Community Campus, Trowbridge Rd, Cardiff CF3 1XZ"
+        },
+        {
+          "name": "St Illtyd's Catholic High School",
+          "address": "Newport Rd, Rumney, Cardiff CF3 1XQ"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "Unknown",
+      "incident_report": "At around 8.30pm on Sunday, March 15 the force received a live chat making threats to harm people with weapons at Llanishen High School and Eastern High School. Further communication was received late last night (Monday, March 16) regarding St Illtyd’s High School. Extensive enquiries have been conducted. Information has been assessed and thorough searches have been conducted at all schools. Searches were conducted through the night into the early hours of this morning (Tuesday, March 17).",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "41861a5066791a147c40a8042cdfc8d8ce23cd7bbf48b8ed5802a0e7eff06526",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/3. March 2026/16.03.2026 Moseley Park School Possession of firearms_.docx",
+      "content_hash": "74f236e3993a7710667b5c96bdc0eb29dd63b96aaf90140f13fa5366328b62aa",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-16",
+      "source_name": "X Media",
+      "source_url": "",
+      "incident_title": "Moseley Park Academy — Possession of firearm in uk school",
+      "local_time": "11:10",
+      "uk_time": "",
+      "source_date_time": "16.03.2026 / 19:28",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Moseley Park Academy",
+          "address": "Holland Rd, Bilston WV14 6LU, United Kingdom"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "11:10",
+      "incident_report": "A 15-year-old boy has been arrested after reports a gun was brought into a Wolverhampton school on Monday. The boy was arrested on suspicion of possession of a firearm and remains in police custody. West Midlands Police told the Daily Mail officers were called to a school on Holland Road in Bilston shortly after 11.10am. They seized the gun, which is now being assessed, a spokeswoman said. The force said enquiries were ongoing but no students or staff were threatened with the weapon and there is believed to be no wider risk to the public.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "968218a6df7d22576fcfb9256ee6795cac2fbb4662c8ea42a6e88605eee674d6",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/3. March 2026/23.03.2026 St James catholic school unknown male on site.docx",
+      "content_hash": "d597b1e3697dc965e6d800102902b2430ba74a5f1edf4abb9667baeb80355435",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-23",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "St James' Catholic Primary School — Unknown man on site - Jumped over fence - school placed into lockdown",
+      "local_time": "Unknown",
+      "uk_time": "",
+      "source_date_time": "Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "St James' Catholic Primary School",
+          "address": "Ashurst Rd, Skelmersdale WN8 6TN"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknow",
+      "police_arrived": "Unknown",
+      "incident_report": "Staff said a man approached the reception entrance but was not recognised. The door was immediately secured, and when challenged, the individual ran onto the school. field and climbed an inner fence. The incident happened during a parents' evening, when a side gate had been open after the buzzer had been rang, the school said. Staff activated the school's lockdown procedures without delay and contacted police, who arrived within minutes and detained the man.",
+      "updates": [
+        {
+          "when": "",
+          "body": "30 Apr 2026: This lockdown was initiated on the advice of the Police, so no conclusions or analysis can be sought. (JS)"
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "70cdfb094ec2f0d8ff440f2954c42b05f656908ba3a09662a7b8305a3b130d2b",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/3. March 2026/23.03.2026 Wasaley Hills High School Suspicious Activity.docx",
+      "content_hash": "111ec8a803db77330450f51dd69e9dd20052fbe0116cfba495c55164fbf460fe",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-03-23",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Wasaley Hills High School — Suspicious Activity",
+      "local_time": "07:15",
+      "uk_time": "",
+      "source_date_time": "23.03.2026 Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Wasaley Hills High School",
+          "address": "School Rd, Rubery, Birmingham B45 9EL"
+        },
+        {
+          "name": "Holywell Primary School",
+          "address": "School Rd, Rubery, Birmingham B45 9EY"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "07:15",
+      "police_arrived": "Unknown",
+      "incident_report": "Both Schools were placed in lockdown after reports of a man with a knife within the grounds. West Mercia Police responded to the incident and a man was located.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "cdbbe938837d660774aa4f9c4d059e1333b97136fde7fb49a7a9ac4fd61b5cdd",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/4. April 2026/01.04.2026 Bristol Brunel Shooting outside school.docx",
+      "content_hash": "3923bc01c351831b4a4592f3587d78e3b6247c25b693f94c75720e1dfacec197",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-04-01",
+      "source_name": "Unknown",
+      "source_url": "",
+      "incident_title": "Bristol Brunel Academy — Shooting near school",
+      "local_time": "13:47",
+      "uk_time": "",
+      "source_date_time": "02.04.2026 / 06:53",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Bristol Brunel Academy",
+          "address": "Speedwell Rd, Speedwell, Bristol BS15 1NU"
+        },
+        {
+          "name": "Two Mile Hill Primary School",
+          "address": "Kingsway, Bristol BS15 8AA,"
+        },
+        {
+          "name": "Chester Park Infant School",
+          "address": "Elementary school Bristol, United Kingdom"
+        }
+      ],
+      "casualties_amount": 1,
+      "casualties_injured": 1,
+      "casualties_dead": 0,
+      "police_reported": "13:47",
+      "police_arrived": "14:30",
+      "incident_report": "Three people have been arrested after several schools were locked down amid a manhunt for a gunman following a shooting in Bristol. Avon and Somerset Police have launched a probe after a shooting at a car on Speedwell Road, Bristol, at around 1.47pm yesterday. Three nearby schools were placed into lockdown, with pupils not allowed to leave the sites as a precaution.A man in his 20s has since been arrested on suspicion of attempted murder around 2.30am this morning. A man and a woman, who are in their 20s, have also been taken into custody on suspicion of assisting an offender. In an email to parents, Two Mile Hill Primary School said: 'Due to a serious incident in the local area, Two Mile Hill Primary has been placed into lockdown as a precaution. During this time, no one will be able to enter or leave the school site.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "b95395ec6d4c6da9755848a3e99a08639d22ac151d6b05eaa7bae85a5e99877f",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/4. April 2026/01.04.2026 St Patricks School Suspicious male outside_.docx",
+      "content_hash": "21e016bda4a630d403bd95b448bb7b0e54905d4541bb1296dc755d0df56b1b4e",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-04-01",
+      "source_name": "",
+      "source_url": "",
+      "incident_title": "St Patrick's RC High School — Suspicious Male outside school",
+      "local_time": "15:00",
+      "uk_time": "",
+      "source_date_time": "Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "St Patrick's RC High School",
+          "address": "56 New Ln, Eccles, Manchester M30 7JJ"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "15:00",
+      "incident_report": "Greater Manchester Police confirmed officers were called to a 'suspicious' incident at St Patrick's RC High School on New Lane in Eccles shortly before 3pm. It was reported there was a man acting suspiciously in the alleyway behind the school. Searches were carried out while pupils were kept inside, but the suspect had made off from the scene. No arrests were made, and pupils were later allowed to leave and return home.the school was placed in lockdown while searches were conducted.parents and carers were kept informed constantly by the schools SMS messaging process. There had been a possible earlier attempt to break in and it was believed the suspect had returned.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "e0ce19ef693eb1646da73b370b89b7fa3efa418fbf511c1381a67d6dc0188775",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/4. April 2026/04.04.2026 Manor Community Academy Mal Comms.docx",
+      "content_hash": "f26509d92ac2b10f37c08ed630aed927d6a5343d322c6f52f228df92aa12bb2e",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-04-04",
+      "source_name": "Cleveland Police\nManor Community Academy",
+      "source_url": "https://www.cleveland.police.uk/news/cleveland/news/2025/april/update-on-incidents-at-manor-college-in-hartlepool/",
+      "incident_title": "Manor Community Academy — Lockdown/Malicious Communications",
+      "local_time": "Not Stated",
+      "uk_time": "",
+      "source_date_time": "04.04.2026 17:13",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Manor Community Academy",
+          "address": "Owton Manor Lane Hartlepool TS25 3PS"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Not Reported",
+      "police_arrived": "Not Reported",
+      "incident_report": "Incident updates",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "8d0397c14030d1593fd2c74494d249848720ae52cbfecf53931dd7be9ffb02b2",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/4. April 2026/27.04.2026 Brecon high School - Online threats to school_.docx",
+      "content_hash": "b7058cfbc7fff0b65fecc17cca7887d6a28af85569d336605ff5cf8b2dae85eb",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-04-27",
+      "source_name": "Wales Online",
+      "source_url": "",
+      "incident_title": "Brecon High School — Malicious Communications",
+      "local_time": "11:38",
+      "uk_time": "",
+      "source_date_time": "27.04.2026 / Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Brecon High School",
+          "address": "Penlan, Brecon LD3 9SR"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "Unknown",
+      "incident_report": "Via Wales Online reported that Brecon High School had been placed in perimeter lockdown, meaning nobody can leave or enter the site.\n14:00 Headmaster Rob Edwards issued a statement that the school was in lockdown due to an incident but provided no further details\n15:12 Dyfed Powys Police issue a statement stating they are dealing with an incident.\n15:41 Believed to be an online threat received earlier in the day.\n15:45 Dyfed Powys Police state the lockdown will be ended at the end of the school day. Then there will be an enhanced visible Police presence.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "0e6e39c917691531c0f6741241e09ea3ab95c5056df3a3ebe01569cfc28952ea",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/05.05.2026 Oasis Academy Malicious Communications.docx",
+      "content_hash": "cb1a074327f84592286caa25bf9026e05c476bd69a1fdc58599b44834009a7ed",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-05",
+      "source_name": "Manchester Evening News Online (JS)",
+      "source_url": "",
+      "incident_title": "Oasis Academy — HSE Incident/Malicious Communications",
+      "local_time": "11:02",
+      "uk_time": "",
+      "source_date_time": "05.05.2026",
+      "lockdown_type": "",
+      "primary_incident_type": "malicious_email",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email"
+      ],
+      "schools": [
+        {
+          "name": "Oasis Academy",
+          "address": "Oasis Academy MediaCityUK King William Street Salford Greater Manchester M50 3UQ"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "Unknown",
+      "incident_report": "It was reported that after a safety concern the Academy was initially locked down, and then the pupils were sent home for the remainder of the day. GMP further reported this is linked to investigation into Malicious Communications sent to a number of schools in the region.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "01fd77bd1acd6a4fb6ae39e9cea5e3b0737c8d92f26be51eba038ef9f217c874",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/05.05.2026 The Cathedral School Man arrested outside school.docx",
+      "content_hash": "878213363fef5fe63b00b0b8f8a6002704025f15bd94d0f51a25cfd3046c6e8e",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-05",
+      "source_name": "BBC / Daily Express (JS)",
+      "source_url": "",
+      "incident_title": "The Cathedral School — Male arrested outside grounds",
+      "local_time": "Unknown",
+      "uk_time": "",
+      "source_date_time": "05.05.2026 / Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "The Cathedral School",
+          "address": "Derby Cathedral School Great Northern Rd Derby DE1 1LR"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "15:00",
+      "incident_report": "Whilst a male was being arrested by armed Police outside of the school, on Great Northern Road, the school was placed in lockdown at the request of the Police. The lockdown was in place on briefly, whilst, the Police effected the arrest.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "33fee056a54cfd256afe1798a3754ace9c6c9a9cf759ea4b9eec91d089e0892b",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/06.05.2026 Byrchall High car accident outside school.docx",
+      "content_hash": "737f8e457977d3d5fd1324c8ff063645bfff3f9c3be2188cd29148722ceff0b1",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-06",
+      "source_name": "Manchester Evening News (JS/SM/JM)",
+      "source_url": "",
+      "incident_title": "Byrchall High School — Car Crash",
+      "local_time": "14:00",
+      "uk_time": "",
+      "source_date_time": "06.05.2026",
+      "lockdown_type": "",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Byrchall High School",
+          "address": "Byrchall Hight School, warrington road, Ashton-inMakerfield, Wigan. WN4 9PQ"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "14:00",
+      "incident_report": "Following a two car accident on Warrington Road, outside of the school, the school was locked down at the request of the Emergency Services, to support them. Parents and carers have been informed and the lockdown will be lifted at the end of the school day.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "8a71f1c926ad42caa54870d46db0e59d355f31f078af29b69c982f14d4785580",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/06.05.2026 Impington College Malicious Comms_.docx",
+      "content_hash": "1ab41e3e08debd1abed44559ffc14ad5ae64a101abcc62de6879df706cb7ee66",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-06",
+      "source_name": "The Hunts Post SM",
+      "source_url": "",
+      "incident_title": "Impington Village College — Malicious Communications",
+      "local_time": "08:50",
+      "uk_time": "",
+      "source_date_time": "06.05.2026 / Unknown",
+      "lockdown_type": "",
+      "primary_incident_type": "malicious_email",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email"
+      ],
+      "schools": [
+        {
+          "name": "Impington Village College",
+          "address": "New Road Impington Cambridge CB24 9LX"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "08:50",
+      "incident_report": "Police were called to Impington Village College, in Impington, following a threatening call. Cambridgeshire Police confirmed the school locked down for a period of time as a precaution. The force added that it is looking into the incident and that no arrests have been made at this time.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "269233af2218fd48fb2512f9fda9641f3e1cc3ac475a017627968ec3d004f05b",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/07.05.2026 Ceder Mount Academy Malicious Communications_.docx",
+      "content_hash": "690eb2e551bba79bc7aac51d194785f4f62aa9d76c652a4c5b4a17f51bdb65fc",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-07",
+      "source_name": "Manchester evening news / Daily express live",
+      "source_url": "",
+      "incident_title": "Cedar Mount Academy — Malicious communications",
+      "local_time": "11:03",
+      "uk_time": "",
+      "source_date_time": "Unknown",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "malicious_email",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email"
+      ],
+      "schools": [
+        {
+          "name": "Ceder Mount Academy",
+          "address": "Gorton Education Village 50 Wembley Road Gorton Manchester M18 7DT"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "",
+      "police_arrived": "11:03",
+      "incident_report": "11:03 Cedar Mount Academy is on lockdown this morning the school is in the Gorton Education Village on Wembley Road. The nature of the incident has not yet been confirmed.\n11:03 A spokesperson for Greater Manchester Police confirmed officers are on the scene this morning.\n11:09 Witnesses on the scene have reported hearing alarms going off inside the school. Pupils have reportedly been told to stay in their classrooms.\n11:38 The M.E.N understands a threat was made at the school. The school chose to go into lockdown and police were called to investigate. Officers have investigated and nobody has been injured. Despite reports on social media, no weapons have been found or used amid this incident.\n11:50 An officer at the scene has told parents that a 'water pistol' was fired at a child. He said no injuries have been caused. He said it was 'just two kids messing around with a water pellet gun'. He added that the message given to police was that there was a child 'with a firearm', which is why officers responded and the school was put in lockdown.",
+      "updates": [
+        {
+          "when": "",
+          "body": "False alarm 07/05/2026"
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "7b8d1af7fcfec5cec87bef3b4cc22ed2d9885d626b5aa937f836c96986e51f75",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/07.05.2026 Kirklees College Theats by emails towards school.docx",
+      "content_hash": "a1fa9295754f5df22ed0fb8e4b3a75cfe20a7562c32a57befefda1a304d23e70",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-07",
+      "source_name": "Yorkshire Live/Express",
+      "source_url": "",
+      "incident_title": "Kirklees College — Threat by emails against the school",
+      "local_time": "10:58",
+      "uk_time": "",
+      "source_date_time": "",
+      "lockdown_type": "",
+      "primary_incident_type": "malicious_email",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email"
+      ],
+      "schools": [
+        {
+          "name": "Kirklees College",
+          "address": "Huddersfield Centre Waterfront Quarter Manchester Road Huddersfield HD1 3LD"
+        },
+        {
+          "name": "Holmfirth High School",
+          "address": "Holmfirth High School, Heys Road, Holmfirth, HD9 7SE"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "",
+      "police_arrived": "",
+      "incident_report": "West Yorkshire Police said they were aware of emails sent out to several schools and colleges this morning in the Kirklees area. The police said: \"We are aware of emails that have been sent to a number of schools and colleges in Kirklees district, According to Kirklees College, all of their centres are currently in a precautionary lockdown and they are following police advice.",
+      "updates": [
+        {
+          "when": "",
+          "body": "07.05.2026 -The police have arrested a 20-year-old man in Huddersfield in connection with the threats"
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "75ecd7430aba95e6309de39f206a4cbab40da0ee8d800937ac40c5cfc4d5ea70",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/07.05.2026 Oxfordshire community college - malicious communication.docx",
+      "content_hash": "a1ce11138056c7f33490d0c8f028dfabadda84a05d62a24485d370f1e00fcb06",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-07",
+      "source_name": "Oxford Mail. https://www.oxfordmail.co.uk/news/26086453.oxfordshire-college-lockdown-police-campus/",
+      "source_url": "https://www.oxfordmail.co.uk/news/26086453.oxfordshire-college-lockdown-police-campus/",
+      "incident_title": "Icknield Community College — Threat Response",
+      "local_time": "13:00–15:00 BST",
+      "uk_time": "",
+      "source_date_time": "07.05.2026 / Approx. 15:00–17:00",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "malicious_email",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email"
+      ],
+      "schools": [
+        {
+          "name": "Icknield Community College",
+          "address": "Icknield Community College, Watlington, Oxfordshire, England"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "13:00",
+      "police_arrived": "13:15",
+      "incident_report": "On 7 May 2026, Icknield Community College in Watlington, Oxfordshire initiated an emergency lockdown procedure following reports of a threat made against the campus. Thames Valley Police and emergency services attended the site while precautionary safety measures were implemented. The lockdown was subsequently lifted after authorities assessed there was no continuing threat to students, staff, or the public.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "7dca9ca27f1dfc8b2e5c2a76f4cf6512617bb7a457e41a6de16f64af37909652",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/13.05.2026 Windsor High school - Unknown male seen entering the school grounds_.docx",
+      "content_hash": "0decc57c3f985ef2a5a977f79a292f27dac57bd866af9ceb8f1602d1d6158742",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-13",
+      "source_name": "Express and Star\n\nhttps://www.expressandstar.com/news/police-halesowen-secondary-school-put-into-lockdown-8543745",
+      "source_url": "https://www.expressandstar.com/news/police-halesowen-secondary-school-put-into-lockdown-8543745",
+      "incident_title": "Windsor High School and Sixth Form — Unknown male seen entering the school grounds",
+      "local_time": "shortly after 12pm",
+      "uk_time": "",
+      "source_date_time": "14.05.2026 20:14",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Windsor High School and Sixth Form",
+          "address": "Richmond Street Halesowen B63 4BB"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "shortly after 12pm",
+      "police_arrived": "12:24",
+      "incident_report": "Windsor High School and Sixth Form said: \"Earlier today, Windsor High School and Sixth Form, part of the Windsor Academy Trust family, entered a brief, temporary lockdown as a strict precautionary measure following a report from a local resident of an individual on the edge of the school site. “The safety of our students and staff is always our absolute priority, and the school’s established safety protocols were enacted immediately.“West Midlands Police arrived promptly and conducted a full and thorough search of the premises, which included the use of a drone. They confirmed that the site was completely clear and secure, and provided the official all-clear. The lockdown was lifted shortly after and the school day continued exactly as normal",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "9cc7b20277bdc412d95cb2400c5966ad9b15d162c12fda5151a83983d810d504",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/14.05.2026 Childwall secondary school -  Malicious communications_.docx",
+      "content_hash": "1e2439ae66e3f0eefacd6508e8c1d6a04f1b98fea6dbe5195a8f95b6feb127d2",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-14",
+      "source_name": "ECH\nhttps://www.liverpoolecho.co.uk/news/liverpool-news/childwall-school-locked-down-after-33946796?utm_medium=Social&utm_source=Facebook&fbclid=IwY2xjawRzAa5leHRuA2FlbQIxMABicmlkETFBQ3lzZU1yRTJZR3hESFh5c3J0YwZhcHBfaWQQMjIyMDM5MTc4ODIwMDg5MgABHmDVp-8Gs7Y6",
+      "source_url": "https://www.liverpoolecho.co.uk/news/liverpool-news/childwall-school-locked-down-after-33946796?utm_medium=Social&utm_source=Facebook&fbclid=IwY2xjawRzAa5leHRuA2FlbQIxMABicmlkETFBQ3lzZU1yRTJZR3hESFh5c3J0YwZhcHBfaWQQMjIyMDM5MTc4ODIwMDg5MgABHmDVp-8Gs7Y6krHQGAnMc0a3j7QdckjZ_iLhYqTZuHRRUNI9zT9wjjItLr36_aem_vvivfQYA06JQR-yKrumEtw#Echobox=1778766245",
+      "incident_title": "Chilwall — Malicious communications",
+      "local_time": "13:18",
+      "uk_time": "",
+      "source_date_time": "14.05.2026 / 14:00",
+      "lockdown_type": "precautionary",
+      "primary_incident_type": "malicious_email",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email"
+      ],
+      "schools": [
+        {
+          "name": "Chilwall",
+          "address": "Fiveways Queens Drive Liverpool Merseyside L15 6XZ"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unknown",
+      "police_arrived": "13:38",
+      "incident_report": "A school has been locked down after a threat was made towards a student. Merseyside Police was called to Childwall Sports and Science Academy after a threat was reportedly made towards a pupil. The threat is believed to have been made by a teenager at around midday on Thursday, May 14. Merseyside Police confirmed there's not believed to be any wider threat to any other pupil or member of staff at the school. Officers, including a dedicated Safer Schools Officer, remain at the school to provide reassurance, and enquiries are being carried out into the incident, the force said. Police said the school decided to lockdown following its own safety procedures. The full letter read: \"Childwall Sports and Science Academy is currently in a lockdown as a precaution to ensure the safety of all students and staff.\n\"Please do not come to the school at this time, as staff are focused on managing the situation and will not be available to speak to parents. \"We will provide further updates as soon as it is safe to do so. Thank you for your cooperation.\"",
+      "updates": [
+        {
+          "when": "",
+          "body": "Update - 14.05.2026 19:05 In an update from Merseyside Police at around 5pm, a spokesperson for the force confirmed a 16-year-old boy had been arrested on suspicion of malicious communications.\nHe was taken into police custody for questioning. The school removed its lockdown before parents collected their children from the premises."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "c3e5e0d0a2dae3a9bedd476d0c788ffd0d37ccbc267a8678ef7d07d4608dcc64",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/14.05.2026 Ysgol Plas Coch - Armed police incident in Wrexham city.docx",
+      "content_hash": "b824402aa6dcc5920477b8c44f323803e6e371249aaaabd7f2846bc66c70cffc",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-14",
+      "source_name": "Yahoo News\nhttps://uk.news.yahoo.com/armed-police-incident-wrexham-city-113538798.html",
+      "source_url": "https://uk.news.yahoo.com/armed-police-incident-wrexham-city-113538798.html",
+      "incident_title": "Ysgol Plas Coch — Armed police incident in Wrexham city",
+      "local_time": "08:41",
+      "uk_time": "",
+      "source_date_time": "14.05.2026 / 12:35",
+      "lockdown_type": "precautionary",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Ysgol Plas Coch",
+          "address": "Ysgol Plas Coch, Stansty Road, Wrexham LL11 2BU"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "08:41",
+      "police_arrived": "09:10",
+      "incident_report": "The incident began after reports of “suspicious behaviour” at around 8:41am today.\nArmed officers and a police helicopter were deployed as a precaution.\nSeveral schools and nurseries in Wrexham city centre went into lockdown or partial lockdown.\nPolice identified and located the individual near Wrexham Maelor Hospital.\nOfficers spoke with the person and concluded the concerns were “well intentioned but unfounded.”\nLockdowns have been lifted and schools were being advised the situation had ended.\nExtra officers remained in the area during the day for reassurance. Assistant Chief Constable Nicholas Evans said the police presence may have been “unsettling” but confirmed: “The individual was identified, and concerns were found to be well intentioned but unfounded.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "5dc9ec59dcb39ddd6bb1d900f019803132016cdae56eb4089020897ed49e37c9",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/19.05.2026 St Benedicts Randalstown.docx",
+      "content_hash": "c49cf22accc91cf5be420eb50216b8b447044c3d64c848a6eb03ae282c4baa30",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-19",
+      "source_name": "The Sun\nSt Benedicts",
+      "source_url": "https://www.thesun.ie/news/16978994/irish-school-locks-down-after-bomb-threat-email/?utm_source=chatgpt.com",
+      "incident_title": "St Benedicts — Threatening Email",
+      "local_time": "No Reported",
+      "uk_time": "",
+      "source_date_time": "19 May 2026/ 14:26",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "malicious_email",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email"
+      ],
+      "schools": [
+        {
+          "name": "St Benedicts",
+          "address": "5 Craigstoun Road Randalstown BT41 2AF"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Not Reported",
+      "police_arrived": "Not Reported",
+      "incident_report": "AN ANTRIM school has confirmed it has locked its doors and pupils are being kept inside after it received a threatening email. St Benedict’s College in Randalstown said pupils were being kept indoors with the doors locked, adding that the matter was “not being treated as a serious threat”.A statement on social media added: “However, it is being addressed at a senior level, and we will continue to follow all guidance provided.\n“As a precaution, school doors will remain locked throughout the day as normal. “Pupils will remain indoors until we receive further guidance from thePSNI",
+      "updates": [
+        {
+          "when": "",
+          "body": "The school said it will keep parents informed on the situation and notify them “immediately” if the situation changes.\n\nThe PSNI confirmed it received reports today of an email being sent to “multiple” schools and businesses in Co Antrim.\n\nIt is understood that the email stated pipe bombs had been left at the schools.\n\nA senior officer said following inquiries into the content of the emails, they are not believed to be a “credible threat”."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "096d374fd7fa8658976a2a99ed143fed0fa9c1b6e6eaeb8e2f0f54a315d2fe8c",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/20.05.2026 Walsall Studio School _.docx",
+      "content_hash": "166e990c45f9050d47c96c05f5b17d9451e779133dcfdd6eef11e15e0b7ecfb5",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-20",
+      "source_name": "Birmingham Live\nWalsall Studio School",
+      "source_url": "https://www.birminghammail.co.uk/black-country/walsall-police-incident-live-children-33981294",
+      "incident_title": "Walsall Studio School — Police Incident (Robbery in adjacent Street)",
+      "local_time": "12:00",
+      "uk_time": "",
+      "source_date_time": "20 May 2026/ 16:05",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Walsall Studio School",
+          "address": "The Goldmine Centre 14A Lower Hall Lane Walsall WS1 1RL"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "12:00",
+      "police_arrived": "12:00",
+      "incident_report": "School pupils are reportedly being kept inside the building amid an ongoing police incident in Walsall.\nParents with children at Walsall Studio School received a text alerting them to the situation.\nIt said: \"We have been alerted to an incident in town and as a result students are to remain in the school building until we hear from the police.\"",
+      "updates": [
+        {
+          "when": "",
+          "body": "We were called to Bradford Street, Walsall, shortly after 12pm today (Wed) following reports of a robbery at a business where offenders made threats with weapons."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "e0756ef6b3602b81443bb53d838cac5ee28e868bc702aa82d5dffb5d82f5c25b",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/21.05.2026 Falkland House School Perth Bomb Scare.docx",
+      "content_hash": "cb306b0b3d4606548cf73dbe4556a21d959cb869e3595fca9980dd689d823911",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-21",
+      "source_name": "The Scottish Sun\nFalkland House School",
+      "source_url": "https://www.thescottishsun.co.uk/news/16291577/boy-arrested-suspicious-item-bomb-squad-perth/?utm_source=chatgpt.com",
+      "incident_title": "Falkland House School — Suspicious Item/Evacuation",
+      "local_time": "18:45",
+      "uk_time": "",
+      "source_date_time": "21 May 2026 22:35",
+      "lockdown_type": "evacuation",
+      "primary_incident_type": "bombing",
+      "school_phase": "",
+      "incident_types": [
+        "bombing"
+      ],
+      "schools": [
+        {
+          "name": "Falkland House School",
+          "address": "Fairmount Terrace Perth PH2 7AR"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "18:45",
+      "police_arrived": "Not Reported",
+      "incident_report": "Police were alerted around 18.45pm to an alleged suspicious item found within a premises.Officers have arrested a 17-year-old boy.Falkland House School, a specialist boarding and day school for neurodivergent boys and girls, is situated on the street.Authorities evacuated the building and several nearby properties as a precaution.A cordon remains in place to ensure the safety of the public while enquiries are ongoing.Members of the public have been urged to avoid the area.Officers will maintain a presence in the area.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "5ea552a9a31d78b52e8cb204ae5adbe8871d2e08fbe0b84a181d6b18a9043608",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/5. May 2026/29.05.2026 Bell Green - Google Docs.docx",
+      "content_hash": "a034d3db94da98cd30106cd906bf1297a97bc9a8b5948e39bcb415fb7d15b0d0",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-05-28",
+      "source_name": "Google Alerts / BIrmingham Live (LT)",
+      "source_url": "",
+      "incident_title": "Bell Green Nursery — Man seen with a knife in area",
+      "local_time": "10:40",
+      "uk_time": "",
+      "source_date_time": "29.05.2026 17:55",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Bell Green Nursery",
+          "address": "Orchard Nursery, Roseberry Ave, Coventry CV2 1NE"
+        }
+      ],
+      "casualties_amount": 13,
+      "casualties_injured": 13,
+      "casualties_dead": 0,
+      "police_reported": "10:40",
+      "police_arrived": "10:40",
+      "incident_report": "A nursery was placed on lockdown after a man with knives was seen in the area, police have said.The man was spotted inside Park Edge Family Hub - where Bell Green Nursery is based - on Roseberry Avenue in Coventry.Police raced to the scene at around 10.40am on Thursday, May 28, and the nursery was placed on lockdown. Medics were also called to the address where they found a man seriously injured. He was taken to University Hospital Coventry (UHCW) for further treatment.\nNo one else was hurt and knives were recovered from the scene.A spokesperson for the force said: “We responded to reports of a man with knives on Roseberry Avenue in Coventry at around 10.40am yesterday (May 28) “He went into a nearby building and was arrested a short time later on suspicion of possessing a bladed article. No one was injured, and the knives were recovered.” A spokesman for Bell Green Nursery said that the man did not enter the nursery itself.\nHe added: “We would like to stress that at no point did the individual enter the nursery or have any contact with any of the children, staff, or families within our setting.“As a precaution, our team followed all appropriate safeguarding and lockdown procedures, and children remained safe and well throughout. Parents were informed of the situation, which was resolved within approximately 40 minutes.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "371705de6b6f28dde944406968fd46ed7f1de5409edfb99eb9a640155d167256",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/6. June 2026/04.06.2026 Willow Primary Academy fire arms_.docx",
+      "content_hash": "239b13d340424a470bcd2f68841dd4fe2e89949f56a2aed275d11c75bbd61db5",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-06-04",
+      "source_name": "Itv",
+      "source_url": "",
+      "incident_title": "Willow Primary Academy — Fire arms",
+      "local_time": "11:15",
+      "uk_time": "",
+      "source_date_time": "05.06.2026 - 09:50",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "shooting",
+      "school_phase": "",
+      "incident_types": [
+        "shooting"
+      ],
+      "schools": [
+        {
+          "name": "Willow Primary Academy",
+          "address": "Willow Primary Academy, Evenlode Road, Tuffley, Gloucester, GL4 0JY"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Unkown",
+      "police_arrived": "11:15",
+      "incident_report": "On Thursday 4 June 2026, Willow Primary Academy in Gloucester activated its lockdown protocol as a precaution after Gloucestershire Police received a report at around 11:15am that a man armed with a knife was making threats towards another man outside a school on Evenlode Road. Police deployed a large presence to the area and neighbourhood officers remained afterwards to provide reassurance. Police said the incident may be linked to an earlier firearm sighting involving a black Renault Clio travelling in the area between 10:20am and 11:15am. No injuries were reported and no arrests had been made at the time of the police appeal. Police stated the incident was believed to be isolated and that the men involved had no direct connection to the school.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "e79d127be32fd2fb55f9ff26b59e7f6cd4c871b608e121aae8bf6d3091d5e49c",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/6. June 2026/09.06.2026  Co-op Academy Manchester.docx",
+      "content_hash": "9bae2ed13449a858938b6c943e845a8657711be3b2671c4490a798e46b5438eb",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-06-09",
+      "source_name": "Manchester Evening News",
+      "source_url": "",
+      "incident_title": "Co-op Academy Manchester — Stabbing",
+      "local_time": "09:39",
+      "uk_time": "",
+      "source_date_time": "09.06.2026 10:54",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "stabbing",
+      "school_phase": "",
+      "incident_types": [
+        "stabbing"
+      ],
+      "schools": [
+        {
+          "name": "Co-op Academy Manchester",
+          "address": "Plant Hill Road, Higher Blackley, Manchester, M9 0WQ"
+        }
+      ],
+      "casualties_amount": 3,
+      "casualties_injured": 3,
+      "casualties_dead": 0,
+      "police_reported": "09:15",
+      "police_arrived": "Unknown",
+      "incident_report": "On Tuesday 9 June 2026 emergency services responded to an incident at Co-op Academy Manchester on Plant Hill Road in Higher Blackley. Reports said three people suffered injuries consistent with knife wounds. Their injuries were not believed to be serious. Greater Manchester Police said a 14-year-old girl was arrested and officers remained at the school while enquiries continued. The school was placed into lockdown during the response and emergency vehicles were seen at the scene. Public reports indicate police were already present before 9:39am BST though an exact arrival time has not been confirmed.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "2647ce6b7e8ca619b67fbbc91f72e861237d3052052aeaee2eaf9e1869521af0",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/6. June 2026/10.06.2026 Bedford College Precautionary Lockdown.docx",
+      "content_hash": "370a9d4d80d27c26361e48d5770ef44868b2c4300619c30b73a15a90144aef79",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-06-10",
+      "source_name": "Google Alerts/Bedford News",
+      "source_url": "",
+      "incident_title": "Bedford College — Precautionary Lockdown",
+      "local_time": "Not Reported",
+      "uk_time": "",
+      "source_date_time": "10 Jun 26 16:51",
+      "lockdown_type": "precautionary",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Bedford College",
+          "address": "Main Site, Cauldwell St, Bedford MK42 9AH"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Not Stated",
+      "police_arrived": "Not Stated",
+      "incident_report": "There was a fault which caused a false alarm – but students were ultimately able to finish their tests.\nA Bedford College spokesperson said: “This morning, a precautionary lockdown was implemented at Cauldwell Street and has now been stood down, with the situation confirmed as a false alarm caused by a fault in the system.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "b5e05ccf15f04d2b1d729566f6005c7bd32bea37801409fdd0ad6f4462b4fb1c",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/6. June 2026/18.06.2026  John Spence School Lockdown.docx",
+      "content_hash": "16d8ecce40f8e73837729d781df3a4e72150bd67c647195a7ac28dcd254b087f",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-06-18",
+      "source_name": "ChronicleLive",
+      "source_url": "",
+      "incident_title": "John Spence Community High School — Suspected Bladed Article",
+      "local_time": "14:01",
+      "uk_time": "",
+      "source_date_time": "18.06.2026 16:09",
+      "lockdown_type": "precautionary",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "John Spence Community High School",
+          "address": "Preston Road, North Shields, Tyne and Wear, NE29 9PU"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "14:15",
+      "police_arrived": "14:20-14:25",
+      "incident_report": "On Thursday 18 June 2026 emergency services responded to an incident at John Spence Community High School on Preston Road in North Shields. Reports said a teenager had been seen outside the school grounds with what was believed to be a penknife. Northumbria Police attended and detained a 17-year-old male. Police later confirmed that no knife was found and nobody was injured. The school was placed into a lockdown as a precaution while officers assessed the situation and enquiries were carried out. Public reports indicate the lockdown began shortly after 2:00pm BST, though an exact police arrival time has not been confirmed.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "f1248846144ec7b96ad4fdfdf20a80c10b6c401ba1a5ac410067de037b7f8d33",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/6. June 2026/19.06.2026 Salford school lockdown.docx",
+      "content_hash": "06b07a5cf5d25e486777507d4c13a089d0fdec8d8d9db018516792bf47441251",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-06-19",
+      "source_name": "Express / Manchester evening news",
+      "source_url": "",
+      "incident_title": "St Marks R C Primary School — School Lockdown",
+      "local_time": "10:00 AM",
+      "uk_time": "",
+      "source_date_time": "19 Jun 26 13:01",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "St Marks R C Primary School",
+          "address": "St Marks R C Primary School Salford, Manchester"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "10:00 AM",
+      "police_arrived": "Not Stated",
+      "incident_report": "Police attended an incident in Salford this morning after reports that a primary school had gone into lockdown when a man carrying a brick entered the premises. A Greater Manchester Police spokesperson said a man entered the school grounds with a brick. He was taken to hospital, police said.In a statement, a GMP spokesperson said: \"Emergency services were called to reports of a concern for welfare on Queensway in Swinton at around 10am this morning (Friday 19 June).\"A man - who was potentially suffering a medical episode - entered the school grounds with a brick, causing alarm to school staff and pupils and damaging a window. Officers arrived on scene quickly and gained control of the man, who was taken by ambulance staff to hospital.\"No harm was caused to any of the school staff or the pupils, and the school has made the decision to close for the day and send children home.",
+      "updates": [
+        {
+          "when": "",
+          "body": "Police have confirmed a man has now been arrested.\nThe 36-year-old man was arrested on suspicion of breaching a court order and criminal damage."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "6f072d60dd0fcad4c14ca581072cec288f42cddbc82545d50b182d31245eda42",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/7. July 2026/01.07.2026 Coombeshead Acadamy.docx",
+      "content_hash": "ff18dbb633b47fd96be9e8d915b33f61351a09f43197a353398a31fa4832609a",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-07-01",
+      "source_name": "Mid - Devon Advertiser",
+      "source_url": "",
+      "incident_title": "Coombeshead Academy — Alleged Knife Incident",
+      "local_time": "Not Reported",
+      "uk_time": "",
+      "source_date_time": "02/07/2026 13:042",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Coombeshead Academy",
+          "address": "Coombeshead Road, Newton Abbot, TQ12 1PT"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Not Reported",
+      "police_arrived": "Not Reported",
+      "incident_report": "Coombeshead Academy went into lockdown on Wednesday afternoon (July 1) after two teenagers, neither of whom were pupils at the school, the Mid-Devon Advertiser understands, entered the site.\n\nStaff challenged the pair and they left the premises, but one of them is then reported to have remained near the gate and claimed to have a knife.\n\nNo weapon was seen and no direct threats were made to staff or students.",
+      "updates": [
+        {
+          "when": "",
+          "body": "NFA"
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "2fbba810f630de7aba489cb3b3f33fd391fe10715519903342defd5cae8a9180",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/7. July 2026/14.07.2026 Grouville School_.docx",
+      "content_hash": "6600040b633da343a673d9f43f4d11f23a769cd1333775ba7699d4836f5b9ab0",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-07-09",
+      "source_name": "ITVX",
+      "source_url": "",
+      "incident_title": "Hob Moor Grouville School — Precautionary Lockdown",
+      "local_time": "11:30 Local Time",
+      "uk_time": "",
+      "source_date_time": "10/07/2026 14:24",
+      "lockdown_type": "precautionary",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Hob Moor Grouville School",
+          "address": "La Rue de la Haye Du Plais, Grouville, JE3 9DL"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "11:00 local time 13:20",
+      "police_arrived": "N/K",
+      "incident_report": "In an email to parents seen by ITV News, headteacher Nichola Turner says: \"A member of staff reported a suspicious matter outside the school grounds and the police were contacted immediately as a precaution.\n\"All pupils remained safely inside the school building, where they were supervised by staff at all times.\n\"We understand that incidents of this nature can be unsettling for families. However, I would like to reassure you that the school responded appropriately and in line with agreed safety and safeguarding procedures.\"",
+      "updates": [
+        {
+          "when": "",
+          "body": "NFA"
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "75fe90b1c3e299a5e362cec017503d8ecfc2bef9bd2052ef5ce8ee670726646d",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/7. July 2026/14.07.2026 Hob Moor Community Primary_.docx",
+      "content_hash": "da46164f2281fc8ef332f63b360300823784ed98a0cf8eaaac682a3c79180322",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-07-14",
+      "source_name": "Birmingham Live",
+      "source_url": "",
+      "incident_title": "Hob Moor Community Primary Academy — Searches were carried out after a man was seen with a machete",
+      "local_time": "11:00 Local Time",
+      "uk_time": "",
+      "source_date_time": "16/07/2026 12:42",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Hob Moor Community Primary Academy",
+          "address": "Green Ln, Acomb, York YO24 4PS"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "11:00 local time 13:20",
+      "police_arrived": "N/K",
+      "incident_report": "officers were sent to an address in Hob Moor Road, Bordesley Green, just before 11am on Tuesday, July 14, to investigate reports of a man inside a property. No-one was found but they returned at 1.20pm to the same road after a man was seen with a machete. There are several schools in the locale and unconfirmed reports said some had gone into lockdown as a precaution.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "129a82c7986f8700b11f6dd46bc1dbf7be8837e746ea387f3b658790aa493634",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/7. July 2026/Hamd House School Bomb Threat.docx",
+      "content_hash": "333fabbe0fd64f7e4c2ac4f6bce29623ba9e2c4a69437ea85b60e295d8d0f885",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-07-14",
+      "source_name": "BirminghamLive",
+      "source_url": "",
+      "incident_title": "Hamd House School — Bomb Threat",
+      "local_time": "00:00 Local Time",
+      "uk_time": "",
+      "source_date_time": "00/00/0000 00:00",
+      "lockdown_type": "evacuation",
+      "primary_incident_type": "malicious_email",
+      "school_phase": "",
+      "incident_types": [
+        "malicious_email"
+      ],
+      "schools": [
+        {
+          "name": "Hamd House School",
+          "address": "73 Burbidge Road, Bordesley Green, Birmingham, West Midlands, B9 4US"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "00:00 local time",
+      "police_arrived": "N/K",
+      "incident_report": "On 14 July 2026, Hamd House School in Bordesley Green received a bomb threat by email while pupils and staff were attending the final day of the summer term. The email reportedly also copied Ofsted. School staff activated emergency procedures and evacuated the building as a precaution while emergency services were contacted. West Midlands Police attended the scene with specialist search officers and carried out a thorough search of the school buildings and surrounding grounds. The school remained closed while officers completed their enquiries. No suspicious devices or explosives were found and there were no reports of any injuries or fatalities. The incident caused significant disruption to the school's final day of term, with planned celebrations and award presentations cancelled. Police confirmed there was no ongoing risk to pupils or the wider public. An investigation has been launched to identify the sender of the malicious email and establish the circumstances surrounding the threat.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "0a6bae74524f2a20df439da38ce604c652b7153d669f5a120a0b11e6ddfd759c",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/7. July 2026/bell farm_.docx",
+      "content_hash": "41f4999f81e9ac3ca72f02b1ec653369f8bccd8726dc8121964a66dc6d2a9053",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-07-21",
+      "source_name": "BBC News",
+      "source_url": "",
+      "incident_title": "Three rivers Academy — Men with weapon near schools",
+      "local_time": "15:00",
+      "uk_time": "",
+      "source_date_time": "22/07/2026 14:00",
+      "lockdown_type": "precautionary",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Three rivers Academy",
+          "address": "Bell Farm Way Hersham Walton-on-Thames Surrey KT12 5EJ"
+        },
+        {
+          "name": "Three rivers Primary",
+          "address": "Bell Farm Way Hersham Walton-on-Thames Surrey KT12 5EJ"
+        },
+        {
+          "name": "Toad hall Nursery",
+          "address": "Felcott Road Walton-on-Thames Surrey KT12 5NS"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "",
+      "police_arrived": "",
+      "incident_report": "Three Rivers Academy, Three Rivers Primary School and Toad Hall Nursery in Hersham were all affected after armed officers were called to Bell Farm Way at about 15:00 BT on Tuesday.\nTwo 18-year-old men were arrested and placed in police custody. The lockdown was later lifted, and students were allowed to go home.\nSurrey Police said that the temporary lockdown was a precaution to safeguard staff and students while initial inquiries were carried out.\nThree Rivers Primary School and Toad Hall Nursery implemented their own safeguarding procedures after communication with Three Rivers Academy, the force added.\nElmbridge Borough Cdr Insp Chris Thoday said: \"We take any report of this nature extremely seriously and had officers at the scene within minutes.\n\"We fully understand how concerning incidents like this are for our community and our investigation into the circumstances continues.\"",
+      "updates": [
+        {
+          "when": "",
+          "body": "Non"
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "0e2222d2d22793c11d03b8291eb90215969b728b5c3232b5827385f0b05b732b",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/9. September 2026/02_09_2026 - UK - Bolton.docx",
+      "content_hash": "b6eac23c68e671aca2cb540f5ffe98f0cb82dfa81e9f83767eba361253c4523c",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-09-02",
+      "source_name": "Yahoo News/Bolton News",
+      "source_url": "",
+      "incident_title": "Bolton St Catherines Academy — Lockdown On Advice Of Police",
+      "local_time": "1445hrs",
+      "uk_time": "",
+      "source_date_time": "1639hrs 02/09/26",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Bolton St Catherines Academy",
+          "address": "Stitch-Mi-Lane Breightmet Bolton Lancashire BL2 4HU"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Not Known",
+      "police_arrived": "1545hrs",
+      "incident_report": "The school went into lockdown after a disturbance in the community, with speculation that a person with a knife was spotted. The lockdown happened on the advice of the Police.\n\nThe lockdown was put in place as a precaution, with all external doors manually secured in addition to the school's existing electronic locking system.\n\nThe situation was resolved at around 3:45pm once police arrived to ensure that any of our pupils walking home would be completely safe at our request.\"",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "198b5847984986c1fb852c82b982a8389952586e679cb579ea2f5793b16e4df4",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/9. September 2026/04.09.2026 Maryhill Glasgow.docx",
+      "content_hash": "a14ea924273714b11198cb7c296b0d9628c29b564abcb02177bae995e4d40d7e",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-09-04",
+      "source_name": "Scottish Sun",
+      "source_url": "",
+      "incident_title": "North Kelvinside School — Lockdown, Reports Of Firearm",
+      "local_time": "12:55",
+      "uk_time": "",
+      "source_date_time": "04 Sep 26 15:32",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "North Kelvinside School",
+          "address": "200 Queen Margaret Drive, Glasgow, G20 8NX"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "12:55",
+      "police_arrived": "",
+      "incident_report": "A MAN allegedly spotted with a BB gun sparked an emergency response outside a Glasgow primary school.\nPolice raced to the scene around North Kelvinside school in the city’s Maryhill area after the alarm was raised at 12.55pm\nA 58-year-old man has since been arrested in connection with the alleged incident.\nIt is understood the school was approached by officers to keep children in the school as a precaution and that they were not at risk.\nParents were contacted to collect their child at the usual time from the front entrance.\nNobody was injured during the alleged incident.\nA Police Scotland spokeswoman said: “A 58-year-old man has been arrested after officers were called to the Maryhill area of Glasgow following a report of man in possession of a possible firearm.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "8699e01904ac36767dc4e352dfcf04a21f77abb329fdd17acd9322fc8f322586",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/9. September 2026/04.09.2026 Multiple Schools Liverpool.docx",
+      "content_hash": "1f96626b5e5053dd5b91b6c626786e84e037700057158dc0a302870ea548bb81",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-09-04",
+      "source_name": "ITVX",
+      "source_url": "",
+      "incident_title": "Gatearce School — Malicious E-Mails/Lockdowns",
+      "local_time": "Not Reported",
+      "uk_time": "",
+      "source_date_time": "04/09/2026 15:16",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Gatearce School",
+          "address": "Hedgefield Rd, Liverpool L25 2RW"
+        },
+        {
+          "name": "St Hilda’s CofE High School",
+          "address": "Sefton Park, Croxteth Dr, Liverpool L17 3AL"
+        },
+        {
+          "name": "Archbishop Blanch School",
+          "address": "80 Earle Rd, Liverpool L7 6HQ"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Not Reported",
+      "police_arrived": "",
+      "incident_report": "A number of schools have received \"malicious\" emails that are believed to be hoaxes.\n\nMerseyside Police believe the emails, including threats of violence, are a hoax and officers are looking to identify those involved.\n\nIt is believed some of the Liverpool schools that received the threat activated lockdown procedures after receiving the emails, while others enacted their own security protocols and procedures.\n\nSchools reported to have received the message included Gateacre School, St Hilda's Church of England High School, Archbishop Blanch School, King David High School, Belvedere High School and Bellerive FCJ Catholic College.\n\nPolice confirmed there is no requirement for the affected schools to close.\n\nChief Inspector Chris Bland said: \"We understand that parents and carers will be concerned and as a result we are liaising with all schools and providing advice and reassurance as enquiries continue.\n\n\"Based on the information we have received and assessed, there has been no requirement for those schools to close.\"",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "cd5390253a4eab0d86e69b39bf0294d7dc8f5e0260e77c8b6d06fa48381e5a72",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/9. September 2026/08_09_2026 Lea community Primary School _.docx",
+      "content_hash": "88b88f0baff7ddd8cb95f9bbf3f6f31ebb0e4072737bcc80cbdaf2031ddeb456",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-09-08",
+      "source_name": "Blog Preston",
+      "source_url": "",
+      "incident_title": "Lea Community School — Threatening behaviour outside the school grounds",
+      "local_time": "Unknown",
+      "uk_time": "",
+      "source_date_time": "08/09/2026",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Lea Community School",
+          "address": "Lea Community Primary School, Greavestown Lane, Lea, Preston, PR2 1PD"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "08/09/2026",
+      "police_arrived": "Unknown",
+      "incident_report": "A man had been reported trying to gain access to the school in Greaves Town Lane and a man in his 30s was arrested at the scene.\nA 38-year-old man, Mohammadi Reza, of Larches Avenue, has been charged with using threatening and abusive words and behaviour likely to cause harassment, alarm or distress. He was initially detained under the Mental Health Act but later returned to custody.Reza is due to appear at Preston Magistrates’ Court and remains in custody.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "4ca178f5de73088d63edbbcdaa91de792ffd448164258ff79c18ed8ce1bbe93f",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/9. September 2026/14_09_2026 Boston High school_.docx",
+      "content_hash": "03e84ccc2be0ca9c2244eb5726b63f75e1f869d665f029d59f2362f851e6f78c",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-09-14",
+      "source_name": "Boston Vibe",
+      "source_url": "",
+      "incident_title": "Boston High School — Girl With Knife",
+      "local_time": "13:45",
+      "uk_time": "",
+      "source_date_time": "13:45",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Boston High School",
+          "address": "Spilsby Road, Boston, Lincolnshire, PE21 9PF"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Not Known",
+      "police_arrived": "Not Known",
+      "incident_report": "Boston High School has been placed into lockdown this afternoon, with the school confirming it is following advice from the emergency services.\nIn an urgent communication sent to parents and carers, Boston High School said it was “experiencing a lockdown situation” and reassured families that it was doing everything possible to ensure the safety of pupils.\nParents have been specifically asked not to contact the school or attempt to access the school site, with telephone lines needing to remain available for communication with the emergency services.\nA spokesperson for Lincolnshire Police has said: “Incident 127 of 14 September refers to a call from Boston High School for Girls, Spilsby Road, Boston and relates to a missing schoolgirl who is believed to have jumped over a gate from the school which leads to Linden Way and Hospital Lane. “The girl is believed to have a knife with her and we have no reports that she has threatened anyone.”\nUPDATE: Information from someone who knows a student at the school the girl had a list of names who she wanted to stab. But when teachers found out about the list and that she had a knife she then fled the school before lockdown was activated.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "720faac8271da1867ef397f17aa830ba89f7e2a3045755663ba18225c3396ab1",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/9. September 2026/16_09_2026 Menorah Grammar school Edgware.docx",
+      "content_hash": "7d2b46ecd054872faadefde5f3d4fc4e33a750180b2f88acf0e45001bc690303",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-09-16",
+      "source_name": "London Now",
+      "source_url": "",
+      "incident_title": "Menorah Grammar School — Man With Firearm",
+      "local_time": "07:29",
+      "uk_time": "",
+      "source_date_time": "10:56",
+      "lockdown_type": "",
+      "primary_incident_type": "",
+      "school_phase": "",
+      "incident_types": [],
+      "schools": [
+        {
+          "name": "Menorah Grammar School",
+          "address": "2-8 Abbots Road, Edgware, Middlesex, HA8 0QS"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "05:53",
+      "police_arrived": "06:10",
+      "incident_report": "Police have confirmed a number of nearby venues, including schools and synagogues, were temporarily locked down as a precaution.Those lockdowns have since been lifted, but officers from the local Community Protection Team remain in the area to reassure residents and community leaders. An image shared show a man walking along a pavement while carrying what looks like a gun-shaped object.The Metropolitan Police says it believes the reported firearm was a toy, based on descriptions from several eyewitnesses. Officers from the Met's Community Protection Team remain in Edgware following the incident. Police say they are there to provide reassurance to local residents and community leaders while searches continue.",
+      "updates": [],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "e7c8ee180a71a2ca09b042090ccb2b8870baa3f65577e1c1f7b512fdcfa49f86",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/9. September 2026/23_09_2026 - Earl Spencer - Northampton.docx",
+      "content_hash": "f10d1a992ccd53fceffe17bd6cc85d1fc22ec1dbb04a178627c73e0099bb5ae5",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-09-23",
+      "source_name": "Chat GPT & Northamptonshire Police Website",
+      "source_url": "",
+      "incident_title": "Earl Spencer Primary — Suspicious Phone Call",
+      "local_time": "1115hrs",
+      "uk_time": "",
+      "source_date_time": "23/09/2026 2147hrs (Northamptonshire Police Website)",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Earl Spencer Primary",
+          "address": "Streatfield Road Spencer Estate Northampton NN5 7DE"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Not Known",
+      "police_arrived": "Not Known",
+      "incident_report": "Just after 1115hrs the Earl Spencer Primary School received a suspicious phone call from someone making threats. As a result, the school took the precautionary decision to implement its lockdown procedures to ensure the safety of pupils and staff, and called police to report the incident. As a result, the school took the precautionary decision to implement its lockdown procedures to ensure the safety of pupils and staff, and called police to report the incident.\nAn investigation into the phone call was launched and a 46-year-old man from London has been arrested this evening by officers from another police force area on suspicion of malicious communications. He remains in police custody at this time.",
+      "updates": [
+        {
+          "when": "",
+          "body": "Police Officers continued to have a presence at the school over the coming days for reassurance purposes, and anyone with any concerns was encouraged to speak to one of the officers at that time."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "6f35094d008dcd5fc5bf25cca553bbc1a9a83144c6b6bccd57abdebd373612d6",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/9. September 2026/23_09_2026 - St James Primary School - Northampton.docx",
+      "content_hash": "e62da906de74ab65da87fcabe597a86651f77de02b058180e5683de2df503346",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-09-23",
+      "source_name": "Chat GPT & Northamptonshire Police website News",
+      "source_url": "",
+      "incident_title": "St James CE Primary School — Report Of A Man Apparently Carrying A Firearm near a school",
+      "local_time": "Just After 1115hrs",
+      "uk_time": "",
+      "source_date_time": "23/09/2026 1708hrs",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "St James CE Primary School",
+          "address": "Harlestone Road St James Northampton NN5 7AG"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "1115hers",
+      "police_arrived": "Not Known",
+      "incident_report": "Reason: A report of a man apparently carrying a firearm near the school.\n\nAction: The school went into lockdown while armed officers responded.\n\nOutcome: The suspected firearm was found to be a toy gun.\nTwo men were arrested in connection with the incident. Armed officers were deployed to the area and two local men aged 57 and 19 were arrested in connection with the incident. The firearm was seized and upon examination, turned out to be a toy gun.",
+      "updates": [
+        {
+          "when": "",
+          "body": "Current status: Police state there is no ongoing threat to the public."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "f3866fa3949c020d765d9ff47290f92afb8b5d1a03f435fac7a30efa7600b1cb",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/9. September 2026/24_09_2026 - Barton Hill Academy - Bristol.docx",
+      "content_hash": "14c5336b4f4c30bd6b29911eed3f8323442dd65ac07a0699328bf7c54a9102b0",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-09-24",
+      "source_name": "Chat GPT & The Daily Mirror",
+      "source_url": "",
+      "incident_title": "Barton Hill Academy — Man With A Bladed Weapon Nearby",
+      "local_time": "1423hrs",
+      "uk_time": "",
+      "source_date_time": "24/09/2026 1731hrs (Updated)",
+      "lockdown_type": "",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "Barton Hill Academy",
+          "address": "Queen Ann Road Barton Hill Bristol BS5 9TX"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "1423hrs",
+      "police_arrived": "Not Known",
+      "incident_report": "Incident: Police received a report of a man seen with a bladed weapon behind a disused building on Queen Ann Road.\n\nPolice response: Armed officers attended and searched the surrounding area.\n\nSchool action: Barton Hill Academy was asked to keep pupils on school grounds while the search took place. Reports describe this as a lockdown/precautionary lockdown. Pupils were told to stay on school grounds as the school was placed briefly into lockdown for children’s safety.\n\nOutcome: No weapon was found and pupils were subsequently released.",
+      "updates": [
+        {
+          "when": "",
+          "body": "Subsequently, after the Police operation was stood down, the immediate school precaution was ended."
+        }
+      ],
+      "status": "published"
+    },
+    {
+      "legacy_source_key": "c77a224fcf3c8a5afb9d87f46b3738a92d5ead97a492883238b914995ba34154",
+      "legacy_source_path": "AGL - UK School Incidents-20260929T155651Z-1-001.zip/AGL - UK School Incidents/2026/9. September 2026/24_09_2026 - St Peter_s School - York.docx",
+      "content_hash": "12418aa9637f8a8ef3eff30746d0eca99b099467233bc85de5a9c7c1e97187ce",
+      "category_code": "uk",
+      "region": "uk",
+      "country": "United Kingdom",
+      "incident_date": "2026-09-24",
+      "source_name": "Chat GPT, York Mix News Site, York Press, School Website",
+      "source_url": "",
+      "incident_title": "St Peters School — Threat Made To Pupils By Suspected Rough Living Female",
+      "local_time": "1858hrs",
+      "uk_time": "",
+      "source_date_time": "24/09/2026 1858hrs",
+      "lockdown_type": "lockdown",
+      "primary_incident_type": "misc",
+      "school_phase": "",
+      "incident_types": [
+        "misc"
+      ],
+      "schools": [
+        {
+          "name": "St Peters School",
+          "address": "School Office St Peter’s School Clifton York YO30 6AB"
+        }
+      ],
+      "casualties_amount": 0,
+      "casualties_injured": 0,
+      "casualties_dead": 0,
+      "police_reported": "Not Known",
+      "police_arrived": "Not Known",
+      "incident_report": "Incident: A threat was made to pupils following an interaction with a woman believed to be camping/living rough near the school grounds.\nAction: All students were kept inside while police investigated — effectively a precautionary lockdown.\nPolice response: Officers conducted an extensive search.",
+      "updates": [
+        {
+          "when": "",
+          "body": "Current situation: The woman had left the immediate area and the precautionary measures were lifted. Police enquiries remain ongoing.\n\nThe school announced on their own website, that the school was briefly placed into lockdown following information received by the school from the Police.\n\nAt no point was there any confirmed threat to pupils, staff, or visitors; however, we took immediate action in line with our established safeguarding and emergency procedures."
+        }
+      ],
+      "status": "published"
+    }
+  ]
+}

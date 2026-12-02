@@ -1,0 +1,303 @@
+{
+    "format": "erc-hub-rota-history-2025-2026-v1",
+    "source_sha256": "eea1f91acd58fbaf58d8100c8e89612f61e59147714c415d0dbe6415021bbe28",
+    "starts_on": "2025-01-01",
+    "ends_on": "2026-04-30",
+    "reviewed_decisions": {
+        "fixture": "Isolated tests only, not an approved live import."
+    },
+    "expected_source_cells": 4,
+    "cells": [
+        {
+            "staff_id": 3,
+            "shift_date": "2025-01-01",
+            "kind": "shift",
+            "type_code": "D",
+            "display_code": "D",
+            "note": "source note",
+            "confirmed": true,
+            "extra_duty": false,
+            "shift_swap": false,
+            "pattern_changed": false,
+            "pending_confirmation": false
+        },
+        {
+            "staff_id": 4394,
+            "shift_date": "2025-02-01",
+            "kind": "shift",
+            "type_code": "N",
+            "display_code": "N",
+            "note": "source note",
+            "confirmed": true,
+            "extra_duty": false,
+            "shift_swap": false,
+            "pattern_changed": false,
+            "pending_confirmation": false
+        },
+        {
+            "staff_id": 4,
+            "shift_date": "2026-04-10",
+            "kind": "shift",
+            "type_code": "DO",
+            "display_code": "DO",
+            "note": "source note",
+            "confirmed": true,
+            "extra_duty": false,
+            "shift_swap": false,
+            "pattern_changed": false,
+            "pending_confirmation": false
+        },
+        {
+            "staff_id": "stewart_training",
+            "shift_date": "2025-04-01",
+            "kind": "text",
+            "content": "Training 17:30"
+        }
+    ],
+    "day_notes": [
+        {
+            "shift_date": "2025-01-01",
+            "note": "Original workbook day detail"
+        }
+    ],
+    "histories": [
+        {
+            "staff_id": 230,
+            "starts_on": "2025-01-01",
+            "ends_on": "2026-04-30",
+            "segments": [
+                {
+                    "starts_on": "2025-01-01",
+                    "ends_on": "2026-03-24",
+                    "display_name": "Daz",
+                    "user_id": null,
+                    "team_label": "ERC team",
+                    "is_vacant": false
+                },
+                {
+                    "starts_on": "2026-03-25",
+                    "ends_on": "2026-04-30",
+                    "display_name": "Mick",
+                    "user_id": 9,
+                    "team_label": "ERC team",
+                    "is_vacant": false
+                }
+            ]
+        }
+    ],
+    "temporary_periods": [
+        {
+            "staff_id": 4394,
+            "starts_on": "2025-02-01",
+            "ends_on": "2025-02-01",
+            "display_name": "Tony",
+            "user_id": null,
+            "team_label": "ERC team",
+            "is_vacant": false
+        }
+    ],
+    "new_staff": {
+        "stewart_training": {
+            "display_name": "Stewart Training",
+            "team_label": "Historical cover",
+            "display_order": 1000,
+            "is_temporary": true,
+            "description": "Historical source row, isolated fixture.",
+            "assignments": [
+                {
+                    "starts_on": "2025-04-01",
+                    "ends_on": "2025-04-01",
+                    "display_name": "Stewart",
+                    "user_id": 11,
+                    "team_label": "ERC team",
+                    "is_vacant": false
+                }
+            ]
+        }
+    },
+    "overrides": [
+        {
+            "staff_id": 4,
+            "shift_date": "2026-04-10",
+            "type_code": "DO",
+            "before": {
+                "id": 3338,
+                "staff_id": 4,
+                "shift_date": "2026-04-10",
+                "shift_type_id": 1,
+                "display_code": "D",
+                "text_size_px": null,
+                "wrap_text": 1,
+                "note": null,
+                "confirmed": 0,
+                "extra_duty": 0,
+                "shift_swap": 0,
+                "pattern_changed": 0,
+                "pending_confirmation": 0,
+                "updated_by_user_id": 1,
+                "created_at": "2026-11-04 11:07:55",
+                "updated_at": "2026-11-04 11:07:55"
+            }
+        }
+    ],
+    "staff_baselines": {
+        "3": {
+            "id": 3,
+            "user_id": 3,
+            "display_name": "Leroy",
+            "team_label": "ERC team",
+            "display_order": 10,
+            "active": 1,
+            "is_temporary": 0,
+            "description": "",
+            "merged_into_staff_id": null,
+            "created_at": "2026-08-27 07:08:43",
+            "updated_at": "2026-08-28 07:25:36"
+        },
+        "4": {
+            "id": 4,
+            "user_id": null,
+            "display_name": "Vacant",
+            "team_label": "Vacant rota position",
+            "display_order": 100,
+            "active": 1,
+            "is_temporary": 0,
+            "description": "",
+            "merged_into_staff_id": null,
+            "created_at": "2026-08-27 07:08:43",
+            "updated_at": "2026-11-06 12:56:33"
+        },
+        "230": {
+            "id": 230,
+            "user_id": 9,
+            "display_name": "Mick",
+            "team_label": "ERC team",
+            "display_order": 30,
+            "active": 1,
+            "is_temporary": 0,
+            "description": "",
+            "merged_into_staff_id": null,
+            "created_at": "2026-08-27 13:02:57",
+            "updated_at": "2026-09-10 09:13:21"
+        },
+        "4394": {
+            "id": 4394,
+            "user_id": null,
+            "display_name": "Tony",
+            "team_label": "Temporary cover",
+            "display_order": 130,
+            "active": 1,
+            "is_temporary": 1,
+            "description": "Director of Company",
+            "merged_into_staff_id": null,
+            "created_at": "2026-09-18 14:29:12",
+            "updated_at": "2026-11-06 00:27:05"
+        }
+    },
+    "assignment_baselines": {
+        "230": [
+            {
+                "id": 8,
+                "staff_id": 230,
+                "user_id": 9,
+                "display_name": "Mick",
+                "team_label": "ERC team",
+                "is_vacant": 0,
+                "starts_on": "1900-01-01",
+                "ends_on": null,
+                "changed_by_user_id": 1,
+                "created_at": "2026-09-08 17:37:27"
+            }
+        ],
+        "4394": [
+            {
+                "id": 47,
+                "staff_id": 4394,
+                "user_id": null,
+                "display_name": "Tony",
+                "team_label": "Temporary cover",
+                "is_vacant": 0,
+                "starts_on": "2026-07-14",
+                "ends_on": "2026-07-15",
+                "changed_by_user_id": 1,
+                "created_at": "2026-09-29 12:07:23"
+            },
+            {
+                "id": 44,
+                "staff_id": 4394,
+                "user_id": null,
+                "display_name": "Tony",
+                "team_label": "Temporary cover",
+                "is_vacant": 0,
+                "starts_on": "2026-09-20",
+                "ends_on": "2026-09-20",
+                "changed_by_user_id": 1,
+                "created_at": "2026-09-18 14:29:12"
+            },
+            {
+                "id": 48,
+                "staff_id": 4394,
+                "user_id": null,
+                "display_name": "Tony",
+                "team_label": "Temporary cover",
+                "is_vacant": 0,
+                "starts_on": "2026-10-04",
+                "ends_on": "2026-10-04",
+                "changed_by_user_id": 3,
+                "created_at": "2026-10-02 16:04:06"
+            },
+            {
+                "id": 51,
+                "staff_id": 4394,
+                "user_id": null,
+                "display_name": "Tony",
+                "team_label": "Temporary cover",
+                "is_vacant": 0,
+                "starts_on": "2026-10-12",
+                "ends_on": "2026-10-13",
+                "changed_by_user_id": 3,
+                "created_at": "2026-10-12 22:49:54"
+            },
+            {
+                "id": 53,
+                "staff_id": 4394,
+                "user_id": null,
+                "display_name": "Tony",
+                "team_label": "Temporary cover",
+                "is_vacant": 0,
+                "starts_on": "2026-10-14",
+                "ends_on": "2026-10-20",
+                "changed_by_user_id": 1,
+                "created_at": "2026-10-14 13:58:03"
+            },
+            {
+                "id": 56,
+                "staff_id": 4394,
+                "user_id": null,
+                "display_name": "Tony",
+                "team_label": "Temporary cover",
+                "is_vacant": 0,
+                "starts_on": "2026-10-21",
+                "ends_on": "2026-10-31",
+                "changed_by_user_id": 3,
+                "created_at": "2026-10-21 17:32:15"
+            },
+            {
+                "id": 59,
+                "staff_id": 4394,
+                "user_id": null,
+                "display_name": "Tony",
+                "team_label": "Temporary cover",
+                "is_vacant": 0,
+                "starts_on": "2026-11-01",
+                "ends_on": "2026-11-30",
+                "changed_by_user_id": 3,
+                "created_at": "2026-10-27 07:07:05"
+            }
+        ]
+    },
+    "existing_entries_sha256": "c51da20c925968514bdee55fc70b6964c85f5dcdab4fca875fb71267b1da559a",
+    "existing_text_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "existing_day_notes_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "review_status": "test-only"
+}

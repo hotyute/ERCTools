@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly admin_config="/home/sam/Desktop/ERC Files/server/server_config.json"
+readonly -a files=(src/MessageRepository.php public/assets/messages.js views/messages.php public/assets/app.css)
+readonly -a modes=(0640 0644 0640 0644)
+readonly -a previous_hashes=(
+    c0d36d422ddd5e527b323fc0c916a6cbcae8b86d86dc86fbd2386a314ef3b39e
+    0c7052e79108dcc34836215d9044cbd4487baf1083b84113241579c25295661b
+    4554c0d2e64b2d5b029d3b36e00b28e5fa1762a7feb3cc5360ed7bbf6cf878ec
+    8abd736d5a2361acf04a4269955547219770525eddc9e784faa234319d72ea4f
+)
+readonly -a expected_hashes=(
+    1f00f3d3717b18a0f8d2faf0ddc2fd9369871af8263a34a9272b541101a2e3ce
+    b78b1e382966451120a6225c342772f90a9c37fc038346afcf70428bb00e4503
+    1d126fa847fa1d7217e10cb26c3ea895de300736566694ceeb0314ff0039ffef
+    ed09b4aa2404e019cd87a7e1d64fc7e167ccff8fc465fceb97c6971772819325
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/group-activity-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ -f "$target/$file" && ! -L "$target/$file" ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+    [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+    [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    already_live=0
+done
+readonly -a helpers=(group-activity-migration.sql group-activity-apply-schema.php group-activity-test-mysql.php)
+readonly -a helper_hashes=(
+    25911ffd59ffafcc961fa8cf6b51768b57a6b6cc6d0789be208247a067ba0aa2
+    dafab232b1793afd4c9fa1853355c836d263da35220b9811b068225f709f7538
+    33bdc6cfe2719eabe30c0ee59662b50764d655cd3d7ee0e4711e11e44852118b
+)
+for index in "${!helpers[@]}"; do
+    source=$upload/${helpers[$index]}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${helper_hashes[$index]}" ]] || exit 65
+done
+if [[ "$already_live" == 1 ]]; then
+    php "$upload/group-activity-test-mysql.php" "$target" /etc/erc-hub/config.php "$admin_config" --installed
+    echo 'The checked group activity feature is already live.'
+    exit 0
+fi
+for file in group-activity-MessageRepository.php group-activity-messages.php group-activity-apply-schema.php group-activity-test-mysql.php; do php -l "$upload/$file"; done
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/message-group-activity-20261026-XXXXXX)
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            install -o root -g www-data -m "${modes[$index]}" "$backup/${files[$index]}" "${staged[$index]}"
+            mv -T "${staged[$index]}" "$target/${files[$index]}"
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Group activity deployment failed; original code retained/restored. Additive columns, if applied, are retained. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    cp -a "$target/$file" "$backup/$file"
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-group-activity-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/group-activity-${file##*/}" "${staged[$index]}"
+done
+install -m 0600 "$upload/group-activity-migration.sql" "$backup/migration.sql"
+php "$upload/group-activity-apply-schema.php" "$admin_config" "$backup/migration.sql" "$backup/database.sql"
+chmod 0600 "$backup/database.sql"
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+php "$upload/group-activity-test-mysql.php" "$target" /etc/erc-hub/config.php "$admin_config" --installed
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nGroup system notices and owner-only closure deployed. Existing chat history is unchanged; native database checks used temporary tables only.\nBackup: %s\n' "$backup"

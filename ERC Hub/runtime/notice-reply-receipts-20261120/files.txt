@@ -1,0 +1,10 @@
+database/migrations/20261120-notice-reply-receipts.sql
+database/schema.sql
+src/NoticeBoardRepository.php
+src/NotificationRepository.php
+src/ObserverAccess.php
+src/PermissionRepository.php
+public/index.php
+public/assets/app.js
+public/assets/notice-board.js
+public/assets/app.css

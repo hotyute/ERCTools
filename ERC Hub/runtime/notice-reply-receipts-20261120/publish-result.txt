@@ -1,0 +1,21 @@
+release.tar: OK
+base.sha256: OK
+database/schema.sql: OK
+src/NoticeBoardRepository.php: OK
+src/NotificationRepository.php: OK
+src/ObserverAccess.php: OK
+src/PermissionRepository.php: OK
+public/index.php: OK
+public/assets/app.js: OK
+public/assets/notice-board.js: OK
+public/assets/app.css: OK
+No syntax errors detected in /var/backups/erc-hub/patches/notice-reply-receipts-20261120-VfeBcA/release/src/NoticeBoardRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/notice-reply-receipts-20261120-VfeBcA/release/src/NotificationRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/notice-reply-receipts-20261120-VfeBcA/release/src/ObserverAccess.php
+No syntax errors detected in /var/backups/erc-hub/patches/notice-reply-receipts-20261120-VfeBcA/release/src/PermissionRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/notice-reply-receipts-20261120-VfeBcA/release/public/index.php
+MariaDB temporary-table checks passed for delivery, exact reply links, unique receipts and live inbox updates.
+Database backup and schema update completed.
+Installed receipt schema and application grants verified.
+{"ok":true,"service":"erc-hub"}
+Notice reply receipts published. Backup: /var/backups/erc-hub/patches/notice-reply-receipts-20261120-VfeBcA

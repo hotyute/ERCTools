@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly -a files=(views/messages.php public/assets/messages.js)
+readonly -a modes=(0640 0644)
+readonly -a previous_hashes=(
+    4171695dafc38277c59cec9fd580b65f536c821a55b57aad668dae1a5f98b4a5
+    10213d5a4e78d92c7d98d5f2af529b2e0d60879053702f9d87c1aad674c7cfc8
+)
+readonly -a expected_hashes=(
+    e8303abcec6374d85ca6273a519b23f65301c613a83007d4a8e2b4e62bd7c0b7
+    197e4e2036f3428bf247a09ecfc619bbd066861d4a44d6004d57f86e0c152883
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/message-avatar-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ -f "$target/$file" && ! -L "$target/$file" ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+    [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+    [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    already_live=0
+done
+if [[ "$already_live" == 1 ]]; then echo 'The checked message avatar colour fix is already live.'; exit 0; fi
+php -l "$upload/message-avatar-messages.php"
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/message-avatar-colours-20261027-XXXXXX)
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            install -o root -g www-data -m "${modes[$index]}" "$backup/${files[$index]}" "${staged[$index]}"
+            mv -T "${staged[$index]}" "$target/${files[$index]}"
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Avatar colour deployment failed; original files retained/restored. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    cp -a "$target/$file" "$backup/$file"
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-message-avatar-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/message-avatar-${file##*/}" "${staged[$index]}"
+    [[ $(sha256sum "${staged[$index]}" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+done
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nProfile avatar colours deployed. No messages, profile settings or permissions changed.\nBackup: %s\n' "$backup"

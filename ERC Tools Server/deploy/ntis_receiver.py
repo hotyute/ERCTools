@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 
+import errno
 import hashlib
 import gzip
 import json
 import logging
 import os
 import re
+import shutil
 import signal
 import sqlite3
 import tempfile
@@ -31,6 +33,14 @@ BIND_HOST = os.environ.get("NTIS_BIND_HOST", "127.0.0.1")
 BIND_PORT = int(os.environ.get("NTIS_BIND_PORT", "18080"))
 DATA_DIR = Path(os.environ.get("NTIS_DATA_DIR", "/var/lib/erc-tools/ntis"))
 MAX_BODY_BYTES = int(os.environ.get("NTIS_MAX_BODY_BYTES", str(512 * 1024 * 1024)))
+PUBLICATION_CHUNK_BYTES = 1024 * 1024
+MIN_FREE_DISK_BYTES = 2 * 1024 ** 3
+MIN_FREE_FILE_SLOTS = 10000
+HISTORY_PRUNED_KEY = "raw_history_pruned_before"
+HISTORY_RETENTION_DAYS_KEY = "raw_history_retention_days"
+HISTORY_REQUEST_FILE = "expire-history.request"
+DEFAULT_HISTORY_DAYS = 5
+SNAPSHOT_PENDING_KEY = "event_snapshot_pending"
 FEEDS = {
     "/ntis/event": "event",
     "/ntis/network-model": "network-model",
@@ -664,10 +674,17 @@ def normalise_record(
 
 
 def parse_event_publication(path, network_resolver=None, resolution_db=None):
-    with open(path, "rb") as probe:
-        compressed = probe.read(2) == b"\x1f\x8b"
-    opener = gzip.open if compressed else open
-    with opener(path, "rb") as payload:
+    with open(path, "rb") as payload:
+        return parse_event_stream(payload, network_resolver, resolution_db)
+
+
+def parse_event_stream(payload, network_resolver=None, resolution_db=None):
+    compressed = payload.read(2) == b"\x1f\x8b"
+    payload.seek(0)
+    if compressed:
+        with gzip.GzipFile(fileobj=payload, mode="rb") as decoded:
+            root = ET.parse(decoded).getroot()
+    else:
         root = ET.parse(payload).getroot()
     feed_type = descendant_text(root, "feedType")
     publication_time = descendant_text(root, "publicationTime")
@@ -698,10 +715,78 @@ def open_database(timeout=30):
     """Open a transactional SQLite connection and always close its handles."""
     db = sqlite3.connect(DATA_DIR / "messages.sqlite3", timeout=timeout)
     try:
+        db.execute("PRAGMA foreign_keys=ON")
         with db:
             yield db
     finally:
         db.close()
+
+
+class PublicationStorageUnavailable(RuntimeError):
+    pass
+
+
+def require_publication_capacity(size_bytes):
+    # SQLite can temporarily hold the payload in both the WAL and the database.
+    # Leave capacity for the other services on the same volume.
+    statvfs = getattr(os, "statvfs", None)
+    if statvfs:
+        volume = statvfs(DATA_DIR)
+        free_bytes = volume.f_bavail * volume.f_frsize
+        if volume.f_files and volume.f_favail < MIN_FREE_FILE_SLOTS:
+            raise PublicationStorageUnavailable("Shared volume is low on file slots")
+    else:
+        free_bytes = shutil.disk_usage(DATA_DIR).free
+    if free_bytes < MIN_FREE_DISK_BYTES + 2 * size_bytes:
+        raise PublicationStorageUnavailable("Shared volume is low on free space")
+
+
+def store_publication(payload, metadata):
+    size_bytes = metadata["sizeBytes"]
+    is_event = metadata["feed"] == "event"
+    with open_database() as db:
+        # Check again as the writer, since other publications could have been
+        # stored while this request was uploading its body.
+        db.execute("BEGIN IMMEDIATE")
+        require_publication_capacity(size_bytes if is_event else 0)
+        inserted = db.execute(
+            """
+            INSERT INTO messages(
+                feed, received_at, path, metadata_path, content_type,
+                content_encoding, size_bytes, sha256, processed_at
+            ) VALUES (?, ?, '', '', ?, ?, ?, ?, ?)
+            ON CONFLICT(feed, sha256) DO NOTHING
+            """,
+            (
+                metadata["feed"], metadata["receivedAt"], metadata["contentType"],
+                metadata["contentEncoding"], size_bytes, metadata["sha256"],
+                None if is_event else metadata["receivedAt"],
+            ),
+        )
+        if not inserted.rowcount:
+            return False
+
+        if not is_event:
+            # The Network Model push signals that the separately fetched map changed.
+            db.execute("UPDATE network_resolution SET resolved_at = ''")
+            return True
+
+        message_id = inserted.lastrowid
+        db.execute(
+            "INSERT INTO message_payloads (message_id, metadata_json, body) VALUES (?, ?, zeroblob(?))",
+            (message_id, json.dumps(metadata, ensure_ascii=False, separators=(",", ":")), size_bytes),
+        )
+        if size_bytes:
+            payload.seek(0)
+            with db.blobopen("message_payloads", "body", message_id) as stored:
+                remaining = size_bytes
+                while remaining:
+                    chunk = payload.read(min(PUBLICATION_CHUNK_BYTES, remaining))
+                    if not chunk:
+                        raise EOFError("Publication ended before its stored length")
+                    stored.write(chunk)
+                    remaining -= len(chunk)
+        return True
 
 
 def snapshot_is_stale(document, now=None):
@@ -768,6 +853,7 @@ def initialise_database():
     rebuild_required = False
     with open_database() as db:
         db.execute("PRAGMA journal_mode=WAL")
+        db.execute("BEGIN IMMEDIATE")
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS messages (
@@ -788,6 +874,15 @@ def initialise_database():
         db.execute(
             "CREATE INDEX IF NOT EXISTS messages_unprocessed "
             "ON messages(feed, processed_at, id)"
+        )
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS message_payloads (
+                message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+                metadata_json TEXT NOT NULL,
+                body BLOB NOT NULL
+            )
+            """
         )
         db.execute(
             """
@@ -851,9 +946,13 @@ def initialise_database():
             ("traffic_england_rebuild_pending",),
         ).fetchone()
         rebuild_pending = pending_row and pending_row[0] == "1"
-        event_message_count = db.execute(
-            "SELECT COUNT(*) FROM messages WHERE feed = 'event'"
-        ).fetchone()[0]
+        schema_changed = schema_version != TRAFFIC_ENGLAND_SCHEMA_VERSION
+        history_pruned = bool(metadata_get(db, HISTORY_PRUNED_KEY))
+        event_message_count = 0
+        if schema_changed and not history_pruned:
+            event_message_count = db.execute(
+                "SELECT COUNT(*) FROM messages WHERE feed = 'event'"
+            ).fetchone()[0]
 
         last_received = metadata_get(db, "last_event_received_at")
         if not last_received:
@@ -864,7 +963,7 @@ def initialise_database():
                 last_received = row[0]
                 metadata_set(db, "last_event_received_at", last_received)
 
-        if schema_version != TRAFFIC_ENGLAND_SCHEMA_VERSION and event_message_count:
+        if schema_changed and event_message_count:
             rebuild_required = True
             if not rebuild_pending:
                 # The original DATEX II publications are retained specifically so
@@ -888,12 +987,13 @@ def initialise_database():
                     "Rebuilding Traffic England compatibility state from %d stored NTIS publication(s)",
                     event_message_count,
                 )
-        elif schema_version != TRAFFIC_ENGLAND_SCHEMA_VERSION:
-            db.execute(
-                "INSERT INTO processor_metadata(key, value) VALUES(?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                ("traffic_england_schema_version", TRAFFIC_ENGLAND_SCHEMA_VERSION),
-            )
+        elif schema_changed:
+            if history_pruned:
+                # The retained log may start partway through the lifecycle of
+                # a still-active incident. Keep its state until the provider
+                # sends an update or a complete refresh under the new parser.
+                logging.info("Keeping NTIS active incidents on upgrade after raw history expiry.")
+            metadata_set(db, "traffic_england_schema_version", TRAFFIC_ENGLAND_SCHEMA_VERSION)
 
         if SNAPSHOT_PATH.exists():
             try:
@@ -935,6 +1035,23 @@ def metadata_set(db, key, value):
         """,
         (key, str(value)),
     )
+
+
+def mark_history_incomplete(db):
+    # A replay can only rebuild all current incidents from a complete log.
+    db.execute(
+        "INSERT INTO processor_metadata(key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING",
+        (HISTORY_PRUNED_KEY, utc_now().isoformat()),
+    )
+
+
+def valid_history_days(value):
+    return type(value) is int and 1 <= value <= 0xFFFFFFFF
+
+
+def history_retention_days(db):
+    days = integer_value(metadata_get(db, HISTORY_RETENTION_DAYS_KEY))
+    return days if valid_history_days(days) else DEFAULT_HISTORY_DAYS
 
 
 def point_segment_distance_metres(latitude, longitude, start, end):
@@ -1033,15 +1150,6 @@ class NetworkModelResolver:
             "description": row[1],
             "distanceMetres": float(row[2]),
         }
-
-    def invalidate(self):
-        try:
-            with open_database(timeout=30) as db:
-                db.execute("UPDATE network_resolution SET resolved_at = ''")
-        except sqlite3.Error:
-            logging.exception("Could not invalidate the Network Model resolution cache")
-        if self._on_change:
-            self._on_change()
 
     def _schedule(self, key, latitude, longitude, source_road):
         with self._lock:
@@ -1297,6 +1405,7 @@ class NtisEventProcessor:
             "alerts": alerts,
         }
         write_json_document(SNAPSHOT_PATH, document)
+        db.execute("DELETE FROM processor_metadata WHERE key = ?", (SNAPSHOT_PENDING_KEY,))
         logging.info(
             "Published NTIS event snapshot generation %d with %d Traffic England-compatible public incident(s), %d resolved extra(s), and %d current raw record(s)",
             generation,
@@ -1411,6 +1520,7 @@ class NtisEventProcessor:
         ).rowcount
         metadata_set(db, "refresh_in_progress", "0")
         metadata_set(db, "last_feed_type", "")
+        metadata_set(db, SNAPSHOT_PENDING_KEY, "1")
         logging.info(
             "Finalised NTIS full refresh generation %d; removed %d stale record(s) and preserved %d newer concurrent update(s)",
             refresh_generation,
@@ -1451,9 +1561,15 @@ class NtisEventProcessor:
         ).rowcount
 
     def _apply_publication(self, db, message_id, path, received_at):
-        feed_type, publication_time, records = parse_event_publication(
-            path, self._network_resolver, db
-        )
+        if path:
+            feed_type, publication_time, records = parse_event_publication(
+                path, self._network_resolver, db
+            )
+        else:
+            with db.blobopen("message_payloads", "body", message_id, readonly=True) as payload:
+                feed_type, publication_time, records = parse_event_stream(
+                    payload, self._network_resolver, db
+                )
         is_full_refresh = "full refresh" in feed_type.lower()
         last_feed_type = metadata_get(db, "last_feed_type")
         last_refresh_epoch = float(
@@ -1568,6 +1684,8 @@ class NtisEventProcessor:
             "UPDATE messages SET processed_at = ? WHERE id = ?",
             (utc_now().isoformat(), message_id),
         )
+        if changed:
+            metadata_set(db, SNAPSHOT_PENDING_KEY, "1")
         return changed
 
     def _process_pending(self):
@@ -1593,10 +1711,18 @@ class NtisEventProcessor:
             ).fetchall()
             for message_id, path, received_at in rows:
                 try:
-                    any_changed = self._apply_publication(
-                        db, message_id, path, received_at
-                    ) or any_changed
-                    db.commit()
+                    with db:
+                        changed = self._apply_publication(db, message_id, path, received_at)
+                        if not rebuild_pending:
+                            discarded = db.execute(
+                                "DELETE FROM message_payloads WHERE message_id = ?", (message_id,)
+                            ).rowcount
+                            if discarded:
+                                mark_history_incomplete(db)
+                    any_changed = any_changed or changed
+                except sqlite3.Error:
+                    # A database write failure must leave this event queued for retry.
+                    raise
                 except Exception as error:
                     logging.exception(
                         "Failed to process NTIS event publication %d", message_id
@@ -1636,9 +1762,14 @@ class NtisEventProcessor:
                 )
                 return 0
             refresh_active = metadata_get(db, "refresh_in_progress", "0") == "1"
-            if (any_changed or finalised) and not refresh_active and not rebuild_pending:
-                self._write_snapshot(db)
-                db.commit()
+            if not refresh_active and not rebuild_pending:
+                needs_snapshot = (
+                    metadata_get(db, SNAPSHOT_PENDING_KEY) == "1"
+                    or (not SNAPSHOT_PATH.exists() and metadata_get(db, "last_event_received_at"))
+                )
+                if any_changed or finalised or needs_snapshot:
+                    self._write_snapshot(db)
+                    db.commit()
             return len(rows)
 
     def _run(self):
@@ -1657,10 +1788,9 @@ class ReceiverServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, server_address, handler_class, event_processor, network_resolver):
+    def __init__(self, server_address, handler_class, event_processor):
         super().__init__(server_address, handler_class)
         self.event_processor = event_processor
-        self.network_resolver = network_resolver
 
 
 class ReceiverHandler(BaseHTTPRequestHandler):
@@ -1676,8 +1806,40 @@ class ReceiverHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(encoded)))
         self.send_header("Cache-Control", "no-store")
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(encoded)
+
+    def send_settings(self, history_days, cleanup_queued=None):
+        age_seconds = self.server.event_processor.fused_congestion_max_age_seconds()
+        settings = {
+            "fusedCongestionMaxAgeSeconds": age_seconds,
+            "fusedCongestionMaxAgeMinutes": age_seconds // 60,
+            "historyDays": history_days,
+        }
+        if cleanup_queued is not None:
+            settings["cleanupQueued"] = cleanup_queued
+        self.send_text(202 if cleanup_queued else 200, json.dumps(settings) + "\n", "application/json")
+
+    def update_history_settings(self, days, expire_older):
+        with open_database(timeout=1) as db:
+            metadata_set(db, HISTORY_RETENTION_DAYS_KEY, days)
+
+        if not expire_older:
+            self.send_settings(days)
+            return
+
+        queued = True
+        try:
+            # The maintenance unit reads the saved setting after claiming this request.
+            (DATA_DIR / HISTORY_REQUEST_FILE).touch(exist_ok=False)
+        except FileExistsError:
+            pass
+        except OSError:
+            logging.exception("NTIS history window saved but cleanup could not be queued")
+            queued = False
+        self.send_settings(days, cleanup_queued=queued)
 
     def do_GET(self):
         parsed = urlsplit(self.path)
@@ -1708,15 +1870,14 @@ class ReceiverHandler(BaseHTTPRequestHandler):
             )
             return
         if path == "/internal/settings":
-            age_seconds = self.server.event_processor.fused_congestion_max_age_seconds()
-            self.send_text(
-                200,
-                json.dumps({
-                    "fusedCongestionMaxAgeSeconds": age_seconds,
-                    "fusedCongestionMaxAgeMinutes": age_seconds // 60,
-                }) + "\n",
-                "application/json; charset=utf-8",
-            )
+            try:
+                with open_database(timeout=1) as db:
+                    days = history_retention_days(db)
+            except sqlite3.Error:
+                logging.exception("Could not read NTIS settings")
+                self.send_text(503, '{"error":"Settings are unavailable"}\n', "application/json")
+                return
+            self.send_settings(days)
             return
         if path == "/internal/events":
             if not SNAPSHOT_PATH.exists():
@@ -1766,20 +1927,28 @@ class ReceiverHandler(BaseHTTPRequestHandler):
                 return
             try:
                 payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
-                age_seconds = self.server.event_processor.set_fused_congestion_max_age_seconds(
+                if not isinstance(payload, dict):
+                    raise ValueError("Expected an object")
+                if "historyDays" in payload:
+                    days = payload["historyDays"]
+                    expire_older = payload.get("expireOlderHistory", False)
+                    if not valid_history_days(days) or type(expire_older) is not bool:
+                        raise ValueError("Invalid raw history settings")
+                    self.update_history_settings(days, expire_older)
+                    return
+                self.server.event_processor.set_fused_congestion_max_age_seconds(
                     payload["fusedCongestionMaxAgeSeconds"]
                 )
-            except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                with open_database(timeout=1) as db:
+                    days = history_retention_days(db)
+            except (KeyError, TypeError, ValueError):
                 self.send_text(400, '{"error":"Invalid settings payload"}\n', "application/json")
                 return
-            self.send_text(
-                200,
-                json.dumps({
-                    "fusedCongestionMaxAgeSeconds": age_seconds,
-                    "fusedCongestionMaxAgeMinutes": age_seconds // 60,
-                }) + "\n",
-                "application/json; charset=utf-8",
-            )
+            except sqlite3.Error:
+                logging.exception("Could not update NTIS settings")
+                self.send_text(503, '{"error":"Settings are unavailable"}\n', "application/json")
+                return
+            self.send_settings(days)
             return
         feed = FEEDS.get(path)
         if feed is None:
@@ -1797,91 +1966,60 @@ class ReceiverHandler(BaseHTTPRequestHandler):
             return
 
         received_at = utc_now()
-        target_dir = DATA_DIR / "incoming" / feed / received_at.strftime("%Y/%m/%d")
-        target_dir.mkdir(parents=True, exist_ok=True)
-        digest = hashlib.sha256()
-        remaining = content_length
-
-        fd, temporary_name = tempfile.mkstemp(prefix=".incoming-", dir=target_dir)
+        is_event = feed == "event"
         try:
-            with os.fdopen(fd, "wb") as output:
+            require_publication_capacity(content_length if is_event else 0)
+            digest = hashlib.sha256()
+            remaining = content_length
+            with tempfile.SpooledTemporaryFile(max_size=PUBLICATION_CHUNK_BYTES, mode="w+b") as payload:
                 while remaining:
-                    chunk = self.rfile.read(min(1024 * 1024, remaining))
+                    chunk = self.rfile.read(min(PUBLICATION_CHUNK_BYTES, remaining))
                     if not chunk:
                         raise ConnectionError("Publication ended before Content-Length bytes arrived")
-                    output.write(chunk)
+                    if is_event:
+                        payload.write(chunk)
                     digest.update(chunk)
                     remaining -= len(chunk)
-                output.flush()
-                os.fsync(output.fileno())
-
-            sha256 = digest.hexdigest()
-            stem = received_at.strftime("%Y%m%dT%H%M%S.%fZ") + "-" + sha256[:16]
-            payload_path = target_dir / f"{stem}.payload"
-            metadata_path = target_dir / f"{stem}.json"
-            content_type = self.headers.get("Content-Type", "application/octet-stream")
-            content_encoding = self.headers.get("Content-Encoding", "")
-            metadata = {
-                "feed": feed,
-                "receivedAt": received_at.isoformat(),
-                "sizeBytes": content_length,
-                "sha256": sha256,
-                "contentType": content_type,
-                "contentEncoding": content_encoding,
-                "sourceAddress": self.headers.get("X-Forwarded-For", self.client_address[0]),
-                "userAgent": self.headers.get("User-Agent", ""),
-            }
-
-            duplicate = False
-            with open_database(timeout=30) as db:
-                try:
-                    os.replace(temporary_name, payload_path)
-                    temporary_name = ""
-                    metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-                    db.execute(
-                        """
-                        INSERT INTO messages(
-                            feed, received_at, path, metadata_path, content_type,
-                            content_encoding, size_bytes, sha256
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            feed,
-                            metadata["receivedAt"],
-                            str(payload_path),
-                            str(metadata_path),
-                            content_type,
-                            content_encoding,
-                            content_length,
-                            sha256,
-                        ),
-                    )
-                except sqlite3.IntegrityError:
-                    duplicate = True
-                    payload_path.unlink(missing_ok=True)
-                    metadata_path.unlink(missing_ok=True)
+                metadata = {
+                    "feed": feed,
+                    "receivedAt": received_at.isoformat(),
+                    "sizeBytes": content_length,
+                    "sha256": digest.hexdigest(),
+                    "contentType": self.headers.get("Content-Type", "application/octet-stream"),
+                    "contentEncoding": self.headers.get("Content-Encoding", ""),
+                    "sourceAddress": self.headers.get("X-Forwarded-For", self.client_address[0]),
+                    "userAgent": self.headers.get("User-Agent", ""),
+                }
+                stored = store_publication(payload, metadata)
 
             logging.info(
                 "Accepted %s publication: %d bytes, sha256=%s%s",
                 feed,
                 content_length,
-                sha256,
-                " (duplicate)" if duplicate else "",
+                metadata["sha256"],
+                "" if stored else " (duplicate)",
             )
-            if not duplicate and feed == "event":
+        except Exception as error:
+            self.close_connection = True
+            sqlite_code = getattr(error, "sqlite_errorcode", 0) & 0xff
+            if (
+                isinstance(error, PublicationStorageUnavailable)
+                or getattr(error, "errno", None) in {errno.ENOSPC, errno.EDQUOT}
+                or sqlite_code in {sqlite3.SQLITE_FULL, sqlite3.SQLITE_BUSY}
+            ):
+                logging.warning("NTIS %s publication could not be stored: %s", feed, error)
+                self.send_text(503, "Publication storage is temporarily unavailable\n")
+            else:
+                logging.exception("Failed to store %s publication", feed)
+                self.send_text(500, "Publication could not be stored\n")
+            return
+
+        if stored:
+            if is_event:
                 self.server.event_processor.notify()
-            elif not duplicate and feed == "network-model":
-                self.server.network_resolver.invalidate()
-            self.send_text(200, "OK\n")
-        except Exception:
-            logging.exception("Failed to store %s publication", feed)
-            self.send_text(500, "Publication could not be stored\n")
-        finally:
-            if temporary_name:
-                try:
-                    os.unlink(temporary_name)
-                except FileNotFoundError:
-                    pass
+            else:
+                self.server.event_processor.request_network_refresh()
+        self.send_text(200, "OK\n")
 
 
 def main():
@@ -1897,7 +2035,7 @@ def main():
     event_processor.start()
     event_processor.request_network_refresh()
     server = ReceiverServer(
-        (BIND_HOST, BIND_PORT), ReceiverHandler, event_processor, network_resolver
+        (BIND_HOST, BIND_PORT), ReceiverHandler, event_processor
     )
 
     def stop_server(_signum, _frame):

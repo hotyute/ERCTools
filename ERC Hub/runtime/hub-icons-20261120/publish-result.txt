@@ -1,0 +1,109 @@
+release.tar: OK
+base.sha256: OK
+public/assets/admin-mode.css: OK
+public/assets/app.css: OK
+public/assets/app.js: OK
+public/assets/daily-tasks.css: OK
+public/assets/daily-tasks.js: OK
+public/assets/development-tracker.css: OK
+public/assets/development-tracker.js: OK
+public/assets/event-calendar.css: OK
+public/assets/event-calendar.js: OK
+public/assets/notice-board.js: OK
+public/assets/rota.js: OK
+src/HubSearchRepository.php: OK
+src/NotificationRepository.php: OK
+src/SiteEditorRepository.php: OK
+views/_admin-navigation.php: OK
+views/_attachment-storage.php: OK
+views/_compact-stats.php: OK
+views/_hub-search-trigger.php: OK
+views/_hub-search.php: OK
+views/_sign-out-options.php: OK
+views/account-creator.php: OK
+views/admin-employee-shifts.php: OK
+views/admin-overview.php: OK
+views/admin-reminders.php: OK
+views/admin-rota-lab.php: OK
+views/admin.php: OK
+views/appraisals.php: OK
+views/brew-fund.php: OK
+views/call-log.php: OK
+views/dashboard.php: OK
+views/development-tracker.php: OK
+views/event-calendar.php: OK
+views/it-faults.php: OK
+views/layout.php: OK
+views/leave.php: OK
+views/logs.php: OK
+views/messages.php: OK
+views/navigation-custom-items.php: OK
+views/navigation-modules.php: OK
+views/notice-board.php: OK
+views/notifications.php: OK
+views/observer-layout.php: OK
+views/observer.php: OK
+views/personal-files.php: OK
+views/resources.php: OK
+views/rota.php: OK
+views/sentryp-tracker.php: OK
+views/sentryp-trip-data.php: OK
+views/sentryp.php: OK
+views/site-settings.php: OK
+views/sops.php: OK
+views/team.php: OK
+views/templates.php: OK
+views/tests.php: OK
+views/tools.php: OK
+views/training-menu.php: OK
+views/training.php: OK
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/src/HubIcon.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/src/HubSearchRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/src/NotificationRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/src/SiteEditorRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/_admin-navigation.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/_attachment-storage.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/_compact-stats.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/_hub-search-trigger.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/_hub-search.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/_sign-out-options.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/account-creator.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/admin-employee-shifts.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/admin-overview.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/admin-reminders.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/admin-rota-lab.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/admin.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/appraisals.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/brew-fund.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/call-log.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/dashboard.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/development-tracker.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/event-calendar.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/it-faults.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/layout.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/leave.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/logs.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/messages.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/navigation-custom-items.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/navigation-modules.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/notice-board.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/notifications.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/observer-layout.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/observer.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/personal-files.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/resources.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/rota.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/sentryp-tracker.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/sentryp-trip-data.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/sentryp.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/site-settings.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/sops.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/team.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/templates.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/tests.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/tools.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/training-menu.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU/release/views/training.php
+Installed Resources and Admin Mode rendered with valid icon references.
+{"ok":true,"service":"erc-hub"}
+Hub icons published. Backup: /var/backups/erc-hub/patches/hub-icons-20261120-kJWGKU

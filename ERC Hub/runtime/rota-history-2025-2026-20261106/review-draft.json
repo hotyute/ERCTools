@@ -1,0 +1,57 @@
+{
+  "choices": {"james_identities":"one_former_james","april_10_conflict":"keep_current_d","april_training_notes":"vacant_until_26","nick_november_cover":"jon_as_text","stuart_a_november":"Stuart A owns the 19-21 November shifts; start the occupant period on 19 November.","april_2026_unnamed_cover":"User says to mark 11-20 April as XX, retaining vacancy and source notes.","carryover_policy":"own_month"},
+  "reviewed_decisions": {
+    "scope":"January 2025-April 2026; preserve existing cells unless an exact correction is answered explicitly.",
+    "legacy_james":"User confirms one former James throughout 2025, plus the separate James Matt. Use James R consistently for the former person, without an account link.",
+    "september_move":"User identifies 19 September 2025 as James moving to the other position and Jon taking the previous position.",
+    "office_times":"The unnamed 05:30-17:30 office row was Ian; additional XX row vacant. Paired times preserved in a Day shift note.",
+    "temporary_cover":"Reuse John staff 4398 and Tony staff 4394. Tony paired times become Day shifts, retaining /E and original times.",
+    "stewart":"Stewart N is current Stewart; Stuart A is separate. User specifies Stewart starts 26 April 2025 in a previously vacant position. Merge the supplementary STEW source line onto that existing position; no duplicate staff.",
+    "nat":"Nat occupies position 245 from 26 February 2026. Keep literal nat entries on Jon's row as text, without assigning that row to Nat.",
+    "prior_2026_review":"User directs XX for 11-20 April 2026 on Jon's vacated row. Convert the six recorded D/N cells to day/night vacancies, retaining notes and blank rest dates; do not attribute those shifts to Sam.",
+    "november_cover":"User confirms Jon covered 16-19 November on the later Nick row and asks for text. Preserve the JON marker and use literal Jon (D/N) cover text with the position remaining vacant. Earlier cover/leave markers on the later Stuart A row stay literal text until his first confirmed shifts on 19 November.",
+    "april_10_conflict":"Attached workbook rechecked: April 26!L20 contains DO under Friday 10 April on James's row. User queried that reading but did not authorise changing the existing D; preserve it under the existing-cell policy.",
+    "carryover_precedence":"User confirms each date's own month sheet takes precedence over adjacent-month carryover columns.",
+    "accounting":"Historical cells do not create new Hours Tracker transactions or alter existing leave/sick ledgers.",
+    "uncoded_text":"Keep free text and old-year reference markers literally; do not infer a shift from a time or fill alone."
+  },
+  "people": {
+    "vacant":{"user_id":null,"display_name":"Vacant","team_label":"Vacant rota position"},
+    "leroy":{"user_id":3,"display_name":"Leroy"},
+    "stef":{"user_id":null,"display_name":"Stef"},
+    "ryan":{"user_id":null,"display_name":"Ryan"},
+    "daz":{"user_id":null,"display_name":"Daz"},
+    "ian":{"user_id":null,"display_name":"Ian"},
+    "lenny":{"user_id":null,"display_name":"Lenny"},
+    "legacy_james_early":{"user_id":null,"display_name":"James R"},
+    "legacy_james_late":{"user_id":null,"display_name":"James R"},
+    "james_matt":{"user_id":4,"display_name":"James"},
+    "jon":{"user_id":7,"display_name":"Jon"},
+    "stewart":{"user_id":11,"display_name":"Stewart"},
+    "nick":{"user_id":6,"display_name":"Nick"},
+    "jeff":{"user_id":5,"display_name":"Jeff"},
+    "mick":{"user_id":9,"display_name":"Mick"},
+    "sam":{"user_id":1,"display_name":"Sam"},
+    "stuart_a":{"user_id":null,"display_name":"Stuart A"},
+    "nat":{"user_id":10,"display_name":"Nat"}
+  },
+  "histories": [
+    [3,[["2025-01-01","2026-04-30","leroy"]]],
+    [221,[["2025-01-01","2025-03-31","vacant"],["2025-04-01","2025-04-19","stef"],["2025-04-20","2025-04-24","vacant"],["2025-04-25","2025-07-31","jon"],["2025-08-01","2025-09-18","legacy_james_late"],["2025-09-19","2026-03-07","jon"],["2026-03-08","2026-04-30","vacant"]]],
+    [230,[["2025-01-01","2026-03-22","daz"],["2026-03-23","2026-03-24","vacant"],["2026-03-25","2026-04-30","mick"]]],
+    [232,[["2025-01-01","2025-09-18","vacant"],["2025-09-19","2025-12-31","legacy_james_late"],["2026-01-01","2026-01-31","vacant"],["2026-02-01","2026-04-30","jon"]]],
+    [41,[["2025-01-01","2025-03-31","stef"],["2025-04-01","2025-04-05","ryan"],["2025-04-06","2025-04-19","vacant"],["2025-04-20","2025-05-31","stef"],["2025-06-01","2026-04-30","stewart"]]],
+    [207,[["2025-01-01","2025-03-31","ryan"],["2025-04-01","2025-07-31","vacant"],["2025-08-01","2025-10-14","jeff"],["2025-10-15","2025-11-19","vacant"],["2025-11-20","2026-04-30","nick"]]],
+    [213,[["2025-01-01","2025-04-07","legacy_james_early"],["2025-04-08","2025-04-25","vacant"],["2025-04-26","2025-05-31","stewart"],["2025-06-01","2025-09-26","stef"],["2025-09-27","2025-10-15","vacant"],["2025-10-16","2026-04-30","jeff"]]],
+    [245,[["2025-01-01","2025-07-29","vacant"],["2025-07-30","2025-10-04","ryan"],["2025-10-05","2025-11-18","vacant"],["2025-11-19","2026-02-25","stuart_a"],["2026-02-26","2026-04-30","nat"]]],
+    [4,[["2025-01-01","2025-10-30","ian"],["2025-10-31","2025-11-22","vacant"],["2025-11-23","2026-01-22","lenny"],["2026-01-23","2026-03-21","vacant"],["2026-03-22","2026-04-30","james_matt"]]],
+    [1,[["2025-04-01","2026-04-22","vacant"],["2026-04-23","2026-04-30","sam"]]]
+  ],
+  "cell_changes": [
+    {"staff_id":207,"starts_on":"2025-11-16","ends_on":"2025-11-19","operation":"text","content_template":"Jon ({source_value})","expected_cells":3,"reason":"User identifies Jon covering the vacancy and requests text rather than occupant/shift attribution. The fourth date is already literal Nx2 and keeps its original text."},
+    {"staff_id":245,"starts_on":"2025-11-09","ends_on":"2025-11-18","operation":"text","type_codes":["L"],"expected_cells":3,"reason":"Earlier Jon/Lenny cover and leave markers remain literal on the vacancy before Stuart A's confirmed 19 November start."},
+    {"staff_id":221,"starts_on":"2026-04-11","ends_on":"2026-04-20","operation":"vacancy","expected_cells":6,"reason":"User explicitly requests XX 11-20 April; retain source day/night colours and notes without assigning training to Sam."}
+  ],
+  "merge_rows":[{"from_staff_id":"stewart_training","to_staff_id":213,"reason":"User specifies the position is vacant until Stewart starts on 26 April. Combine the STEW overlay with his existing position, replacing only the old vacancy placeholders on those source dates."}],
+  "new_staff": {}
+}

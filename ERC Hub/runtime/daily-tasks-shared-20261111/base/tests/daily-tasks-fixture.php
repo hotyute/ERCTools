@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+function dailyTaskClasses(string $root): void
+{
+    require_once $root . '/src/PermissionRepository.php';
+    require_once $root . '/src/RotaRepository.php';
+    require_once $root . '/src/DailyTaskRepository.php';
+}
+
+function dailyTaskSqlite(string $file = ':memory:'): PDO
+{
+    $driver = class_exists(Pdo\Sqlite::class) ? Pdo\Sqlite::class : PDO::class;
+    return new $driver('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+}
+
+function dailyTaskContext(PDO $db): array
+{
+    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $db->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    if ($db instanceof Pdo\Sqlite) {
+        $db->createFunction('DATE_FORMAT', static fn ($date, $format) => $date, 2);
+    } elseif ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+        $db->sqliteCreateFunction('DATE_FORMAT', static fn ($date, $format) => $date, 2);
+    }
+    $permissions = new ERCHub\PermissionRepository($db);
+    $actors = [];
+    foreach ($db->query('SELECT * FROM users ORDER BY id')->fetchAll() as $actor) {
+        $actors[(int) $actor['id']] = $actor + $permissions->flagsFor($actor);
+    }
+    $timezone = 'Europe/London';
+    $today = new DateTimeImmutable('today', new DateTimeZone($timezone));
+    return [
+        'repo' => new ERCHub\DailyTaskRepository($db, new ERCHub\RotaRepository($db, $timezone), $timezone),
+        'actors' => $actors,
+        'today' => $today->format('Y-m-d'),
+        'tomorrow' => $today->modify('+1 day')->format('Y-m-d'),
+    ];
+}
+
+function seedDailyTaskFixture(PDO $db, string $root): void
+{
+    $mysql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+    $create = $mysql ? 'CREATE TEMPORARY TABLE ' : 'CREATE TABLE ';
+    $tables = [
+        'users' => 'id INTEGER PRIMARY KEY, display_name VARCHAR(100), position VARCHAR(40), active INTEGER',
+        'hub_position_capabilities' => 'position_name VARCHAR(40), capability VARCHAR(100)',
+        'hub_user_capabilities' => 'user_id INTEGER, capability VARCHAR(100), effect VARCHAR(12)',
+        'hub_site_editor_settings' => 'setting_key VARCHAR(100) PRIMARY KEY, setting_json TEXT, updated_by_user_id INTEGER, updated_at DATETIME',
+        'hub_site_content_overrides' => 'content_key VARCHAR(120) PRIMARY KEY, content_value TEXT, updated_by_user_id INTEGER, updated_at DATETIME',
+        'rota_staff' => 'id INTEGER PRIMARY KEY, user_id INTEGER NULL, active INTEGER, is_temporary INTEGER,
+            merged_into_staff_id INTEGER NULL, display_order INTEGER',
+        'rota_staff_assignments' => 'id INTEGER PRIMARY KEY, staff_id INTEGER, user_id INTEGER NULL,
+            display_name VARCHAR(120), team_label VARCHAR(40), is_vacant INTEGER, starts_on DATE, ends_on DATE NULL',
+        'rota_shift_types' => 'id INTEGER PRIMARY KEY, code VARCHAR(12), name VARCHAR(80), rota_effect VARCHAR(20), sort_order INTEGER, active INTEGER',
+        'rota_entries' => 'staff_id INTEGER, shift_date DATE, shift_type_id INTEGER, display_code VARCHAR(12), PRIMARY KEY (staff_id, shift_date)',
+    ];
+    foreach ($tables as $table => $columns) {
+        $db->exec($create . $table . '(' . $columns . ')' . ($mysql ? ' ENGINE=InnoDB' : ''));
+    }
+    $migration = file_get_contents($root . '/database/migrations/20261108-daily-tasks.sql');
+    if (!$mysql) {
+        // SQLite declares the final type up front because it cannot modify the column.
+        $migration = preg_replace('/shift_type_id SMALLINT UNSIGNED NOT NULL,/', 'shift_type_id SMALLINT UNSIGNED NULL,', $migration, 1);
+    }
+    $migration .= "\n" . file_get_contents($root . '/database/migrations/20261108-daily-task-schedules.sql')
+        . "\n" . file_get_contents($root . '/database/migrations/20261108-daily-task-revisions.sql')
+        . "\n" . file_get_contents($root . '/database/migrations/20261108-daily-task-assignment-requests.sql');
+    if ($mysql) {
+        $migration .= "\n" . file_get_contents($root . '/database/migrations/20261110-daily-task-shift-types.sql');
+        $migration = str_replace('CREATE TABLE IF NOT EXISTS', 'CREATE TEMPORARY TABLE', $migration);
+        $migration = preg_replace('/,\s*CONSTRAINT fk_daily_task_rule[^\r\n]+/', '', $migration);
+    } else {
+        $migration = preg_replace('/^    INDEX [^\r\n]+\R/m', '', $migration);
+        $migration = preg_replace('/UNIQUE KEY \w+ /', 'UNIQUE ', $migration);
+        $migration = str_replace('BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY', 'INTEGER PRIMARY KEY AUTOINCREMENT', $migration);
+        $migration = preg_replace('/\b(BIGINT|SMALLINT|INT) UNSIGNED\b/', 'INTEGER', $migration);
+        $migration = preg_replace('/\) ENGINE=[^;]+;/', ');', $migration);
+        $migration = preg_replace('/,\s*\);/', "\n);", $migration);
+        $migration = str_replace('ADD COLUMN IF NOT EXISTS', 'ADD COLUMN', $migration);
+        $migration = preg_replace('/,\s+ADD COLUMN previous_ends_on/', ";\nALTER TABLE hub_daily_task_rules ADD COLUMN previous_ends_on", $migration);
+    }
+    foreach (explode(';', $migration) as $statement) {
+        if (trim($statement) !== '') {
+            $db->exec($statement);
+        }
+    }
+
+    $db->exec("INSERT INTO users VALUES
+        (1,'Administrator','Administrator',1),(2,'Alice','ERC',1),(3,'Bob','ERC',1),
+        (4,'Supervisor with Power','Supervisor',1),(5,'Manager','Manager',1),
+        (6,'Observer','Observer',1),(7,'Inactive Employee','ERC',0)");
+    $db->exec("INSERT INTO hub_user_capabilities VALUES (4,'manage_daily_tasks','grant')");
+    $db->exec("INSERT INTO rota_shift_types VALUES
+        (1,'D','Day Shift','day',10,1),(2,'N','Night Shift','night',20,1),(3,'L','Leave','leave',30,1)");
+    $db->exec('INSERT INTO rota_staff VALUES
+        (10,3,1,0,NULL,10),(11,3,1,0,NULL,20),(12,2,1,0,NULL,30),
+        (13,NULL,1,0,NULL,40),(14,NULL,1,1,NULL,50),(15,7,1,0,NULL,60)');
+
+    $today = new DateTimeImmutable('today', new DateTimeZone('Europe/London'));
+    $yesterday = $today->modify('-1 day')->format('Y-m-d');
+    $date = $today->format('Y-m-d');
+    $occupants = $db->prepare('INSERT INTO rota_staff_assignments VALUES (?,?,?,?,?,?,?,?)');
+    $occupants->execute([1, 10, 3, 'Bob', 'Team', 0, '2025-01-01', $yesterday]);
+    $occupants->execute([2, 10, 2, 'Alice', 'Team', 0, $date, null]);
+    $occupants->execute([3, 11, 3, 'Bob', 'Team', 0, '2025-01-01', null]);
+    $occupants->execute([4, 12, 2, 'Alice', 'Team', 0, '2025-01-01', null]);
+    $occupants->execute([5, 13, null, 'Vacant', 'Team', 1, '2025-01-01', null]);
+    $occupants->execute([6, 14, null, 'Unlinked Cover', 'Temporary cover', 0, '2025-01-01', null]);
+    $occupants->execute([7, 15, 7, 'Inactive Employee', 'Team', 0, '2025-01-01', null]);
+    $entry = $db->prepare('INSERT INTO rota_entries VALUES (?,?,?,?)');
+    foreach ([$date, $today->modify('+1 day')->format('Y-m-d')] as $day) {
+        foreach ([[10,1,'D'],[11,2,'N'],[12,3,'L'],[13,1,'D'],[14,2,'N'],[15,1,'D']] as [$slot,$type,$code]) {
+            $entry->execute([$slot, $day, $type, $code]);
+        }
+    }
+    $entry->execute([10, $yesterday, 1, 'D']);
+}

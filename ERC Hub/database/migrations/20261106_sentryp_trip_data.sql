@@ -1,0 +1,43 @@
+CREATE TABLE IF NOT EXISTS hub_sentryp_trip_data_entries (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    category VARCHAR(32) NOT NULL,
+    subcategory VARCHAR(120) NULL,
+    country VARCHAR(120) NULL,
+    label VARCHAR(180) NOT NULL,
+    details TEXT NOT NULL,
+    phone VARCHAR(120) NULL,
+    email VARCHAR(254) NULL,
+    website VARCHAR(1500) NULL,
+    address TEXT NULL,
+    notes TEXT NULL,
+    version BIGINT UNSIGNED NOT NULL DEFAULT 1,
+    source_key VARCHAR(160) NULL,
+    source_sheet VARCHAR(80) NULL,
+    source_cell VARCHAR(40) NULL,
+    source_group VARCHAR(160) NULL,
+    source_values_json LONGTEXT NULL,
+    import_warnings_json TEXT NULL,
+    created_by_user_id BIGINT UNSIGNED NULL,
+    updated_by_user_id BIGINT UNSIGNED NULL,
+    deleted_by_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted_at DATETIME NULL,
+    UNIQUE KEY uq_sentryp_trip_data_source (source_key),
+    INDEX idx_sentryp_trip_data_directory (deleted_at, category, country),
+    CONSTRAINT fk_trip_data_created_by FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_trip_data_updated_by FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_trip_data_deleted_by FOREIGN KEY (deleted_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hub_sentryp_trip_data_events (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    entry_id BIGINT UNSIGNED NOT NULL,
+    actor_user_id BIGINT UNSIGNED NULL,
+    action VARCHAR(32) NOT NULL,
+    changes_json LONGTEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_trip_data_history (entry_id, id),
+    CONSTRAINT fk_trip_data_event_entry FOREIGN KEY (entry_id) REFERENCES hub_sentryp_trip_data_entries(id) ON DELETE CASCADE,
+    CONSTRAINT fk_trip_data_event_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

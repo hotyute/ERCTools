@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly -a files=(
+    src/PortalSettingsRepository.php src/bootstrap.php src/MessageRepository.php
+    views/site-settings.php views/messages.php public/assets/site-settings.js
+    public/assets/messages.js public/assets/app.css public/index.php
+)
+readonly -a modes=(0640 0640 0640 0640 0640 0644 0644 0644 0640)
+readonly -a previous_hashes=(
+    390139f143c9202a4ca3a85c430d594ac463ea6740f0b0623d11712a05d79380
+    08b6e37a67e72f4f20a4ddac619cb92e43e305cda4fee700fda3a41773249508
+    1f00f3d3717b18a0f8d2faf0ddc2fd9369871af8263a34a9272b541101a2e3ce
+    04798728d716a1c1a7296b219110f2218538efc3e552328e609b42526938c60d
+    1d126fa847fa1d7217e10cb26c3ea895de300736566694ceeb0314ff0039ffef
+    adcd82554bea34ad6ae1baf936484a1fdaf772654461768576b0a9ac63001cf3
+    b78b1e382966451120a6225c342772f90a9c37fc038346afcf70428bb00e4503
+    ed09b4aa2404e019cd87a7e1d64fc7e167ccff8fc465fceb97c6971772819325
+    8b77640d74c2e0cd4db8d5a6ca54aba8dd2f7525302a108c767176ee54e4b7c1
+)
+readonly -a expected_hashes=(
+    d056de4861e976053bb56ef7741d22bf7f19ca19db05521bae03dc47d1f517ee
+    f3e846c9bae22f3be13031180fbef2391d4e7b57e0bae3136d8076bf53c908dc
+    15f2e5558d2db499c7ec333b14edcee802b2130568f69044927725f085d4e455
+    1b645a26424f01675ffcd0046998b1b9d3521c39d38486e00fd4f65326d4ddea
+    2b9dfb102168a458a9006d2740f1792253fbe8b71541f9876a26efeed4dde051
+    40e3fb38e1b6a07ede5f3f5cd5df24699a7c4aa6d8fc7a8e974f26598fe7f9eb
+    5467c671ce7ff4cc43905ad0f656f224b4a666f07388bb89dc574d020712528c
+    dd3a153e96a646fd69deee0cd2e89a494d8eb4a0c0d01692dea1d2530b23f7e3
+    d63302842b5c839b4088ae025dc2dbe23eadd264ee83029c18da6ff4dd45f356
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/message-policy-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ -f "$target/$file" && ! -L "$target/$file" ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+    [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+    [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    already_live=0
+done
+if [[ "$already_live" == 1 ]]; then echo 'The checked message action settings are already live.'; exit 0; fi
+for file in "${files[@]}"; do
+    if [[ "$file" == *.php ]]; then php -l "$upload/message-policy-${file##*/}"; fi
+done
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/message-action-settings-20261026-XXXXXX)
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            install -o root -g www-data -m "${modes[$index]}" "$backup/${files[$index]}" "${staged[$index]}"
+            mv -T "${staged[$index]}" "$target/${files[$index]}"
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Message settings deployment failed; original files retained/restored. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    cp -a "$target/$file" "$backup/$file"
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-message-policy-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/message-policy-${file##*/}" "${staged[$index]}"
+    [[ $(sha256sum "${staged[$index]}" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+done
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nMessage action settings deployed. Both default to allowed. No chats, messages or stored settings changed.\nBackup: %s\n' "$backup"

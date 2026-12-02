@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+// Run against the installed MySQL driver/schema without ever writing permanent application tables.
+if (PHP_SAPI !== 'cli') exit(77);
+$root = realpath($argv[1] ?? dirname(__DIR__));
+if ($root === false) throw new RuntimeException('Choose an installed Hub root.');
+$configPath = $argv[2] ?? (getenv('ERC_HUB_CONFIG') ?: $root . '/config/config.php');
+if (!is_file($configPath)) throw new RuntimeException('Choose the installed Hub configuration file.');
+require $root . '/src/Database.php';
+require $root . '/src/EventCalendarRepository.php';
+$config = require $configPath;
+// The web account deliberately lacks CREATE TEMPORARY TABLES. An existing private
+// deployment configuration can supply test-only credentials without changing its grants.
+if (isset($argv[3])) {
+    $raw = (string) file_get_contents($argv[3]);
+    $admin = json_decode(preg_replace('/^\xEF\xBB\xBF/', '', $raw), true, 32, JSON_THROW_ON_ERROR);
+    $parts = [];
+    foreach (explode(';', (string) ($admin['databaseConnectionString'] ?? '')) as $part) {
+        if (str_contains($part, '=')) {
+            [$name, $value] = array_map('trim', explode('=', $part, 2));
+            $parts[strtoupper($name)] = $value;
+        }
+    }
+    if (empty($parts['UID']) || !isset($parts['PWD'])) throw new RuntimeException('The test database credentials are incomplete.');
+    $config['database']['username'] = $parts['UID'];
+    $config['database']['password'] = $parts['PWD'];
+    unset($raw, $admin, $parts);
+}
+$db = (new ERCHub\Database($config['database']))->pdo();
+if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') throw new RuntimeException('This check requires MySQL.');
+$db->exec("SET SESSION sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'STRICT_TRANS_TABLES')");
+$tables = ['hub_event_calendar_events', 'hub_event_calendar_history', 'hub_live_revisions', 'rota_audit_log'];
+$temporary = [];
+$check = static function (bool $valid, string $message): void {
+    if (!$valid) throw new RuntimeException($message);
+};
+if (($argv[4] ?? '') === '--installed') {
+    $column=$db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='hub_event_calendar_events' AND COLUMN_NAME='text_format_json'")->fetchColumn();
+    $check((int)$column===1,'Installed event formatting column is missing.');
+}
+try {
+    foreach ($tables as $table) {
+        // MySQL disallows CREATE ... LIKE when source and destination names match.
+        // Clone to a private temporary name first; its DDL has no foreign keys.
+        $template = 'erc_event_test_' . $table;
+        $db->exec('CREATE TEMPORARY TABLE ' . $template . ' LIKE ' . $table);
+        $temporary[] = $template;
+        $definition = $db->query('SHOW CREATE TABLE ' . $template)->fetch(PDO::FETCH_NUM);
+        $check(str_contains(strtoupper($definition[1]), 'CREATE TEMPORARY TABLE'), 'Refusing to clone a permanent table.');
+        $shadow = str_replace('`' . $template . '`', '`' . $table . '`', $definition[1]);
+        $check($shadow !== $definition[1], 'Could not name the isolated temporary table.');
+        $db->exec($shadow);
+        $temporary[] = $table;
+        $definition = $db->query('SHOW CREATE TABLE ' . $table)->fetch(PDO::FETCH_NUM);
+        $check(str_contains(strtoupper($definition[1]), 'CREATE TEMPORARY TABLE'), 'Refusing to test against a permanent table.');
+    }
+    $db->exec('ALTER TABLE hub_event_calendar_events ADD COLUMN IF NOT EXISTS text_format_json TEXT NULL AFTER description');
+    // CREATE LIKE does not copy foreign keys. Only the four verified temporary tables are written below.
+    $db->exec("INSERT INTO hub_live_revisions (channel, revision) VALUES ('event-calendar', 0)");
+    $repo = new ERCHub\EventCalendarRepository($db);
+    $manager = ['id' => 1, 'username' => 'isolated-calendar-test', 'position' => 'Administrator',
+        'can_manage_event_calendar' => true, 'can_edit_rota' => true];
+    $base = ['title' => 'Isolated calendar save regression', 'start_date' => '2031-04-01', 'end_date' => '2031-04-01',
+        'start_time' => '09:00', 'end_time' => '10:00'];
+    foreach ([true, false] as $allDay) foreach ([false, true] as $linkedRota) {
+        $event = $repo->save(null, $base + ['all_day' => $allDay, 'linked_rota' => $linkedRota], $manager);
+        $check($event['all_day'] === $allDay && $event['linked_rota'] === $linkedRota, 'Event flags changed on create.');
+        $event = $repo->save($event['id'], ['version' => $event['version'], 'all_day' => !$allDay,
+            'linked_rota' => !$linkedRota, 'start_time' => '09:00', 'end_time' => '10:00'], $manager);
+        $check($event['all_day'] === !$allDay && $event['linked_rota'] === !$linkedRota, 'Event flags changed on edit.');
+        $onRota = array_filter($repo->rotaDays($manager, '2031-04-01', '2031-04-01')['2031-04-01'] ?? [],
+            static fn (array $item): bool => $item['id'] === $event['id']);
+        $check((bool) $onRota === !$linkedRota, 'Rota linking/unlinking did not follow the saved flag.');
+        $history = $event['history'][0];
+        $check($history['summary'] === 'Event updated', 'Updated event history is missing.');
+    }
+    $auditCount = (int) $db->query('SELECT COUNT(*) FROM rota_audit_log')->fetchColumn();
+    $calendarOnlyManager = array_replace($manager, ['can_edit_rota' => false]);
+    $standalone = $repo->save(null, $base + ['all_day' => false, 'linked_rota' => false], $calendarOnlyManager);
+    $standalone = $repo->save($standalone['id'], ['version' => $standalone['version'], 'title' => 'Updated standalone event'], $calendarOnlyManager);
+    $check($standalone['linked_rota'] === false && $standalone['all_day'] === false, 'A calendar manager without Rota powers could not save.');
+    $check((int) $db->query('SELECT COUNT(*) FROM rota_audit_log')->fetchColumn() === $auditCount, 'A calendar-only save changed the Rota audit.');
+    $styled=$repo->save(null,$base+['text_format'=>['title'=>['text_color'=>'#123456','font_size_px'=>18,'is_bold'=>false],'description'=>['font_size_px'=>16,'is_underline'=>true]]],$manager);
+    $check($styled['text_format']['title']['text_color']==='#123456' && $styled['text_format']['description']['is_underline'],'Formatting did not round-trip on MySQL.');
+    $styled=$repo->save($styled['id'],['version'=>$styled['version'],'linked_rota'=>true],$manager);
+    $linked=array_values(array_filter($repo->rotaDays($manager,'2031-04-01','2031-04-01')['2031-04-01'],static fn(array $e):bool=>$e['id']===$styled['id']))[0];
+    $check($linked['text_format']===$styled['text_format'],'A Rota link erased event formatting on MySQL.');
+    $styled=$repo->save($styled['id'],['version'=>$styled['version'],'text_format'=>[]],$manager);
+    $check($styled['text_format']['title']['text_color']==='' && $styled['text_format']['description']['font_size_px']===null,'Formatting reset failed on MySQL.');
+    echo "MySQL calendar regression passed: separate title/description styles, partial saves, reset, optional links, flag combinations, history and managers without Rota powers. Temporary tables only.\n";
+} finally {
+    if ($db->inTransaction()) $db->rollBack();
+    foreach (array_reverse($temporary) as $table) $db->exec('DROP TEMPORARY TABLE IF EXISTS ' . $table);
+}

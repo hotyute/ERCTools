@@ -1,0 +1,3 @@
+
+{"ok":true,"service":"erc-hub"}
+Event Calendar save fix published. Backup: /var/backups/erc-hub/patches/event-calendar-save-reopen-20261112-fReg2O

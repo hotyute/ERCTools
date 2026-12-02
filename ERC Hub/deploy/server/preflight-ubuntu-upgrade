@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $(id -u) == 0 ]] || exit 1
+section() { printf '\n== %s ==\n' "$1"; }
+section 'Configuration validation'
+/usr/sbin/sshd -t
+nginx -t
+php-fpm8.4 -t
+dpkg --audit
+section 'Storage and boot recovery'
+findmnt -o SOURCE,TARGET,FSTYPE /
+test ! -s /etc/crypttab || awk '!/^#/ && NF {print $1, $2, $4}' /etc/crypttab
+df -h / /boot /boot/efi
+free -h
+for path in /etc /usr/local /opt /var/www /var/lib/mysql /var/lib/erc-hub /var/vmail '/home/sam/Desktop/ERC Files'; do
+    if [[ -e "$path" ]]; then du -sh "$path"; fi
+done
+section 'Database inventory (no application records)'
+mariadb --batch --skip-column-names -e 'SELECT VERSION(); SHOW DATABASES; SELECT COALESCE(ENGINE,"VIEW"), COUNT(*) FROM information_schema.TABLES GROUP BY ENGINE;' || printf 'Root socket authentication unavailable; backup will use existing application credentials.\n'
+command -v mariadb-backup || true
+for path in /root/.my.cnf /etc/mysql/debian.cnf /etc/mysql/my.cnf; do
+    if [[ -e "$path" ]]; then stat -c '%a %U %n' "$path"; fi
+done
+php -r '$c = require "/etc/erc-hub/config.php"; echo "Hub config keys: ", implode(",", array_keys($c)), PHP_EOL; if (isset($c["database"])) echo "Database keys: ", implode(",", array_keys($c["database"])), PHP_EOL;'
+php -r '$c = json_decode(preg_replace("/^\\xEF\\xBB\\xBF/", "", file_get_contents("/home/sam/Desktop/ERC Files/server/server_config.json")), true, 512, JSON_THROW_ON_ERROR); echo "Legacy config keys: ", implode(",", array_keys($c)), PHP_EOL; foreach ($c as $k => $v) if (is_array($v)) echo $k, " keys: ", implode(",", array_keys($v)), PHP_EOL;'
+php -r '$c = (require "/etc/erc-hub/config.php")["database"]; $p = new PDO($c["dsn"], $c["username"], $c["password"]); foreach (["SELECT VERSION(),CURRENT_USER()", "SHOW DATABASES", "SELECT COALESCE(ENGINE,\"VIEW\"),COUNT(*) FROM information_schema.TABLES GROUP BY ENGINE"] as $sql) foreach ($p->query($sql, PDO::FETCH_NUM) as $row) echo implode(" | ", $row), PHP_EOL;'
+php -r '$j = json_decode(preg_replace("/^\\xEF\\xBB\\xBF/", "", file_get_contents("/home/sam/Desktop/ERC Files/server/server_config.json")), true, 512, JSON_THROW_ON_ERROR); $c=[]; foreach (explode(";", $j["databaseConnectionString"]) as $part) {if (str_contains($part, "=")) {[$k,$v]=array_map("trim", explode("=",$part,2)); $c[strtoupper($k)]=$v;}} $p=new PDO("mysql:host=".$c["SERVER"].";port=".($c["PORT"]??3306),$c["UID"],$c["PWD"]); echo "Legacy DB access: ", $p->query("SELECT CURRENT_USER()")->fetchColumn(), PHP_EOL; foreach ($p->query("SHOW DATABASES")->fetchAll(PDO::FETCH_COLUMN) as $db) echo $db,PHP_EOL;'
+section 'PHP pools and web roots'
+find /etc/php/8.4/fpm/pool.d -maxdepth 1 -type f -printf '%f\n'
+grep -HE '^\[|^[[:space:]]*(listen|user|group|pm[.a-z_]*|php_admin_flag\[session.upload_progress.enabled\])[[:space:]]*=' /etc/php/8.4/fpm/pool.d/*.conf
+grep -HE '^[[:space:]]*(server_name|root|fastcgi_pass)[[:space:]]' /etc/nginx/sites-enabled/*
+ls -la /run/php
+section 'Custom services and PHP-version references (filenames only)'
+find /etc/systemd/system -maxdepth 2 -type f -name '*.service' -printf '%p\n'
+grep -rlE 'php8\.4|/etc/php/8\.4|/usr/bin/php8\.4' /usr/local/sbin /usr/local/lib/erc-hub-deploy /etc/systemd/system /etc/cron.d /etc/cron.daily /etc/logrotate.d 2>/dev/null || true
+section 'Network and recovery access'
+ip -brief address
+ip route
+ss -lntu
+ufw status verbose || true
+section 'APT full-upgrade simulation'
+apt-get -s dist-upgrade -o APT::Get::Always-Include-Phased-Updates=true
+section 'Known pre-existing failed service summaries'
+systemctl --failed --no-pager
+section 'Preflight completed'

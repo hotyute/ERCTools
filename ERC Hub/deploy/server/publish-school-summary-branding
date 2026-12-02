@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly -a files=(public/assets/ag-lockdown-watermark.png public/assets/school-monthly.js public/assets/school-monthly.css views/school-reports-summary.php)
+readonly -a modes=(0644 0644 0644 0640)
+readonly -a previous_hashes=(
+    absent
+    8d5c31abcf1b40fef9a9943269cb8c49e765f7fd17e8616b2b9f7f6c572bf169
+    38bb93d8238a9740286895cb873ba23a8e2224409e082e5b7975fc7b9a59df3b
+    8a3c69abb306ce828789b6c22a969a12c2e185f2e59a5519e9a323af2e10f7ce
+)
+readonly -a expected_hashes=(
+    124a6b5d75e138537bdfe20b9c618d7ce57a29890d6ea20cbd4ae14ccb45f8b1
+    2f7e33bdc5c8dd275d422c489ee3e3117d60963e2b3388c57c31b4e5d8bac6dd
+    730eb764cd36a62de212f27e545a20957c7f92c74aebd4870bab27414cee8fba
+    3dd5560ff798aa13522b3f2195c8fa77f0d0341a43b4d576dbc844db47f43522
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+declare -a had_file=()
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/school-branding-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    if [[ -e "$target/$file" || -L "$target/$file" ]]; then
+        [[ -f "$target/$file" && ! -L "$target/$file" ]] || exit 65
+        had_file[$index]=1
+        current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+        [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+        [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    else
+        [[ "${previous_hashes[$index]}" == absent ]] || exit 65
+        had_file[$index]=0
+    fi
+    already_live=0
+done
+if [[ "$already_live" == 1 ]]; then echo 'Original school-summary branding is already live.'; exit 0; fi
+php -l "$upload/school-branding-school-reports-summary.php"
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/school-summary-branding-20261028-XXXXXX)
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            file=${files[$index]}
+            if [[ "${had_file[$index]}" == 1 ]]; then
+                install -o root -g www-data -m "${modes[$index]}" "$backup/$file" "${staged[$index]}"
+                mv -T "${staged[$index]}" "$target/$file"
+            elif [[ -f "$target/$file" && ! -L "$target/$file" && $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]; then
+                install -d -m 0700 "$backup/new-files/${file%/*}"
+                mv -T "$target/$file" "$backup/new-files/$file"
+            fi
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'School branding deployment failed; original files retained/restored. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    if [[ "${had_file[$index]}" == 1 ]]; then cp -a "$target/$file" "$backup/$file"; fi
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-school-branding-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/school-branding-${file##*/}" "${staged[$index]}"
+    [[ $(sha256sum "${staged[$index]}" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+done
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nOriginal school-summary artwork, cover and print styling deployed. No report records, totals or permissions changed.\nBackup: %s\n' "$backup"

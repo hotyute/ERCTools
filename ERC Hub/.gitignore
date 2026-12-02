@@ -1,0 +1,6 @@
+/config/config.php
+/.env
+/var/
+*.log
+__pycache__/
+*.pyc

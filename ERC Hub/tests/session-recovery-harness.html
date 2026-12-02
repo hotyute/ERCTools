@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Idle recovery smoke test</title>
+  <script src="../public/assets/session-recovery.js" defer></script>
+</head>
+<body>
+  <main id="workspace">
+    <label>Page search <input id="search" type="search"></label>
+    <button id="open" type="button">Open editor</button>
+    <button id="timeout" type="button">Simulate timeout</button>
+    <form id="logout" action="/logout"><button type="submit">Sign out normally</button></form>
+    <dialog id="editor">
+      <form id="draft">
+        <label>Draft title <input name="title" type="text"></label>
+        <label>Draft details <textarea name="details"></textarea></label>
+        <button type="button" id="timeout-dialog">Simulate timeout here</button>
+        <button type="button" id="close">Close editor</button>
+      </form>
+    </dialog>
+  </main>
+  <main id="login" hidden>
+    <h1>Signed out</h1>
+    <button id="sign-in" type="button">Simulate sign-in</button>
+    <button id="other-user" type="button">Sign in as another user</button>
+  </main>
+  <main id="dashboard" hidden><h1>Signing in…</h1></main>
+  <script>
+    const mode = new URLSearchParams(location.search).get('mode') || 'app';
+    document.body.classList.toggle('login-body', mode === 'login');
+    if (mode !== 'login') document.body.dataset.userId = new URLSearchParams(location.search).get('account') || '1';
+    document.querySelector('#workspace').hidden = mode !== 'app';
+    document.querySelector('#login').hidden = mode !== 'login';
+    document.querySelector('#dashboard').hidden = mode !== 'dashboard';
+    window.ERCHub = { toast(title) { document.body.dataset.recoveryToast = title; } };
+    document.querySelector('#open').addEventListener('click', () => {
+      const editor = document.querySelector('#editor');
+      editor.showModal();
+      window.ERCHubRecovery.dialogOpened(editor);
+    });
+    document.querySelector('#close').addEventListener('click', () => document.querySelector('#editor').close());
+    const simulateTimeout = () => {
+      window.ERCHubRecovery.prepareForTimeout();
+      location.assign('?mode=login&session=inactive');
+    };
+    document.querySelector('#timeout').addEventListener('click', simulateTimeout);
+    document.querySelector('#timeout-dialog').addEventListener('click', simulateTimeout);
+    document.querySelector('#sign-in').addEventListener('click', () => location.assign('?mode=dashboard'));
+    document.querySelector('#other-user').addEventListener('click', () => location.assign('?mode=dashboard&account=2'));
+    document.querySelector('#logout').addEventListener('submit', (event) => {
+      event.preventDefault();
+      location.assign('?mode=login');
+    });
+  </script>
+</body>
+</html>

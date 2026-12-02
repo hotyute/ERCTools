@@ -1,0 +1,12 @@
+team.tar: OK
+team-base.sha256: OK
+src/DailyTaskRepository.php: OK
+src/DailyTaskRoutes.php: OK
+views/daily-tasks.php: OK
+public/assets/daily-tasks.css: OK
+public/assets/daily-tasks.js: OK
+Daily Tasks passed: Powers, Rota occupants, checklists, recurrence, Team assignments and Calendar.
+Database backup and schema update completed.
+Daily Tasks passed: Powers, Rota occupants, checklists, recurrence, Team assignments and Calendar.
+{"ok":true,"service":"erc-hub"}
+Team Tasks people picker published. Backup: /var/backups/erc-hub/patches/daily-tasks-team-assignees-20261108-xDlqEz

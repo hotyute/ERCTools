@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $(id -u) == 0 ]] || exit 1
+. /etc/os-release
+[[ "$VERSION_ID" == 26.04 ]] || exit 1
+printf '\n== Operating system and reboot ==\n'
+lsb_release -ds
+uname -r
+uptime
+cat /proc/sys/kernel/random/boot_id
+test ! -f /run/reboot-required
+printf '\n== PHP security packages ==\n'
+dpkg-query -W -f='${binary:Package}\t${Version}\t${db:Status-Status}\n' php8.5-cli php8.5-fpm php8.5-common php8.5-intl php8.5-mysql
+version=$(dpkg-query -W -f='${Version}' php8.5-common)
+dpkg --compare-versions "$version" ge 8.5.4-0ubuntu1.5
+zgrep -A 3 -B 3 -E 'CVE-2026-109618|CVE-2026-109619' /usr/share/doc/php8.5-common/changelog.Debian.gz
+php -v | sed -n '1,3p'
+php -r 'if (filter_var(ini_get("session.upload_progress.enabled"), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) !== false) exit(1); echo "CLI session upload progress disabled.", PHP_EOL;'
+php-fpm8.5 -i | grep '^session.upload_progress.enabled => Off => Off$'
+printf '\n== Active services ==\n'
+systemctl is-active ssh.service nginx.service php8.5-fpm.service mariadb.service postfix.service dovecot.service redis-server.service ntis-receiver.service
+main_pid=$(systemctl show -p MainPID --value php8.5-fpm.service)
+readlink "/proc/$main_pid/exe"
+ls -l /run/php
+# Inspect included snippets as well as site files, so phpMyAdmin cannot retain
+# an obsolete socket while the main websites pass their checks.
+nginx_config=$(nginx -T 2>/dev/null)
+if grep -E '^[[:space:]]*fastcgi_pass.*php8\.4' <<< "$nginx_config"; then exit 1; fi
+php-fpm8.5 -t
+nginx -t
+printf '\n== Website health ==\n'
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+echo
+for domain in erchub.co.uk campus.erchub.co.uk divineword.co.uk os-auto.org; do
+    status=$(curl --silent --show-error --max-time 15 --resolve "$domain:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$domain/")
+    printf '%s HTTP %s\n' "$domain" "$status"
+    [[ "$status" =~ ^(200|302|303)$ ]] || exit 1
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 -o /dev/null -w 'Static reports index HTTP %{http_code}\n' https://erchub.co.uk/reports/index.html
+printf '\n== Tunnel-only phpMyAdmin ==\n'
+phpmyadmin_page=$(curl --fail --silent --show-error --max-time 15 --noproxy '*' http://127.0.0.1/phpmyadmin/)
+[[ "$phpmyadmin_page" == *phpMyAdmin* && "$phpmyadmin_page" == *pma_username* ]]
+echo 'Loopback phpMyAdmin login form is available.'
+for domain in erchub.co.uk www.erchub.co.uk; do
+    status=$(curl --silent --show-error --max-time 15 --noproxy '*' --resolve "$domain:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$domain/phpmyadmin/")
+    [[ "$status" == 404 ]] || exit 1
+    printf '%s phpMyAdmin remains blocked (HTTP %s).\n' "$domain" "$status"
+done
+printf '\n== Read-only database and compatibility check ==\n'
+php <<'PHP'
+<?php
+set_error_handler(static function ($severity, $message, $file, $line) { throw new ErrorException($message, 0, $severity, $file, $line); });
+require '/var/www/erc/src/Database.php';
+$config = require '/etc/erc-hub/config.php';
+$connection = (new ERCHub\Database($config['database']))->pdo();
+echo 'Database server: ', $connection->query('SELECT VERSION()')->fetchColumn(), PHP_EOL;
+if ((int) $connection->query('SELECT 1')->fetchColumn() !== 1) exit(1);
+echo 'Hub database query passed without PHP warnings.', PHP_EOL;
+PHP
+printf '\n== Extension parity ==\n'
+missing=$(LC_ALL=C comm -23 <(LC_ALL=C sort -u /var/backups/erc-hub/ubuntu-upgrade-20261023-0ZWhTY/php-modules.txt) <(php -m | LC_ALL=C sort -u))
+if [[ -n "$missing" ]]; then printf 'Previously loaded PHP modules missing:\n%s\n' "$missing" >&2; exit 1; fi
+echo 'All previously loaded PHP extensions are present.'
+printf '\n== Package and service audit ==\n'
+dpkg --audit
+systemctl --failed --no-pager
+grep '^Prompt=lts$' /etc/update-manager/release-upgrades
+echo 'Post-reboot checks completed.'

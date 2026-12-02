@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]]
+readonly upload=/home/sam/.erc-hub-upload/rota-tonal-stripes-1793969627
+readonly target=/var/www/erc
+readonly -a files=(public/assets/rota-personal-colours.js public/assets/app.css public/assets/rota.js)
+readonly -a previous=(b11acaf6040c09439a910863ea0bfcdff602ffef26645cd267304182df7181a7 4b15ee28c332dd8ce5dfff6c8ceac2d64a84e553b092a46d008f84a7da29c693 40975b1d93d0199b458b27799023d9b8f79ec554bb7475ee52473dc2c7f99e6d)
+readonly -a expected=(f940b662b642d34b3c600dbd80cb2b7b15b3d8ab56b642f3ffe35ecbd486617e 4d928fefda512127833d092c76121e10675f72edd5b2dea31bc90e64e3844600 adac948e10e517056e03bbcb8ed074c633f8f3f3a0116da4fe73b6b2b8aa8199)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9
+file_hash() { sha256sum -- "$1" | cut -d ' ' -f 1; }
+origin() { curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/$1"; }
+for i in "${!files[@]}"; do
+    file=${files[i]}
+    src=$upload/${file##*/}
+    live=$target/$file
+    [[ -f "$src" && ! -L "$src" && $(stat -c %U -- "$src") == sam ]]
+    [[ $(file_hash "$src") == "${expected[i]}" ]]
+    if [[ "${previous[i]}" == absent ]]; then
+        [[ ! -e "$live" && ! -L "$live" ]]
+    else
+        [[ -f "$live" && ! -L "$live" && $(file_hash "$live") == "${previous[i]}" ]]
+    fi
+    if [[ "$file" == *.php ]]; then php -l "$src"; fi
+done
+php-fpm8.5 -t
+origin health >/dev/null
+install -d -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/rota-tonal-stripes-XXXXXX)
+declare -a staged=() modes=()
+changed=0
+rollback() {
+    local status=$?
+    trap - ERR
+    set +e
+    for i in "${!files[@]}"; do
+        local file=${files[i]}
+        if (( changed )); then
+            if [[ "${previous[i]}" == absent ]]; then
+                rm -f -- "$target/$file"
+            else
+                cp -a -- "$backup/$file" "${staged[i]}"
+                mv -T -- "${staged[i]}" "$target/$file"
+            fi
+        elif [[ -n "${staged[i]:-}" ]]; then
+            rm -f -- "${staged[i]}"
+        fi
+    done
+    if (( changed )); then systemctl reload php8.5-fpm.service; fi
+    printf 'Rota Tonal Stripes deployment failed. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for i in "${!files[@]}"; do
+    file=${files[i]}
+    live=$target/$file
+    if [[ "${previous[i]}" != absent ]]; then
+        install -d -m 0700 "$backup/${file%/*}"
+        cp -a -- "$live" "$backup/$file"
+    fi
+    if [[ "$file" == public/assets/* ]]; then modes[i]=0644; else modes[i]=0640; fi
+    staged[i]=$(mktemp "$target/${file%/*}/.${file##*/}-tonal-stripes-XXXXXX")
+    install -o root -g www-data -m "${modes[i]}" "$upload/${file##*/}" "${staged[i]}"
+    [[ $(file_hash "${staged[i]}") == "${expected[i]}" ]]
+done
+changed=1
+for i in "${!files[@]}"; do
+    mv -T -- "${staged[i]}" "$target/${files[i]}"
+done
+systemctl reload php8.5-fpm.service
+for i in "${!files[@]}"; do
+    file=${files[i]}
+    [[ $(file_hash "$target/$file") == "${expected[i]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served=$(origin "${file#public/}?v=$version" | sha256sum | cut -d ' ' -f 1)
+        [[ "$served" == "${expected[i]}" ]]
+    fi
+done
+origin health
+trap - ERR
+printf '\nRota Tonal Stripes files and served assets verified. Backup: %s\n' "$backup"

@@ -1,0 +1,4 @@
+ALTER TABLE hub_daily_tasks
+    ADD COLUMN IF NOT EXISTS skipped_at DATETIME NULL,
+    ADD COLUMN IF NOT EXISTS skipped_by_user_id BIGINT UNSIGNED NULL,
+    ADD COLUMN IF NOT EXISTS skipped_by_name VARCHAR(255) NULL;

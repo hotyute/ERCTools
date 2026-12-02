@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+snippet_source=${1:-}
+ip_config_source=${2:-}
+if [[ -z "$snippet_source" || ! -f "$snippet_source" || -z "$ip_config_source" || ! -f "$ip_config_source" ]]; then
+    echo 'Usage: restore-phpmyadmin-access PHPMYADMIN_SNIPPET IP_CONFIG' >&2
+    exit 64
+fi
+
+domain_config=/etc/nginx/sites-available/erc-hub-domain
+ip_config=/etc/nginx/sites-available/ip-reports
+snippet_config=/etc/nginx/snippets/erc-hub-phpmyadmin.conf
+backup_root=/var/backups/erc-hub/nginx
+timestamp=$(date -u +%Y%m%d-%H%M%S)
+work_root=$(mktemp -d /var/tmp/erc-hub-phpmyadmin.XXXXXX)
+rolling_back=0
+
+if [[ ! -f "$domain_config" || ! -f "$ip_config" ]]; then
+    echo 'The ERC Hub Nginx hosts are not installed.' >&2
+    exit 65
+fi
+
+install -d -m 0750 "$backup_root"
+cp -a "$domain_config" "$work_root/domain.before"
+cp -a "$ip_config" "$work_root/ip.before"
+if [[ -f "$snippet_config" ]]; then
+    cp -a "$snippet_config" "$work_root/snippet.before"
+fi
+
+rollback() {
+    captured_status=$?
+    status=${1:-$captured_status}
+    trap - ERR
+    if [[ "$rolling_back" -eq 1 ]]; then
+        exit "$status"
+    fi
+    rolling_back=1
+    if [[ -f "$work_root/domain.before" ]]; then
+        cp -a "$work_root/domain.before" "$domain_config"
+    fi
+    if [[ -f "$work_root/ip.before" ]]; then
+        cp -a "$work_root/ip.before" "$ip_config"
+    fi
+    if [[ -f "$work_root/snippet.before" ]]; then
+        cp -a "$work_root/snippet.before" "$snippet_config"
+    else
+        rm -f -- "$snippet_config"
+    fi
+    nginx -t >/dev/null 2>&1 && systemctl reload nginx || true
+    rm -rf -- "$work_root"
+    exit "$status"
+}
+trap rollback ERR
+
+cp -a "$domain_config" "$backup_root/erc-hub-domain.$timestamp.pre-phpmyadmin.conf"
+cp -a "$ip_config" "$backup_root/ip-reports.$timestamp.pre-phpmyadmin.conf"
+install -o root -g root -m 0644 "$snippet_source" "$snippet_config"
+install -o root -g root -m 0644 "$ip_config_source" "$ip_config"
+
+python3 - "$domain_config" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+text = text.replace(
+    "    include /etc/nginx/snippets/erc-hub-phpmyadmin.conf;\n\n",
+    "",
+)
+marker = "    # Database administration is loopback-only through the SSH tunnel.\n"
+if marker not in text:
+    needle = "    location / {\n"
+    if needle not in text:
+        raise SystemExit("Could not find the ERC Hub root location.")
+    block = (
+        marker
+        + "    location = /phpmyadmin {\n"
+        + "        return 404;\n"
+        + "    }\n\n"
+        + "    location ^~ /phpmyadmin/ {\n"
+        + "        return 404;\n"
+        + "    }\n\n"
+    )
+    text = text.replace(needle, block + needle, 1)
+path.write_text(text)
+PY
+
+nginx -t
+systemctl reload nginx
+
+curl --fail --silent --show-error --max-time 15 \
+    --noproxy '*' \
+    --resolve 'www.erchub.co.uk:443:127.0.0.1' \
+    https://www.erchub.co.uk/health >/dev/null
+
+domain_phpmyadmin_status=000
+for _ in {1..10}; do
+    if domain_phpmyadmin_status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 \
+        --noproxy '*' \
+        --resolve 'www.erchub.co.uk:443:127.0.0.1' \
+        https://www.erchub.co.uk/phpmyadmin/); then
+        [[ "$domain_phpmyadmin_status" == 404 ]] && break
+    fi
+    sleep 0.25
+done
+if [[ "$domain_phpmyadmin_status" != 404 ]]; then
+    echo "The public domain still exposes phpMyAdmin (HTTP $domain_phpmyadmin_status)." >&2
+    tail -n 20 /var/log/nginx/erc-hub-domain.error.log >&2 || true
+    rollback 1
+fi
+
+if ! phpmyadmin_status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 \
+    --noproxy '*' \
+    -H 'Host: 127.0.0.1' \
+    http://127.0.0.1/phpmyadmin/); then
+    echo 'The loopback phpMyAdmin probe could not connect.' >&2
+    rollback 1
+fi
+if [[ "$phpmyadmin_status" != 200 && "$phpmyadmin_status" != 302 && "$phpmyadmin_status" != 303 ]]; then
+    echo "Loopback phpMyAdmin returned unexpected status $phpmyadmin_status." >&2
+    rollback 1
+fi
+
+if ! curl --fail --silent --show-error --max-time 15 \
+    --noproxy '*' \
+    -H 'Host: 127.0.0.1' \
+    http://127.0.0.1/phpmyadmin/ | grep -Fq 'phpMyAdmin'; then
+    echo 'The loopback endpoint did not return the phpMyAdmin login page.' >&2
+    rollback 1
+fi
+
+trap - ERR
+rm -rf -- "$work_root"
+echo 'Loopback-only phpMyAdmin access restored; public routes remain closed.'

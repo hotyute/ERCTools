@@ -1,0 +1,13 @@
+
+shared.tar: OK
+shared-base.sha256: OK
+src/RotaRepository.php: OK
+src/DailyTaskRepository.php: OK
+views/daily-tasks.php: OK
+public/assets/daily-tasks.js: OK
+[11-Nov-2026 23:22:06] NOTICE: configuration file /etc/php/8.5/fpm/php-fpm.conf test is successful
+Daily Tasks passed: individual assignments, shared shifts, attributed completions, recurrence and Calendar.
+Database backup and schema update completed.
+Daily Tasks passed: individual assignments, shared shifts, attributed completions, recurrence and Calendar.
+{"ok":true,"service":"erc-hub"}
+Shared Daily Tasks published. Backup: /var/backups/erc-hub/patches/daily-tasks-shared-20261111-7oVieP

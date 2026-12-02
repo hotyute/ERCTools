@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly -a files=(views/messages.php public/assets/messages.js public/assets/app.css)
+readonly -a modes=(0640 0644 0644)
+readonly -a previous_hashes=(
+    b357c3d8232aca1f97eef4823cf24b1d2d2fa50892a80ded87bb58d2ba9dc031
+    e7738f9e97f691bcd1a91897f99e5f23d4da726293fdf7978371e84e213b6294
+    80a2f8be629150179862097047856ac0f4fa7f882c51369f28c6dab04c9f060e
+)
+readonly -a expected_hashes=(
+    c5113c7b33d015487eb6b06ec7d0f8079bbe0c15c873ae1813969c15ac59eafe
+    b9a2dd692c19935dc5f6c3f3e3ae52781257194645b5adada74a7dfcc86ad53d
+    eb9c7cc2e6be2abf07b75edffa536bb2d1632bed685f2302cc2db4040a503648
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/message-admin-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ -f "$target/$file" && ! -L "$target/$file" ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+    [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+    [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    already_live=0
+done
+if [[ "$already_live" == 1 ]]; then echo 'The checked Private Messages Admin popup is already live.'; exit 0; fi
+php -l "$upload/message-admin-messages.php"
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/message-admin-popup-20261026-XXXXXX)
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            install -o root -g www-data -m "${modes[$index]}" "$backup/${files[$index]}" "${staged[$index]}"
+            mv -T "${staged[$index]}" "$target/${files[$index]}"
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Private Messages Admin deployment failed; original files retained/restored. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    cp -a "$target/$file" "$backup/$file"
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-message-admin-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/message-admin-${file##*/}" "${staged[$index]}"
+    [[ $(sha256sum "${staged[$index]}" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+done
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nPrivate Messages Admin popup deployed with shared Hours Tracker styling. No records, permissions or policies changed.\nBackup: %s\n' "$backup"

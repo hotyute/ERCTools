@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="120" viewBox="0 0 640 120" preserveAspectRatio="xMaxYMid slice">
+  <defs>
+    <radialGradient id="moonGlow">
+      <stop stop-color="#c5d5eb" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#c5d5eb" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="crescent">
+      <path fill="#000" d="M0 0h640v120H0z"/>
+      <circle cx="548" cy="32" r="19" fill="#fff"/>
+      <circle cx="558" cy="23" r="19" fill="#000"/>
+    </mask>
+  </defs>
+  <circle cx="548" cy="32" r="53" fill="url(#moonGlow)"/>
+  <path fill="#b2c8e1" fill-opacity=".65" mask="url(#crescent)" d="M0 0h640v120H0z"/>
+  <g fill="#9fb9d7" fill-opacity=".58">
+    <circle cx="366" cy="24" r="2.5"/><circle cx="396" cy="57" r="1.8"/>
+    <circle cx="438" cy="36" r="2.4"/><circle cx="473" cy="11" r="1.8"/>
+    <circle cx="487" cy="76" r="2.6"/><circle cx="584" cy="18" r="2.2"/>
+    <circle cx="610" cy="59" r="2.7"/><circle cx="567" cy="91" r="1.8"/>
+  </g>
+  <g fill="none" stroke="#a6c0dc" stroke-opacity=".58" stroke-linecap="round" stroke-width="1.5">
+    <path d="M422 13v8m-4-4h8M458 75v7m-3.5-3.5h7M614 27v8m-4-4h8"/>
+  </g>
+</svg>

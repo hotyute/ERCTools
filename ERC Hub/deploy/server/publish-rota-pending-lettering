@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly source=/home/sam/.erc-hub-upload/rota-pending-site-editor.js
+readonly target=/var/www/erc/public/assets/site-editor.js
+readonly previous_hash=ea55ad48b9acba5e0e0de3b0b519e10a61ed4fa3f15e1965b6b0aeb3260e0ae7
+readonly expected_hash=cd671a69fee3e64a7d68b057aea4cb594c819cd192630cae08d433292f9b8826
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+[[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+[[ -f "$target" && ! -L "$target" ]] || exit 65
+[[ $(sha256sum "$source" | awk '{print $1}') == "$expected_hash" ]] || exit 65
+current_hash=$(sha256sum "$target" | awk '{print $1}')
+if [[ "$current_hash" == "$expected_hash" ]]; then echo 'The Awaiting Reply lettering fix is already live.'; exit 0; fi
+[[ "$current_hash" == "$previous_hash" ]] || { echo 'The live text formatter changed; refusing to overwrite it.' >&2; exit 65; }
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/rota-pending-lettering-20261027-XXXXXX)
+cp -a "$target" "$backup/site-editor.js"
+staged=$(mktemp /var/www/erc/public/assets/.site-editor.js-pending-lettering-XXXXXX)
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        install -o root -g www-data -m 0644 "$backup/site-editor.js" "$staged"
+        mv -T "$staged" "$target"
+    fi
+    printf 'Lettering deployment failed; original asset retained/restored. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+install -o root -g www-data -m 0644 "$source" "$staged"
+[[ $(sha256sum "$staged" | awk '{print $1}') == "$expected_hash" ]]
+changed=1
+mv -T "$staged" "$target"
+[[ $(sha256sum "$target" | awk '{print $1}') == "$expected_hash" ]]
+version=$(stat -c '%Y-%s' "$target")
+served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/assets/site-editor.js?v=$version" | sha256sum | awk '{print $1}')
+[[ "$served_hash" == "$expected_hash" ]]
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nAwaiting Reply lettering fix deployed. No saved styles, shifts or other records changed.\nBackup: %s\n' "$backup"

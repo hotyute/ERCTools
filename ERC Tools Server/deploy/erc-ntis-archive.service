@@ -1,0 +1,12 @@
+[Unit]
+Description=Expire Old NTIS Raw Traffic History
+After=local-fs.target
+ConditionPathExists=/var/lib/erc-tools/ntis/messages.sqlite3
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock --exclusive /run/lock/erc-ntis-archive.lock /usr/bin/python3 -B /opt/erc-tools/ntis_history.py --apply
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=8h

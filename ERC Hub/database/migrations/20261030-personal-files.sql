@@ -1,0 +1,103 @@
+CREATE TABLE IF NOT EXISTS hub_personnel_files (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NULL,
+    employee_name VARCHAR(160) NOT NULL,
+    employee_number VARCHAR(60) NOT NULL DEFAULT '',
+    employment_status VARCHAR(20) NOT NULL DEFAULT 'active',
+    joined_on DATE NULL,
+    left_on DATE NULL,
+    review_on DATE NULL,
+    retention_review_on DATE NULL,
+    owner_user_id BIGINT UNSIGNED NULL,
+    profile_json MEDIUMTEXT NOT NULL,
+    legal_hold TINYINT(1) NOT NULL DEFAULT 0,
+    archived_at DATETIME NULL,
+    revision INT UNSIGNED NOT NULL DEFAULT 1,
+    created_by_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    UNIQUE KEY uq_personnel_account (user_id),
+    INDEX idx_personnel_registry (archived_at, employee_name),
+    CONSTRAINT fk_personnel_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_personnel_owner FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_personnel_creator FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hub_personnel_records (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    file_id BIGINT UNSIGNED NOT NULL,
+    section_key VARCHAR(40) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    body MEDIUMTEXT NOT NULL,
+    event_on DATE NOT NULL,
+    due_on DATE NULL,
+    expires_on DATE NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'open',
+    restricted TINYINT(1) NOT NULL DEFAULT 0,
+    pinned TINYINT(1) NOT NULL DEFAULT 0,
+    owner_user_id BIGINT UNSIGNED NULL,
+    template_key VARCHAR(80) NULL,
+    revision INT UNSIGNED NOT NULL DEFAULT 1,
+    created_by_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    UNIQUE KEY uq_personnel_template (file_id, template_key),
+    INDEX idx_personnel_records (file_id, restricted, event_on, id),
+    INDEX idx_personnel_due (status, due_on, expires_on),
+    CONSTRAINT fk_personnel_record_file FOREIGN KEY (file_id) REFERENCES hub_personnel_files(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_personnel_record_owner FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_personnel_record_creator FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hub_personnel_versions (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    record_id BIGINT UNSIGNED NOT NULL,
+    revision INT UNSIGNED NOT NULL,
+    snapshot_json MEDIUMTEXT NOT NULL,
+    reason VARCHAR(1000) NOT NULL,
+    actor_name VARCHAR(160) NOT NULL,
+    actor_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY uq_personnel_version (record_id, revision),
+    CONSTRAINT fk_personnel_version_record FOREIGN KEY (record_id) REFERENCES hub_personnel_records(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_personnel_version_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hub_personnel_documents (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    file_id BIGINT UNSIGNED NOT NULL,
+    record_id BIGINT UNSIGNED NULL,
+    supersedes_id BIGINT UNSIGNED NULL,
+    original_name VARCHAR(255) NOT NULL,
+    storage_name VARCHAR(80) NOT NULL,
+    mime_type VARCHAR(160) NOT NULL,
+    byte_size BIGINT UNSIGNED NOT NULL,
+    sha256 CHAR(64) NOT NULL,
+    restricted TINYINT(1) NOT NULL DEFAULT 0,
+    withdrawn_at DATETIME NULL,
+    uploaded_by_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_personnel_documents (file_id, id),
+    UNIQUE KEY uq_personnel_storage (storage_name),
+    CONSTRAINT fk_personnel_document_file FOREIGN KEY (file_id) REFERENCES hub_personnel_files(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_personnel_document_record FOREIGN KEY (record_id) REFERENCES hub_personnel_records(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_personnel_document_previous FOREIGN KEY (supersedes_id) REFERENCES hub_personnel_documents(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_personnel_document_uploader FOREIGN KEY (uploaded_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hub_personnel_activity (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    file_id BIGINT UNSIGNED NOT NULL,
+    record_id BIGINT UNSIGNED NULL,
+    action VARCHAR(40) NOT NULL,
+    summary VARCHAR(240) NOT NULL,
+    details_json MEDIUMTEXT NOT NULL,
+    restricted TINYINT(1) NOT NULL DEFAULT 0,
+    actor_name VARCHAR(160) NOT NULL,
+    actor_user_id BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_personnel_activity (file_id, id),
+    CONSTRAINT fk_personnel_activity_file FOREIGN KEY (file_id) REFERENCES hub_personnel_files(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_personnel_activity_record FOREIGN KEY (record_id) REFERENCES hub_personnel_records(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_personnel_activity_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

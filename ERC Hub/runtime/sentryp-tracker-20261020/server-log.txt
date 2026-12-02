@@ -1,0 +1,1 @@
+sudo -S -p '' tail -n 20 /var/log/nginx/erc-hub-domain.error.log

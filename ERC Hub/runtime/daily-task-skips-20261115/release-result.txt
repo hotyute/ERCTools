@@ -1,0 +1,17 @@
+/var/tmp/erc-daily-task-skips-publish-9UE5P4/publish.sh: OK
+release.tar: OK
+base.sha256: OK
+src/DailyTaskRepository.php: OK
+src/DailyTaskRoutes.php: OK
+views/daily-tasks.php: OK
+public/assets/daily-tasks.css: OK
+public/assets/daily-tasks.js: OK
+database/schema.sql: OK
+No syntax errors detected in /var/backups/erc-hub/patches/daily-task-skips-20261115-2tZ7NG/release/src/DailyTaskRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/daily-task-skips-20261115-2tZ7NG/release/src/DailyTaskRoutes.php
+No syntax errors detected in /var/backups/erc-hub/patches/daily-task-skips-20261115-2tZ7NG/release/views/daily-tasks.php
+Daily Tasks passed: individual assignments, shared shifts, attributed completions and skips, recurrence and Calendar.
+Database backup and schema update completed.
+Daily Tasks passed: individual assignments, shared shifts, attributed completions and skips, recurrence and Calendar.
+{"ok":true,"service":"erc-hub"}
+Daily Task skipping published. Backup: /var/backups/erc-hub/patches/daily-task-skips-20261115-2tZ7NG

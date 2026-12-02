@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly source=/home/sam/.erc-hub-upload/it-newest-ITFaultRepository.php
+readonly target=/var/www/erc/src/ITFaultRepository.php
+readonly previous_hash=71e668a8ea38c9eb75ddbf69586acb523ef30bbb81e1943fee8dc665c11005a5
+readonly expected_hash=974deae9ee21aff5d9196d51f734a957018ae92ede1ab59880edcb33380b5b75
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+[[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+[[ -f "$target" && ! -L "$target" ]] || exit 65
+[[ $(sha256sum "$source" | awk '{print $1}') == "$expected_hash" ]] || exit 65
+current_hash=$(sha256sum "$target" | awk '{print $1}')
+if [[ "$current_hash" == "$expected_hash" ]]; then echo 'Newest-first IT Log ordering is already live.'; exit 0; fi
+[[ "$current_hash" == "$previous_hash" ]] || { echo 'The live IT repository changed; refusing to overwrite it.' >&2; exit 65; }
+php -l "$source"
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/it-log-newest-first-20261027-XXXXXX)
+cp -a "$target" "$backup/ITFaultRepository.php"
+staged=$(mktemp /var/www/erc/src/.ITFaultRepository.php-newest-first-XXXXXX)
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        install -o root -g www-data -m 0640 "$backup/ITFaultRepository.php" "$staged"
+        mv -T "$staged" "$target"
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'IT ordering deployment failed; original code retained/restored. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+install -o root -g www-data -m 0640 "$source" "$staged"
+[[ $(sha256sum "$staged" | awk '{print $1}') == "$expected_hash" ]]
+changed=1
+mv -T "$staged" "$target"
+[[ $(sha256sum "$target" | awk '{print $1}') == "$expected_hash" ]]
+systemctl reload php8.5-fpm.service
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nIT Log newest-first ordering deployed. No log records, progress, permissions or notifications changed.\nBackup: %s\n' "$backup"

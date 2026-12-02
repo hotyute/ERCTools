@@ -1,0 +1,624 @@
+.daily-task-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.daily-task-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.daily-task-layout {
+  margin-inline-start: auto;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+}
+
+.daily-task-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 15px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--navy);
+  font-size: var(--font-ui);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.daily-task-tabs a:hover,
+.daily-task-tabs a[aria-current="page"] {
+  border-color: #a1cdc2;
+  background: #e4f3ed;
+  color: var(--teal-dark);
+}
+
+.daily-task-layout a {
+  min-height: 32px;
+  padding-block: 5px;
+  border-color: transparent;
+}
+
+.daily-task-board {
+  overflow: hidden;
+}
+
+.daily-task-toolbar,
+.daily-task-toolbar-actions,
+.daily-task-date,
+.daily-task-day-note,
+.daily-task-shift-head,
+.daily-task-shift-identity,
+.daily-task-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.daily-task-toolbar,
+.daily-task-day-note,
+.daily-task-shift-head {
+  justify-content: space-between;
+}
+
+.daily-task-toolbar {
+  padding: 15px clamp(12px, 2vw, 20px);
+  border-bottom: 1px solid var(--line);
+}
+
+.daily-task-toolbar h3,
+.daily-task-shift h4,
+.daily-task-rule h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.daily-task-toolbar p,
+.daily-task-shift-head p,
+.daily-task-rule-schedule,
+.daily-task-rule-audience {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+
+.daily-task-rule-audience {
+  overflow-wrap: anywhere;
+}
+
+.daily-task-date input {
+  width: 10.5rem;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid #dce4eb;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
+.daily-task-date .daily-task-arrow {
+  min-width: 34px;
+  justify-content: center;
+  padding-inline: 8px;
+  font-size: 20px;
+}
+
+.daily-task-day-note {
+  padding: 9px clamp(12px, 2vw, 20px);
+  background: #f6f9fa;
+  color: #586b7d;
+  font-size: var(--font-caption);
+}
+
+.daily-task-day-note a {
+  color: var(--teal-dark);
+  font-weight: 700;
+}
+
+.daily-task-summary {
+  margin: 16px clamp(12px, 2vw, 20px) 0;
+  padding: 12px 14px;
+  border: 1px solid #d2e6df;
+  border-radius: 10px;
+  background: #f1f8f5;
+}
+
+.daily-task-summary > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.daily-task-summary span {
+  color: #795321;
+  font-size: var(--font-caption);
+}
+
+.daily-task-summary progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 8px;
+  accent-color: var(--teal-dark);
+}
+
+.daily-task-list {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(12px, 2vw, 20px);
+}
+
+.daily-task-shift,
+.daily-task-rule {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.daily-task-shift-head,
+.daily-task-rule {
+  padding: 12px 14px;
+}
+
+.daily-task-shift-head {
+  border-radius: 10px 10px 0 0;
+  background: #f6f8fb;
+}
+
+.daily-task-shift-code {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #e0edf3;
+  color: var(--navy);
+  font-size: var(--font-caption);
+  font-weight: 700;
+}
+
+.daily-task-count,
+.daily-task-repeat {
+  color: #506376;
+  font-size: var(--font-micro);
+  font-weight: 700;
+}
+
+.daily-task-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.daily-task-row,
+.daily-task-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.daily-task-row {
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.daily-task-content {
+  display: flex;
+  flex: 1 1 250px;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.daily-task-details,
+.daily-task-title,
+.daily-task-instructions {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.daily-task-title {
+  font-weight: 700;
+}
+
+.daily-task-repeat {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #edf1f5;
+}
+
+.daily-task-instructions,
+.daily-task-completion-time {
+  margin: 5px 0 0;
+  color: #586b7d;
+  font-size: var(--font-caption);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.daily-task-row .daily-task-check {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  min-height: 0;
+  margin: 1px 0 0;
+  accent-color: var(--teal-dark);
+}
+
+.daily-task-row label:has(.daily-task-check:enabled) {
+  cursor: pointer;
+}
+
+.daily-task-status {
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: #e9eff4;
+  color: #3a5368;
+  font-size: var(--font-micro);
+  font-weight: 700;
+}
+
+.daily-task-status.status-completed {
+  background: #e0f2e9;
+  color: #216a4e;
+}
+
+.daily-task-status.status-rota_changed {
+  background: #fff0d6;
+  color: #80531a;
+}
+
+.daily-task-status.status-cancelled {
+  background: #f4e9e9;
+  color: #794a4b;
+}
+
+.daily-task-rule-copy {
+  flex: 1 1 250px;
+  min-width: 0;
+}
+
+.daily-task-empty {
+  margin: 0;
+  padding: 14px;
+  color: #586b7d;
+  font-size: var(--font-ui);
+}
+
+.daily-task-error {
+  margin: 12px 16px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff0ef;
+  color: #933d37;
+  overflow-wrap: anywhere;
+}
+
+.daily-task-dialog.overlay-dialog {
+  width: min(590px, calc(100vw - 24px));
+}
+
+.daily-task-fields,
+.daily-task-assignment,
+.daily-task-date-range,
+.daily-task-cadence {
+  display: grid;
+  gap: 12px;
+}
+
+.daily-task-fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.daily-task-fields :is(input:not([type="checkbox"]), textarea, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #dce4eb;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: var(--ink);
+  font: inherit;
+}
+
+.daily-task-fields .daily-task-error {
+  margin: 0;
+}
+
+.daily-task-fields .muted-text {
+  margin: 0;
+  font-size: var(--font-caption);
+}
+
+.daily-task-date-range,
+.daily-task-cadence {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.daily-task-fields [data-daily-monthly][hidden],
+.daily-task-fields [data-daily-single-shift][hidden],
+.daily-task-shift-choices[hidden],
+.daily-task-assignment[hidden] {
+  display: none;
+}
+
+.daily-task-interval {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.daily-task-interval [data-daily-repeat-unit] {
+  min-width: 3.5em;
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+
+.daily-task-option-group,
+.daily-task-assignment {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.daily-task-option-group legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.daily-task-weekdays > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.daily-task-option-group label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 35px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: var(--font-caption);
+  cursor: pointer;
+}
+
+.daily-task-option-group label:has(input:checked) {
+  border-color: #a1cdc2;
+  background: #e4f3ed;
+  color: var(--teal-dark);
+}
+
+.daily-task-option-group input {
+  margin: 0;
+  accent-color: var(--teal-dark);
+}
+
+.daily-task-choice-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 5px;
+  max-height: 12rem;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.daily-task-choice-list label {
+  overflow-wrap: anywhere;
+}
+
+.daily-task-shift-choices {
+  margin-top: 6px;
+}
+
+.daily-task-calendar {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.daily-task-calendar th {
+  padding: 9px 4px;
+  background: #edf3f5;
+  color: #506376;
+  text-align: center;
+  font-size: var(--font-caption);
+}
+
+.daily-task-calendar td {
+  padding: 0;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
+}
+
+.daily-task-calendar td:last-child {
+  border-inline-end: 0;
+}
+
+.daily-task-calendar-blank {
+  background: #f6f8fb;
+}
+
+.daily-task-calendar-day {
+  display: block;
+  min-height: 92px;
+  padding: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.daily-task-calendar-day:hover,
+.daily-task-calendar-day.is-selected {
+  background: #f0f8f5;
+}
+
+.daily-task-calendar-day:focus-visible {
+  outline: 2px solid var(--teal-dark);
+  outline-offset: -2px;
+}
+
+.daily-task-calendar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.daily-task-calendar-number {
+  display: grid;
+  place-items: center;
+  min-width: 25px;
+  min-height: 25px;
+  font-weight: 700;
+  font-size: var(--font-ui);
+}
+
+.daily-task-calendar-day.is-today .daily-task-calendar-number {
+  border-radius: 50%;
+  background: var(--teal-dark);
+  color: white;
+}
+
+.daily-task-calendar-count {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: #e9eff4;
+  color: #3a5368;
+  font-size: var(--font-micro);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.daily-task-calendar-count.is-complete {
+  background: #e0f2e9;
+  color: #216a4e;
+}
+
+.daily-task-calendar-count.has-rota-change {
+  background: #fff0d6;
+  color: #80531a;
+}
+
+.daily-task-calendar-titles {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #586b7d;
+  font-size: var(--font-micro);
+  line-height: 1.5;
+}
+
+.daily-task-calendar-titles li {
+  display: flex;
+  gap: 0.25em;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.daily-task-calendar-titles li > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 720px) {
+  .daily-task-calendar-titles {
+    display: none;
+  }
+
+  .daily-task-calendar-day {
+    min-height: 55px;
+    padding: 4px 2px;
+  }
+
+  .daily-task-calendar-top {
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .daily-task-calendar-count {
+    padding: 2px 4px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 540px) {
+  .daily-task-layout {
+    margin-inline-start: 0;
+  }
+
+  .daily-task-calendar-list {
+    padding-inline: 8px;
+  }
+
+  .daily-task-toolbar,
+  .daily-task-toolbar-actions {
+    align-items: flex-start;
+  }
+
+  .daily-task-date {
+    gap: 5px;
+  }
+
+  .daily-task-date input {
+    width: 8.5rem;
+  }
+
+  .daily-task-date-range {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 375px) {
+  body[data-page="daily-tasks"] .topbar {
+    height: auto;
+    min-height: 78px;
+    padding-block: 9px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  body[data-page="daily-tasks"] .topbar-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  body[data-page="daily-tasks"] :is(.profile-menu, .notification-popover) {
+    top: 100%;
+  }
+}

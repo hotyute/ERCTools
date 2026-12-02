@@ -1,0 +1,7 @@
+sudo -Sk -p '' -- bash -c 'set -Eeuo pipefail
+work=$(mktemp -d /var/tmp/erc-event-calendar-grid-publish-XXXXXX)
+trap "rm -f -- $work/publish.sh && rmdir -- $work" EXIT
+install -m 0700 /home/sam/.erc-hub-upload/event-calendar-grid-1794492381/publish.sh "$work/publish.sh"
+printf "%s  %s\n" 13f96d421ffd8977d09834556e237036eab99e23b0d292c6f3093abfd961d4ca "$work/publish.sh" | sha256sum -c -
+bash -n "$work/publish.sh"
+bash "$work/publish.sh"'

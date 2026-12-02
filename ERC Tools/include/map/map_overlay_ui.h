@@ -33,6 +33,9 @@ struct OverlayTextBox
     D2D1_RECT_F bounds{};
     bool enabled = true;
     bool focused = false;
+    bool singleLine = false;
+    size_t caret = 0;
+    bool selectAll = false;
 };
 
 struct OverlaySlider
@@ -49,6 +52,8 @@ struct OverlaySlider
 class MapOverlayUiRenderer
 {
 public:
+    enum class RadioMark { Dot, Tick };
+
     bool EnsureResources(ID2D1RenderTarget* renderTarget, IDWriteFactory* writeFactory);
     void DiscardDeviceResources();
 
@@ -59,13 +64,15 @@ public:
     void DrawGlassPanel(const D2D1_RECT_F& rect, float radius = 12.0f);
     void DrawLabel(const std::wstring& text, IDWriteTextFormat* format, const D2D1_RECT_F& rect, ID2D1Brush* brush = nullptr);
     void DrawButton(const OverlayButton& button);
+    void DrawTab(const std::wstring& text, const D2D1_RECT_F& bounds, bool selected, bool hot);
     void DrawToggle(const OverlayToggle& toggle);
-    void DrawRadio(const OverlayToggle& radio);
+    void DrawRadio(const OverlayToggle& radio, RadioMark mark = RadioMark::Dot);
     void DrawTextBox(const OverlayTextBox& textBox);
     void DrawSlider(const OverlaySlider& slider);
     void DrawProgressBar(const D2D1_RECT_F& rect, float fraction);
     void DrawSeparator(float left, float right, float y);
     void DrawScrollbar(const D2D1_RECT_F& track, float contentHeight, float viewportHeight, float scrollOffset);
+    static D2D1_RECT_F ScrollbarThumbRect(const D2D1_RECT_F& track, float contentHeight, float viewportHeight, float scrollOffset);
 
     IDWriteTextFormat* TitleFormat() const { return m_titleFormat.Get(); }
     IDWriteTextFormat* LargeFormat() const { return m_largeFormat.Get(); }
@@ -79,6 +86,7 @@ public:
 
 private:
     bool CreateTextFormat(IDWriteFactory* writeFactory, const wchar_t* family, DWRITE_FONT_WEIGHT weight, float size, IDWriteTextFormat** formatOut);
+    void DrawCenteredControlLabel(const std::wstring& text, const D2D1_RECT_F& bounds, ID2D1Brush* brush);
 
     ID2D1RenderTarget* m_boundRenderTarget = nullptr;
     IDWriteFactory* m_boundWriteFactory = nullptr;

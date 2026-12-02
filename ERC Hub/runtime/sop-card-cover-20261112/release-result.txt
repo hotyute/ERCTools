@@ -1,0 +1,3 @@
+
+{"ok":true,"service":"erc-hub"}
+Compact SOP card bars published. Backup: /var/backups/erc-hub/patches/sop-card-cover-20261112-VSunqY

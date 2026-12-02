@@ -1,0 +1,12 @@
+public/assets/icon-picker.css
+public/assets/icon-picker.js
+src/HubIcon.php
+src/SiteEditorRepository.php
+views/layout.php
+views/site-settings.php
+views/navigation-custom-items.php
+views/navigation-modules.php
+views/admin-overview.php
+public/assets/site-editor.js
+public/assets/site-settings.js
+public/assets/app.css

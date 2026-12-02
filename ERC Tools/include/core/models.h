@@ -5,11 +5,14 @@
 
 #pragma once
 #include "core/common.h"
+#include <optional>
 
 struct GeoPoint
 {
     double lat = 0.0;
     double lon = 0.0;
+
+    bool operator==(const GeoPoint& other) const noexcept { return lat == other.lat && lon == other.lon; }
 };
 
 struct WorldPoint
@@ -112,6 +115,17 @@ struct WeatherSystemEvent
     bool excluded = false;
 };
 
+struct WeatherWarningPolygon
+{
+    std::vector<GeoPoint> exterior;
+    std::vector<std::vector<GeoPoint>> holes;
+
+    bool operator==(const WeatherWarningPolygon& other) const
+    {
+        return exterior == other.exterior && holes == other.holes;
+    }
+};
+
 struct WeatherWarningEvent
 {
     std::wstring id;
@@ -123,7 +137,9 @@ struct WeatherWarningEvent
     std::wstring validTo;
     std::wstring issuedText;
     std::wstring detail;
-    std::vector<GeoPoint> polygon;
+    std::vector<WeatherWarningPolygon> polygons;
+    // In polygon order, for warnings with more than one area.
+    std::vector<std::optional<GeoPoint>> areaAnchors;
     double latitude = 0.0;
     double longitude = 0.0;
     bool hasLocation = false;

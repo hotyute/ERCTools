@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $(id -u) == 0 ]] || exit 1
+. /etc/os-release
+[[ "$VERSION_ID" == 26.04 ]] || exit 1
+backup=$(mktemp -d /var/backups/erc-hub/configuration/ubuntu26-finalization-XXXXXX)
+chmod 0700 "$backup"
+source=/home/sam/.erc-hub-upload/Database.php
+target=/var/www/erc/src/Database.php
+test -f "$source" && test ! -L "$source" && test "$(stat -c %U "$source")" = sam
+php8.5 -l "$source"
+diff -u "$target" "$source" || test "$?" = 1
+cp -a "$target" "$backup/Database.php"
+install -o root -g www-data -m 0640 "$source" /var/www/erc/src/.Database.php.upgrade
+mv -T /var/www/erc/src/.Database.php.upgrade "$target"
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get -y install --no-install-recommends php-intl composer apache2- apache2-bin- apache2-data- libapache2-mod-php8.5-
+systemctl unmask apache2.service
+cp -a /etc/update-manager/release-upgrades "$backup/release-upgrades"
+sed -i 's/^Prompt=.*/Prompt=lts/' /etc/update-manager/release-upgrades
+printf '\n== PHP 8.5 shared database connection check ==\n'
+php8.5 <<'PHP'
+<?php
+set_error_handler(static function ($severity, $message, $file, $line) { throw new ErrorException($message, 0, $severity, $file, $line); });
+require '/var/www/erc/src/Database.php';
+$config = require '/etc/erc-hub/config.php';
+$connection = (new ERCHub\Database($config['database']))->pdo();
+if ((int) $connection->query('SELECT 1')->fetchColumn() !== 1) { exit(1); }
+echo 'Hub database connection passed without PHP warnings.', PHP_EOL;
+PHP
+printf '\n== Hub PHP syntax check ==\n'
+count=0
+while IFS= read -r -d '' path; do
+    php8.5 -l "$path" >/dev/null
+    count=$((count + 1))
+done < <(find /var/www/erc -type f -name '*.php' -print0)
+printf '%s PHP files passed.\n' "$count"
+php-fpm8.5 -t
+nginx -t
+systemctl restart php8.5-fpm.service
+curl --fail --silent --show-error --retry 3 --retry-delay 1 --retry-all-errors --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+printf '\n== Package state ==\n'
+dpkg --audit
+apt-get -s dist-upgrade | tail -n 5
+printf '\nFinalization backup: %s\n' "$backup"
+echo 'Ready for reboot and post-boot verification.'

@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly admin_config="/home/sam/Desktop/ERC Files/server/server_config.json"
+readonly -a files=(src/TextFormatting.php src/EventCalendarRepository.php views/_text-format-controls.php views/event-calendar.php public/assets/app.js public/assets/rota.js public/assets/event-calendar-shared.js public/assets/event-calendar.js public/assets/event-calendar.css)
+readonly -a modes=(0640 0640 0640 0640 0644 0644 0644 0644 0644)
+readonly -a previous_hashes=(
+    absent
+    32d7038dc36a34c26512791199fddfd741b666669df3789f23c045870a23fcc5
+    absent
+    3a36b63d3d4296b9c61350e46ed5e0b80982e018d46682ce1db8cefdfc8fa3e6
+    c8a721e2c7c756c2a12005c9ee272b70448a949c32f3036c6b618da1caadb807
+    5a6a8bf6e33a3c4de1adebd342005acecbf426d5bb908ab1ba3a72390f8dea40
+    a85921ff6bf790192ec335b8cef073861797f64ca518859579d8bd900e6ca1c7
+    a01066bd1f200f513058ddffb74bb52512d4ad53ac6da572d817c4c0a9cd7400
+    8a938886d86c6baeddf52b75d30df9b5fbb3a3112c130a114ba4a8ed139fabd2
+)
+readonly -a expected_hashes=(
+    bee9b7b72753657f613a0ea28ca9c621eec51f657fce1b521e04e653341ed6c7
+    a461ab9dbc35bce2c678bc177e6d2f9458979f451f3f4c10c33ced9731d2571c
+    0d86849e4584c39e339878448dba412791bb0b0bb27bce0c8ed907b685b21a17
+    11e0fb9f79157d5281aa2943d18d4457b5e25254b29dfa6ff80aecd29e1faa13
+    02b3ca4993d536d1a0c875fead8c7cf01096f503c4e00938302f51238e6dce62
+    44956412662b2343d36299d675665e9a352e96fd9b9df6406915c2ace180e3cf
+    c63f483a44bf2f7016177073992f5bba654901945b25117349dfb6c7e07d7d4e
+    78f70747830c8bbdd659547fed968dcb9bd0271641e7ff2d07dbaf72a517c5d5
+    e2cfdcb5d202d0ff472a5d08b76ecec93319140fd58dcd24c4e85e1e5d43c497
+)
+readonly -a helpers=(event-format-migration.sql event-format-apply-schema.php event-format-test-mysql.php)
+readonly -a helper_hashes=(
+    9014d181517d2054e05a9571ffc3b39bff3bb8d9b14064056e2baff37e35f088
+    dafab232b1793afd4c9fa1853355c836d263da35220b9811b068225f709f7538
+    51cc4bb0e13624707e456ffa7b4d41fb276dd1129cbd9e0617a17b4b5658944a
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+declare -a existed=()
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/event-format-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    [[ ! -L "$target/$file" ]] || exit 65
+    if [[ -f "$target/$file" ]]; then
+        existed[$index]=1
+        current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+        [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+        [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    else
+        existed[$index]=0
+        [[ ! -e "$target/$file" && "${previous_hashes[$index]}" == absent ]] || exit 65
+    fi
+    already_live=0
+done
+for index in "${!helpers[@]}"; do
+    source=$upload/${helpers[$index]}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${helper_hashes[$index]}" ]] || exit 65
+done
+if [[ "$already_live" == 1 ]]; then
+    php "$upload/event-format-test-mysql.php" "$target" /etc/erc-hub/config.php "$admin_config" --installed
+    echo 'Checked Event Text Formatting is already live.'
+    exit 0
+fi
+for file in "${files[@]}"; do if [[ "$file" == *.php ]]; then php -l "$upload/event-format-${file##*/}"; fi; done
+php -l "$upload/event-format-test-mysql.php"
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/event-text-formatting-20261027-XXXXXX)
+install -d -m 0700 "$backup/check"
+cp -a "$target/src" "$backup/check/src"
+install -m 0640 "$upload/event-format-TextFormatting.php" "$backup/check/src/TextFormatting.php"
+install -m 0640 "$upload/event-format-EventCalendarRepository.php" "$backup/check/src/EventCalendarRepository.php"
+# Connection-private, verified temporary tables only; no test events enter the live calendar.
+php "$upload/event-format-test-mysql.php" "$backup/check" /etc/erc-hub/config.php "$admin_config"
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            file=${files[$index]}
+            if [[ "${existed[$index]}" == 1 ]]; then
+                install -o root -g www-data -m "${modes[$index]}" "$backup/$file" "${staged[$index]}"
+                mv -T "${staged[$index]}" "$target/$file"
+            elif [[ -f "$target/$file" ]]; then
+                mv -T "$target/$file" "$backup/failed-${file##*/}"
+            fi
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Event formatting deployment failed; original code retained/restored. The nullable formatting column is retained if added. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    if [[ "${existed[$index]}" == 1 ]]; then cp -a "$target/$file" "$backup/$file"; fi
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-event-format-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/event-format-${file##*/}" "${staged[$index]}"
+done
+install -m 0600 "$upload/event-format-migration.sql" "$backup/migration.sql"
+php "$upload/event-format-apply-schema.php" "$admin_config" "$backup/migration.sql" "$backup/database.sql"
+chmod 0600 "$backup/database.sql"
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+php "$upload/event-format-test-mysql.php" "$target" /etc/erc-hub/config.php "$admin_config" --installed
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nEvent Title and Description Formatting deployed. Existing event content and Rota entries were not changed.\nBackup: %s\n' "$backup"

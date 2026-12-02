@@ -12,6 +12,20 @@
 #include "core/util.h"
 #include "data/weather/weather_intensity.h"
 
+static double MapPerformanceTimeMs()
+{
+    static const double ticksToMilliseconds = []() {
+        LARGE_INTEGER frequency{};
+        QueryPerformanceFrequency(&frequency);
+        return frequency.QuadPart > 0
+            ? 1000.0 / static_cast<double>(frequency.QuadPart)
+            : 0.0;
+        }();
+    LARGE_INTEGER counter{};
+    QueryPerformanceCounter(&counter);
+    return static_cast<double>(counter.QuadPart) * ticksToMilliseconds;
+}
+
 struct TileKey
 {
     int z{};
@@ -137,6 +151,90 @@ struct SceneTileEntry
     ComPtr<ID2D1Bitmap> bitmap;
 };
 
+struct CachedRoadLabelPlacement
+{
+    std::wstring key;
+    std::wstring label;
+    D2D1_RECT_F badgeRect{};
+    D2D1_RECT_F collisionRect{};
+};
+
+struct CachedRoadLabelSegment
+{
+    WorldPoint a{};
+    WorldPoint b{};
+};
+
+struct CachedRoadLabelGroup
+{
+    std::wstring key;
+    std::wstring label;
+    float badgeWidth = 0.0f;
+    std::vector<CachedRoadLabelSegment> segments;
+};
+
+struct CachedWeatherWarningPolygon
+{
+    size_t warningIndex = 0;
+    size_t areaIndex = 0;
+    ComPtr<ID2D1PathGeometry> geometry;
+    ComPtr<ID2D1PathGeometry> exclusionMask;
+    std::vector<D2D1_POINT_2F> vertices;
+    std::vector<size_t> ringEnds;
+    D2D1_RECT_F localBounds{};
+    D2D1_RECT_F exclusionBounds{};
+};
+
+struct WeatherWarningGeometryCache
+{
+    bool valid = false;
+    WorldPoint originWorld{};
+    std::vector<CachedWeatherWarningPolygon> entries;
+};
+
+struct WeatherWarningHit
+{
+    std::wstring id;
+    std::optional<GeoPoint> areaAnchor;
+
+    bool operator==(const WeatherWarningHit&) const = default;
+};
+
+struct WeatherWarningMarkerPlacement
+{
+    size_t warningIndex = 0;
+    std::optional<GeoPoint> areaAnchor;
+    D2D1_POINT_2F center{};
+    float radius = 13.0f;
+    size_t areaCount = 1;
+    D2D1_RECT_F badge{};
+
+    bool HasBadge() const { return badge.right > badge.left; }
+};
+
+struct WeatherWarningBadgeText
+{
+    std::wstring text;
+    float width = 0.0f;
+};
+
+enum class WeatherWarningColourClass : uint8_t
+{
+    Yellow,
+    Amber,
+    Red
+};
+
+struct WeatherWarningTileSnapshot
+{
+    WeatherWarningColourClass colour = WeatherWarningColourClass::Yellow;
+    WeatherWarningPolygon polygon;
+    double minLat = 0.0;
+    double maxLat = 0.0;
+    double minLon = 0.0;
+    double maxLon = 0.0;
+};
+
 static bool RoadDepictionLabelMatches(const std::wstring& a, const std::wstring& b)
 {
     std::wstring left = ToLower(Trim(a));
@@ -217,15 +315,13 @@ constexpr UINT_PTR kPrivateUnreadPulseTimer = 5;
 constexpr UINT_PTR kCommsIndicatorPulseTimer = 6;
 constexpr UINT WM_APP_SCENE_CACHE_READY = WM_APP + 60;
 constexpr UINT WM_APP_SCENE_TILE_READY = WM_APP + 61;
+constexpr UINT WM_APP_WEATHER_WARNING_TILE_READY = WM_APP + 62;
 constexpr UINT kInteractionIdleMs = 120;
 constexpr UINT kOverlayAnimationMs = 220;
 constexpr UINT kSceneCacheRefreshMs = 450;
 constexpr UINT kSceneCacheMinRebuildIntervalMs = 1200;
 
 // Map styling.
-constexpr float kMapWaterR = 0.80f;
-constexpr float kMapWaterG = 0.91f;
-constexpr float kMapWaterB = 0.98f;
 constexpr float kOverlayUiMargin = 12.0f;
 constexpr float kOverlayUiPadding = 14.0f;
 constexpr float kOverlayUiGap = 10.0f;
@@ -247,6 +343,9 @@ constexpr size_t kMaxSceneTileCacheEntries = 256;
 constexpr int kMaxSceneTileBuildsInFlight = 2;
 constexpr int kMaxSceneTileRequestsPerPaint = 4;
 constexpr int kSceneTilePrefetchMarginTiles = 1;
+constexpr size_t kMaxWeatherWarningTileCacheEntries = 128;
+constexpr int kMaxWeatherWarningTileBuildsInFlight = 2;
+constexpr int kMaxWeatherWarningTileRequestsPerPaint = 4;
 constexpr int kFullBoundaryMaxZoom = 7;
 constexpr int kWorldCachedGeographyMaxZoom = 7;
 constexpr int kWorldGeometryFillMaxZoom = 13;
@@ -283,7 +382,9 @@ class MapView::Impl
         ResponderChat,
         PrivateChat,
         Countdown,
-        RoadSearch
+        RoadSearch,
+        AllIncidents,
+        RoadDepictions
     };
 
     enum class OverlayPanelKind
@@ -292,6 +393,8 @@ class MapView::Impl
         MapControls,
         Countdown,
         RoadIncidents,
+        AllIncidents,
+        RoadDepictions,
         Notification,
         Users,
         PrivateChat,
@@ -339,6 +442,9 @@ public:
     using IrelandVisibilityCallback = std::function<void(bool visible)>;
     using OverlayPositionsChangedCallback = std::function<void(const MapOverlayPositions& positions)>;
     using RoadIncidentFilterCallback = std::function<void(const std::wstring& searchText, int severityIndex)>;
+    using AllIncidentsSelectCallback = MapView::AllIncidentsSelectCallback;
+    using AllIncidentsRefreshCallback = MapView::AllIncidentsRefreshCallback;
+    using RoadDepictionsCallback = MapView::RoadDepictionsCallback;
 
     bool Create(HWND parent, int x, int y, int w, int h)
     {
@@ -499,6 +605,56 @@ public:
         m_onRoadIncidentFilter = std::move(cb);
     }
 
+    void SetAllIncidentsCallbacks(AllIncidentsSelectCallback select, AllIncidentsRefreshCallback refresh)
+    {
+        m_onAllIncidentsSelect = std::move(select);
+        m_onAllIncidentsRefresh = std::move(refresh);
+    }
+
+    void ShowAllIncidents()
+    {
+        m_allIncidents.Show();
+        BringOverlayPanelToFront(OverlayPanelKind::AllIncidents);
+        SetOverlayInputFocus(OverlayInputFocus::AllIncidents);
+        SetFocus(m_hwnd);
+        Invalidate();
+    }
+
+    bool AllIncidentsVisible() const { return m_allIncidents.Visible(); }
+
+    void SetAllIncidentsRows(AllIncidentsTab tab, std::vector<AllIncidentsRow> rows)
+    {
+        m_allIncidents.SetRows(tab, std::move(rows));
+        Invalidate();
+    }
+
+    void SetRoadDepictionsCallback(RoadDepictionsCallback callback)
+    {
+        m_onRoadDepictions = std::move(callback);
+    }
+
+    void ShowRoadDepictions()
+    {
+        HideOverlayContextMenus();
+        m_roadDepictions.Show();
+        BringOverlayPanelToFront(OverlayPanelKind::RoadDepictions);
+        SetOverlayInputFocus(OverlayInputFocus::RoadDepictions);
+        SetFocus(m_hwnd);
+    }
+
+    void SetRoadDepictionChoices(std::vector<RoadDepictionChoice> choices)
+    {
+        m_roadDepictions.SetChoices(std::move(choices));
+        if (m_roadDepictions.Visible())
+            Invalidate();
+    }
+
+    void ClearRoadDepictionsInput()
+    {
+        m_roadDepictions.ClearInput();
+        Invalidate();
+    }
+
     void SetChatClearEnabled(bool enabled)
     {
         if (m_canClearResponderChat == enabled)
@@ -601,9 +757,18 @@ public:
         Invalidate();
     }
 
-    void SetOnlineUsers(const std::vector<OnlineUser>& users)
+    void SetOnlineUsers(const std::vector<OnlineUser>& users, bool stale)
     {
+        // A refreshed list can reorder the rows while a context menu is open.
+        if (m_userContextMenuVisible &&
+            !std::equal(m_onlineUsers.begin(), m_onlineUsers.end(), users.begin(), users.end(),
+                [](const OnlineUser& a, const OnlineUser& b) { return a.username == b.username; }))
+        {
+            m_userContextMenuVisible = false;
+            m_userContextMenuIndex = static_cast<size_t>(-1);
+        }
         m_onlineUsers = users;
+        m_onlineUsersStale = stale;
         Invalidate();
     }
 
@@ -703,7 +868,35 @@ public:
 
     void SetWeatherWarnings(const std::vector<WeatherWarningEvent>& warnings)
     {
+        bool geometryChanged = warnings.size() != m_weatherWarnings.size();
+        bool tileVisualChanged = geometryChanged;
+        if (!geometryChanged) {
+            for (size_t i = 0; i < warnings.size(); ++i) {
+                const WeatherWarningEvent& incoming = warnings[i];
+                const WeatherWarningEvent& current = m_weatherWarnings[i];
+                if (incoming.excluded != current.excluded ||
+                    incoming.polygons != current.polygons)
+                {
+                    geometryChanged = true;
+                    tileVisualChanged = true;
+                    break;
+                }
+                if (incoming.colour != current.colour)
+                    tileVisualChanged = true;
+            }
+        }
+
         m_weatherWarnings = warnings;
+        m_weatherWarningMarkers.clear();
+        m_weatherWarningBadgeText.clear();
+        if (geometryChanged) {
+            m_weatherWarningGeometryCache.valid = false;
+            m_weatherWarningGeometryCache.entries.clear();
+        }
+        if (tileVisualChanged) {
+            RebuildWeatherWarningTileSnapshots();
+            ClearWeatherWarningTileCache();
+        }
         Invalidate();
     }
 
@@ -713,6 +906,7 @@ public:
             return;
 
         m_showWeatherWarningOverlayLabels = visible;
+        m_weatherWarningMarkers.clear();
         Invalidate();
     }
 
@@ -722,6 +916,8 @@ public:
             return;
 
         m_showWeatherWarningPolygons = visible;
+        m_weatherWarningMarkers.clear();
+        ClearWeatherWarningTileCache();
         Invalidate();
     }
 
@@ -747,6 +943,19 @@ public:
 
         m_showAreaLabels = visible;
         InvalidateSceneCache();
+        Invalidate();
+    }
+
+    void SetColourPalette(const MapColourPalette& palette)
+    {
+        if (m_mapColours == palette)
+            return;
+
+        const bool rebuildGeography = !m_mapColours.SameBakedColours(palette);
+        m_mapColours = palette;
+        ApplyMapColourBrushes();
+        if (rebuildGeography)
+            InvalidateSceneCache();
         Invalidate();
     }
 
@@ -786,6 +995,7 @@ public:
             return false;
 
         m_roadDepictionRoutes = std::make_shared<std::vector<RoadDepictionRoute>>(std::move(loaded));
+        RebuildRoadLabelGeometryCaches();
         InvalidateSceneCache();
         Invalidate();
         return true;
@@ -798,6 +1008,7 @@ public:
 
         m_hiddenRoadDepictionIds = hiddenRoadLabels;
         m_normalizedHiddenRoadDepictionIds = NormalizeRoadDepictionHiddenLabels(m_hiddenRoadDepictionIds);
+        RebuildRoadLabelGeometryCaches();
         InvalidateSceneCache();
         Invalidate();
     }
@@ -875,6 +1086,8 @@ public:
         m_commsIndicatorOffsetY = positions.commsY;
         m_roadIncidentPanelOffsetX = positions.roadIncidentsX;
         m_roadIncidentPanelOffsetY = positions.roadIncidentsY;
+        m_allIncidents.SetPosition(positions.allIncidentsX, positions.allIncidentsY);
+        m_roadDepictions.SetPosition(positions.roadDepictionsX, positions.roadDepictionsY);
         m_notificationHistoryOffsetX = positions.notificationHistoryX;
         m_notificationHistoryOffsetY = positions.notificationHistoryY;
         m_roadIncidentPanelCollapsed = positions.roadIncidentsCollapsed;
@@ -919,6 +1132,10 @@ public:
         positions.commsY = m_commsIndicatorOffsetY;
         positions.roadIncidentsX = m_roadIncidentPanelOffsetX;
         positions.roadIncidentsY = m_roadIncidentPanelOffsetY;
+        positions.allIncidentsX = m_allIncidents.OffsetX();
+        positions.allIncidentsY = m_allIncidents.OffsetY();
+        positions.roadDepictionsX = m_roadDepictions.OffsetX();
+        positions.roadDepictionsY = m_roadDepictions.OffsetY();
         positions.notificationHistoryX = m_notificationHistoryOffsetX;
         positions.notificationHistoryY = m_notificationHistoryOffsetY;
         positions.roadIncidentsCollapsed = m_roadIncidentPanelCollapsed;
@@ -1001,6 +1218,8 @@ public:
 
     void SetSelectedId(const std::wstring& id)
     {
+        if (id != m_selectedId)
+            m_selectedWeatherWarningAnchor.reset();
         m_selectedId = id;
         Invalidate();
     }
@@ -1140,13 +1359,15 @@ public:
         Invalidate();
     }
 
-    void CenterOnAlert(const std::wstring& id)
+    void CenterOnAlert(const std::wstring& id, bool besideAllIncidents = false)
     {
         for (size_t i = 0; i < m_alerts.size(); ++i) {
             if (m_alerts[i].id == id && m_alerts[i].hasLocation) {
                 m_centerLat = m_alerts[i].latitude;
                 m_centerLon = m_alerts[i].longitude;
                 m_zoom = kAlertFocusZoom;
+                if (besideAllIncidents)
+                    PlaceMapCenterBesideAllIncidents();
                 NormalizeCenter();
                 Invalidate();
                 return;
@@ -1154,7 +1375,7 @@ public:
         }
     }
 
-    void FitToPoints(const std::vector<GeoPoint>& points, int singlePointZoom = 8)
+    void FitToPoints(const std::vector<GeoPoint>& points, int singlePointZoom = 8, bool besideAllIncidents = false)
     {
         std::vector<GeoPoint> pts;
         pts.reserve(points.size());
@@ -1171,16 +1392,21 @@ public:
             m_centerLat = pts[0].lat;
             m_centerLon = pts[0].lon;
             m_zoom = ClampValue(singlePointZoom, kMinZoom, kMaxZoom);
+            if (besideAllIncidents)
+                PlaceMapCenterBesideAllIncidents();
             NormalizeCenter();
             Invalidate();
             return;
         }
 
-        RECT rc{};
-        GetClientRect(m_hwnd, &rc);
-
-        LONG width = std::max<LONG>(1L, rc.right - rc.left);
-        LONG height = std::max<LONG>(1L, rc.bottom - rc.top);
+        const ViewState view = BuildViewState();
+        const auto focus = besideAllIncidents
+            ? AllIncidentsMapFocusRect(view)
+            : D2D1::RectF(0.0f, 0.0f, static_cast<float>(view.width), static_cast<float>(view.height));
+        const double width = focus.right - focus.left;
+        const double height = focus.bottom - focus.top;
+        const double dx = (view.width - focus.left - focus.right) * 0.5;
+        const double dy = (view.height - focus.top - focus.bottom) * 0.5;
 
         double minLat = pts[0].lat;
         double maxLat = pts[0].lat;
@@ -1204,8 +1430,8 @@ public:
             if (spanX <= width * 0.85 && spanY <= height * 0.85) {
                 m_zoom = z;
                 WorldPoint centerWorld;
-                centerWorld.x = (a.x + b.x) * 0.5;
-                centerWorld.y = (a.y + b.y) * 0.5;
+                centerWorld.x = (a.x + b.x) * 0.5 + dx;
+                centerWorld.y = (a.y + b.y) * 0.5 + dy;
 
                 GeoPoint centerGeo = WorldToGeo(centerWorld.x, centerWorld.y, z);
                 m_centerLat = centerGeo.lat;
@@ -1219,6 +1445,8 @@ public:
         m_centerLat = (minLat + maxLat) * 0.5;
         m_centerLon = (minLon + maxLon) * 0.5;
         m_zoom = kDefaultZoom;
+        if (besideAllIncidents)
+            PlaceMapCenterBesideAllIncidents();
         NormalizeCenter();
         Invalidate();
     }
@@ -1276,8 +1504,8 @@ public:
                 if (warning.hasLocation)
                     pts.push_back({ warning.latitude, warning.longitude });
                 if (m_showWeatherWarningPolygons) {
-                    for (const GeoPoint& point : warning.polygon)
-                        pts.push_back(point);
+                    for (const auto& polygon : warning.polygons)
+                        pts.insert(pts.end(), polygon.exterior.begin(), polygon.exterior.end());
                 }
             }
 
@@ -1592,6 +1820,7 @@ private:
             if (wParam == kInteractionIdleTimer) {
                 KillTimer(m_hwnd, kInteractionIdleTimer);
                 m_interactivePan = false;
+                m_wheelZoomActive = false;
                 Invalidate();
                 return 0;
             }
@@ -1672,6 +1901,9 @@ private:
                 const int y = GET_Y_LPARAM(lParam);
                 const OverlayPanelKind panel = TopOverlayPanelAt(x, y);
                 if (panel != OverlayPanelKind::None) {
+                    if (m_overlayInputFocus == OverlayInputFocus::RoadDepictions &&
+                        panel != OverlayPanelKind::RoadDepictions)
+                        ClearOverlayInputFocus();
                     BringOverlayPanelToFront(panel);
                     if (!HandleOverlayPanelPointerDown(panel, x, y)) {
                         SetCapture(m_hwnd);
@@ -1701,14 +1933,16 @@ private:
 
         case WM_MOUSELEAVE:
             m_trackingMouseLeave = false;
+            if (HitRoadDepictionsInterface(m_hoverPoint.x, m_hoverPoint.y))
+                Invalidate();
             m_hoverPoint = POINT{ -10000, -10000 };
             m_leftButtonDown = false;
             if (!m_hoveredAlertId.empty() || !m_hoveredEarthquakeId.empty() || !m_hoveredWeatherSystemId.empty() ||
-                !m_hoveredWeatherWarningId.empty() || !m_hoveredFloodId.empty()) {
+                !m_hoveredWeatherWarning.id.empty() || !m_hoveredFloodId.empty()) {
                 m_hoveredAlertId.clear();
                 m_hoveredEarthquakeId.clear();
                 m_hoveredWeatherSystemId.clear();
-                m_hoveredWeatherWarningId.clear();
+                m_hoveredWeatherWarning = {};
                 m_hoveredFloodId.clear();
                 Invalidate();
             }
@@ -1719,6 +1953,19 @@ private:
             m_leftButtonDown = false;
             OnLeftButtonUp(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
             return 0;
+
+        case WM_CAPTURECHANGED:
+            if (m_allIncidentsPointerDown)
+                FinishAllIncidentsPointer();
+            if (m_roadDepictionsPointerDown)
+                FinishRoadDepictionsPointer();
+            break;
+
+        case WM_SETFOCUS:
+        case WM_KILLFOCUS:
+            if (m_roadDepictions.Visible())
+                Invalidate();
+            break;
 
         case WM_RBUTTONDOWN:
             if (HitOverlayContextMenu(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)))
@@ -1731,6 +1978,7 @@ private:
                     BringOverlayPanelToFront(panel);
                     switch (panel) {
                     case OverlayPanelKind::RoadIncidents: HandleRoadIncidentPanelRightClick(x, y); break;
+                    case OverlayPanelKind::AllIncidents: HandleAllIncidentsRightClick(x, y); break;
                     case OverlayPanelKind::Countdown: HandleCountdownRightClick(x, y); break;
                     case OverlayPanelKind::MapControls: HandleMapControlsRightClick(x, y); break;
                     case OverlayPanelKind::Users: HandleUserContextRightClick(x, y); break;
@@ -1757,6 +2005,10 @@ private:
             return 0;
 
         case WM_KEYDOWN:
+            if (wParam == VK_ESCAPE && m_mapEventContextMenuVisible) {
+                HideOverlayContextMenus();
+                return 0;
+            }
             if (m_overlayInputFocus == OverlayInputFocus::Countdown) {
                 if (HandleCountdownKeyDown(wParam))
                     return 0;
@@ -1776,6 +2028,15 @@ private:
             else if (m_overlayInputFocus == OverlayInputFocus::RoadSearch) {
                 if (HandleRoadIncidentSearchKeyDown(wParam))
                     return 0;
+            }
+            else if (m_overlayInputFocus == OverlayInputFocus::AllIncidents) {
+                const auto view = BuildViewState();
+                if (HandleAllIncidentsRequest(m_allIncidents.KeyDown(view.width, view.height, wParam)))
+                    return 0;
+            }
+            else if (m_overlayInputFocus == OverlayInputFocus::RoadDepictions) {
+                HandleRoadDepictionsKeyDown(wParam, (lParam & (1L << 30)) != 0);
+                return 0;
             }
             break;
 
@@ -1800,6 +2061,16 @@ private:
                 if (HandleRoadIncidentSearchChar(wParam))
                     return 0;
             }
+            else if (m_overlayInputFocus == OverlayInputFocus::RoadDepictions) {
+                RECT client{};
+                GetClientRect(m_hwnd, &client);
+                if (wParam >= 32 && wParam != 127 && m_roadDepictions.InputFocused(client.right, client.bottom)) {
+                    const auto ch = static_cast<wchar_t>(wParam);
+                    if (m_roadDepictions.InsertText(std::wstring_view(&ch, 1)))
+                        Invalidate();
+                }
+                return 0;
+            }
             break;
 
         case WM_APP_TILE_READY:
@@ -1812,6 +2083,10 @@ private:
 
         case WM_APP_SCENE_TILE_READY:
             AdoptSceneTileResult(std::unique_ptr<SceneTileBuildResult>(reinterpret_cast<SceneTileBuildResult*>(lParam)));
+            return 0;
+
+        case WM_APP_WEATHER_WARNING_TILE_READY:
+            AdoptWeatherWarningTileResult(std::unique_ptr<WeatherWarningTileBuildResult>(reinterpret_cast<WeatherWarningTileBuildResult*>(lParam)));
             return 0;
 
         case WM_DESTROY:
@@ -1902,6 +2177,8 @@ private:
 
     struct SceneCacheBuildRequest
     {
+        uint64_t generation = 0;
+        MapColourPalette colours = kClassicMapColours;
         int zoom = kDefaultZoom;
         int cacheWidth = 1;
         int cacheHeight = 1;
@@ -1918,6 +2195,7 @@ private:
 
     struct SceneCacheBuildResult
     {
+        uint64_t generation = 0;
         int zoom = kDefaultZoom;
         int cacheWidth = 1;
         int cacheHeight = 1;
@@ -1933,6 +2211,7 @@ private:
     {
         SceneTileKey key{};
         uint64_t generation = 0;
+        MapColourPalette colours = kClassicMapColours;
         int tileSize = kSceneTileSize;
         bool includeRoadDepictions = false;
         WorldPoint tileCenterWorld{};
@@ -1943,6 +2222,25 @@ private:
     };
 
     struct SceneTileBuildResult
+    {
+        SceneTileKey key{};
+        uint64_t generation = 0;
+        int tileSize = kSceneTileSize;
+        std::vector<BYTE> pixels;
+        bool success = false;
+    };
+
+    struct WeatherWarningTileBuildRequest
+    {
+        SceneTileKey key{};
+        uint64_t generation = 0;
+        int tileSize = kSceneTileSize;
+        WorldPoint tileCenterWorld{};
+        ViewState view{};
+        std::shared_ptr<const std::vector<WeatherWarningTileSnapshot>> warnings;
+    };
+
+    struct WeatherWarningTileBuildResult
     {
         SceneTileKey key{};
         uint64_t generation = 0;
@@ -2107,6 +2405,11 @@ private:
         if (route.maxLat < view.minLat || route.minLat > view.maxLat)
             return false;
         return AnyPointInViewStatic(view, route.points);
+    }
+
+    static size_t RoadDepictionDetailLevel(int zoom)
+    {
+        return zoom <= 7 ? 0 : zoom <= 10 ? 1 : zoom <= 13 ? 2 : 3;
     }
 
     static const std::vector<GeoPoint>& RoadRoutePointsForZoom(const RoadDepictionRoute& route, int zoom)
@@ -2274,6 +2577,28 @@ private:
         return selected ? 15.0f : 11.0f;
     }
 
+    static ComPtr<ID2D1PathGeometry> CreateAlertPinTailGeometry(float outerRadius)
+    {
+        ComPtr<ID2D1PathGeometry> geometry;
+        if (!g_d2dFactory || FAILED(g_d2dFactory->CreatePathGeometry(&geometry)))
+            return nullptr;
+
+        ComPtr<ID2D1GeometrySink> sink;
+        if (FAILED(geometry->Open(&sink)))
+            return nullptr;
+
+        const float headY = -outerRadius - 7.0f;
+        sink->BeginFigure(
+            D2D1::Point2F(-outerRadius * 0.58f, headY + outerRadius * 0.35f),
+            D2D1_FIGURE_BEGIN_FILLED);
+        sink->AddLine(D2D1::Point2F(0.0f, 0.0f));
+        sink->AddLine(D2D1::Point2F(outerRadius * 0.58f, headY + outerRadius * 0.35f));
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        if (FAILED(sink->Close()))
+            return nullptr;
+        return geometry;
+    }
+
     static D2D1_POINT_2F AlertMarkerHeadCenter(
         const D2D1_POINT_2F& location, bool selected)
     {
@@ -2366,29 +2691,30 @@ private:
         return bestId;
     }
 
-    std::wstring HitTestWeatherWarning(int x, int y) const
+    WeatherWarningHit HitTestWeatherWarning(int x, int y) const
     {
-        std::wstring bestId;
-        double bestDist = 28.0;
-        const ViewState view = BuildViewState(bestDist + 8.0);
-
-        for (const WeatherWarningEvent& warning : m_weatherWarnings) {
-            if (warning.id.empty() || !warning.hasLocation || !IsGeoPointInView(view, warning.latitude, warning.longitude))
+        // Hit the exact badges and markers from the last paint, including
+        // clusters. Never offer a hidden area's overlapping hit target.
+        const WeatherWarningMarkerPlacement* nearest = nullptr;
+        float nearestDistance = 18.0f * 18.0f;
+        for (const auto& marker : m_weatherWarningMarkers) {
+            const auto& warning = m_weatherWarnings[marker.warningIndex];
+            if (warning.id.empty())
                 continue;
+            if (marker.HasBadge() && PointInRect(x, y, marker.badge))
+                return { warning.id, marker.areaAnchor };
 
-            D2D1_POINT_2F pt = GeoToScreen(view, warning.latitude, warning.longitude);
-            const double radius = 17.0;
-            const double dx = pt.x - x;
-            const double dy = pt.y - y;
-            const double d = std::sqrt(dx * dx + dy * dy);
-
-            if (d <= radius && d < bestDist) {
-                bestDist = d;
-                bestId = warning.id;
+            const float dx = marker.center.x - x;
+            const float dy = marker.center.y - y;
+            const float distance = dx * dx + dy * dy;
+            const float hitRadius = marker.radius + 4.0f;
+            if (distance <= hitRadius * hitRadius && distance < nearestDistance) {
+                nearest = &marker;
+                nearestDistance = distance;
             }
         }
-
-        return bestId;
+        return nearest ? WeatherWarningHit{ m_weatherWarnings[nearest->warningIndex].id, nearest->areaAnchor }
+                       : WeatherWarningHit{};
     }
 
     std::wstring HitTestFlood(int x, int y) const
@@ -2534,7 +2860,8 @@ private:
         const std::wstring& text,
         ID2D1Brush* stroke,
         float minWidth,
-        float maxWidth)
+        float maxWidth,
+        const std::vector<D2D1_RECT_F>* avoid = nullptr)
     {
         if (!m_rt || !m_noteTextFormat || text.empty())
             return;
@@ -2543,6 +2870,31 @@ private:
         const float padX = 9.0f;
         const float padY = 6.0f;
         D2D1_RECT_F rect = BuildMeasuredBlipLabelRect(view, anchor, markerRadius, text, minWidth, maxWidth, padX, padY, nullptr, &textH);
+        if (avoid && !avoid->empty()) {
+            const float w = rect.right - rect.left;
+            const float h = rect.bottom - rect.top;
+            const float offset = markerRadius + 8.0f;
+            const D2D1_RECT_F candidates[]{
+                rect,
+                D2D1::RectF(anchor.x + offset, anchor.y - h * 0.5f, anchor.x + offset + w, anchor.y + h * 0.5f),
+                D2D1::RectF(anchor.x - offset - w, anchor.y - h * 0.5f, anchor.x - offset, anchor.y + h * 0.5f),
+                D2D1::RectF(anchor.x - w * 0.5f, anchor.y + offset, anchor.x + w * 0.5f, anchor.y + offset + h),
+                D2D1::RectF(anchor.x - w * 0.5f, anchor.y - offset - h, anchor.x + w * 0.5f, anchor.y - offset)
+            };
+            float leastOverlap = w * h * static_cast<float>(avoid->size() + 1);
+            for (const D2D1_RECT_F& raw : candidates) {
+                const auto candidate = ClampRectToView(raw, view);
+                float overlap = 0.0f;
+                for (const auto& occupied : *avoid)
+                    overlap += RectIntersectionArea(candidate, occupied);
+                if (overlap < leastOverlap) {
+                    leastOverlap = overlap;
+                    rect = candidate;
+                    if (overlap == 0.0f)
+                        break;
+                }
+            }
+        }
         const D2D1_ROUNDED_RECT rounded = D2D1::RoundedRect(rect, 7.0f, 7.0f);
         m_rt->FillRoundedRectangle(rounded, m_panelBrush.Get());
         m_rt->DrawRoundedRectangle(rounded, stroke ? stroke : m_borderBrush.Get(), 1.2f);
@@ -3645,6 +3997,21 @@ private:
                 m_trackingMouseLeave = true;
         }
 
+        if (m_allIncidentsPointerDown) {
+            const auto view = BuildViewState();
+            if (m_allIncidents.PointerMove(view.width, view.height, x, y, m_overlayUi))
+                Invalidate();
+            return;
+        }
+
+        if (m_roadDepictionsPointerDown) {
+            RECT client{};
+            GetClientRect(m_hwnd, &client);
+            if (m_roadDepictions.PointerMove(client.right, client.bottom, x, y))
+                Invalidate();
+            return;
+        }
+
         if (m_draggingToolbarPanel && (buttons & MK_LBUTTON) && GetCapture() == m_hwnd) {
             POINT pt{ x, y };
             const int dx = pt.x - m_lastMouse.x;
@@ -3815,11 +4182,11 @@ private:
 
         if (m_notificationUiMouseDown || hoverOverlay) {
             if (!m_hoveredAlertId.empty() || !m_hoveredEarthquakeId.empty() || !m_hoveredWeatherSystemId.empty() ||
-                !m_hoveredWeatherWarningId.empty() || !m_hoveredFloodId.empty()) {
+                !m_hoveredWeatherWarning.id.empty() || !m_hoveredFloodId.empty()) {
                 m_hoveredAlertId.clear();
                 m_hoveredEarthquakeId.clear();
                 m_hoveredWeatherSystemId.clear();
-                m_hoveredWeatherWarningId.clear();
+                m_hoveredWeatherWarning = {};
                 m_hoveredFloodId.clear();
                 Invalidate();
             }
@@ -3829,18 +4196,21 @@ private:
         std::wstring hoveredId = HitTestAlert(x, y);
         std::wstring hoveredEarthquakeId = hoveredId.empty() ? HitTestEarthquake(x, y) : L"";
         std::wstring hoveredWeatherSystemId = hoveredId.empty() && hoveredEarthquakeId.empty() ? HitTestWeatherSystem(x, y) : L"";
-        std::wstring hoveredWeatherWarningId = hoveredId.empty() && hoveredEarthquakeId.empty() && hoveredWeatherSystemId.empty() ? HitTestWeatherWarning(x, y) : L"";
-        std::wstring hoveredFloodId = hoveredId.empty() && hoveredEarthquakeId.empty() && hoveredWeatherSystemId.empty() && hoveredWeatherWarningId.empty() ? HitTestFlood(x, y) : L"";
+        WeatherWarningHit hoveredWeatherWarning =
+            hoveredId.empty() && hoveredEarthquakeId.empty() && hoveredWeatherSystemId.empty()
+            ? HitTestWeatherWarning(x, y) : WeatherWarningHit{};
+        std::wstring hoveredFloodId = hoveredId.empty() && hoveredEarthquakeId.empty() &&
+            hoveredWeatherSystemId.empty() && hoveredWeatherWarning.id.empty() ? HitTestFlood(x, y) : L"";
         if (hoveredId != m_hoveredAlertId ||
             hoveredEarthquakeId != m_hoveredEarthquakeId ||
             hoveredWeatherSystemId != m_hoveredWeatherSystemId ||
-            hoveredWeatherWarningId != m_hoveredWeatherWarningId ||
+            hoveredWeatherWarning != m_hoveredWeatherWarning ||
             hoveredFloodId != m_hoveredFloodId)
         {
             m_hoveredAlertId = std::move(hoveredId);
             m_hoveredEarthquakeId = std::move(hoveredEarthquakeId);
             m_hoveredWeatherSystemId = std::move(hoveredWeatherSystemId);
-            m_hoveredWeatherWarningId = std::move(hoveredWeatherWarningId);
+            m_hoveredWeatherWarning = std::move(hoveredWeatherWarning);
             m_hoveredFloodId = std::move(hoveredFloodId);
             Invalidate();
         }
@@ -3859,6 +4229,7 @@ private:
 
             if (m_dragging && (dx != 0 || dy != 0)) {
                 m_interactivePan = true;
+                m_wheelZoomActive = false;
                 MoveCenterByPixels(-dx, -dy);
                 m_lastMouse = pt;
                 Invalidate();
@@ -3868,6 +4239,18 @@ private:
 
     void OnLeftButtonUp(int x, int y)
     {
+        if (m_roadDepictionsPointerDown) {
+            FinishRoadDepictionsPointer();
+            if (GetCapture() == m_hwnd)
+                ReleaseCapture();
+            return;
+        }
+        if (m_allIncidentsPointerDown) {
+            FinishAllIncidentsPointer();
+            if (GetCapture() == m_hwnd)
+                ReleaseCapture();
+            return;
+        }
         if (GetCapture() == m_hwnd)
             ReleaseCapture();
 
@@ -4005,7 +4388,7 @@ private:
             return;
         }
 
-        if (m_notificationUiMouseDown || HitUsersPanelInterface(x, y) || HitPrivateChatInterface(x, y) || HitResponderChatInterface(x, y) || HitNotificationInterface(x, y) || HitNoteInterface(x, y)) {
+        if (m_notificationUiMouseDown || HitAllIncidentsInterface(x, y) || HitRoadDepictionsInterface(x, y) || HitUsersPanelInterface(x, y) || HitPrivateChatInterface(x, y) || HitResponderChatInterface(x, y) || HitNotificationInterface(x, y) || HitNoteInterface(x, y)) {
             m_notificationUiMouseDown = false;
             m_dragging = false;
             m_interactivePan = false;
@@ -4030,13 +4413,17 @@ private:
                 m_onSelect(id);
             }
             else if (m_onEventSelect) {
+                WeatherWarningHit warningHit;
                 id = HitTestEarthquake(x, y);
                 if (!id.empty())
                     m_onEventSelect(L"earthquake", id);
                 else if (!(id = HitTestWeatherSystem(x, y)).empty())
                     m_onEventSelect(L"weather_system", id);
-                else if (!(id = HitTestWeatherWarning(x, y)).empty())
-                    m_onEventSelect(L"weather_warning", id);
+                else if (!(warningHit = HitTestWeatherWarning(x, y)).id.empty()) {
+                    m_onEventSelect(L"weather_warning", warningHit.id);
+                    if (m_selectedId == warningHit.id)
+                        m_selectedWeatherWarningAnchor = warningHit.areaAnchor;
+                }
                 else if (!(id = HitTestFlood(x, y)).empty())
                     m_onEventSelect(L"flood", id);
             }
@@ -4106,6 +4493,17 @@ private:
                     Invalidate();
                 }
             }
+            else if (panel == OverlayPanelKind::AllIncidents) {
+                const auto view = BuildViewState();
+                if (m_allIncidents.Scroll(view.width, view.height, pt.x, pt.y, delta, m_overlayUi))
+                    Invalidate();
+            }
+            else if (panel == OverlayPanelKind::RoadDepictions) {
+                RECT client{};
+                GetClientRect(m_hwnd, &client);
+                if (m_roadDepictions.Scroll(client.right, client.bottom, pt.x, pt.y, delta))
+                    Invalidate();
+            }
             else if (panel == OverlayPanelKind::Notification) {
                 TryScrollNotificationHistoryAt(pt.x, pt.y, delta);
             }
@@ -4120,6 +4518,7 @@ private:
         GeoPoint geoUnderCursor = ScreenToGeo(pt.x, pt.y);
 
         m_interactivePan = true;
+        m_wheelZoomActive = true;
         SetTimer(m_hwnd, kInteractionIdleTimer, kInteractionIdleMs, nullptr);
 
         m_zoom = newZoom;
@@ -4140,6 +4539,28 @@ private:
         m_centerLon = centerGeo.lon;
         NormalizeCenter();
         Invalidate();
+    }
+
+    void ApplyMapColourBrushes()
+    {
+        if (!m_rt)
+            return;
+        const auto set = [&](ComPtr<ID2D1SolidColorBrush>& brush, const MapPaintColour& colour) {
+            if (brush)
+                brush->SetColor(colour.D2DColour());
+            else
+                m_rt->CreateSolidColorBrush(colour.D2DColour(), &brush);
+        };
+        set(m_placeholderBrush, m_mapColours.water);
+        set(m_mapGridBrush, m_mapColours.grid);
+        set(m_outlineFillBrush, m_mapColours.land);
+        set(m_outlineStrokeBrush, m_mapColours.boundaries);
+        set(m_roadBrush, m_mapColours.roads);
+        set(m_roadCasingBrush, m_mapColours.roadOutline);
+        set(m_areaLabelBrush, m_mapColours.placeMarker);
+        set(m_areaLabelGlowBrush, m_mapColours.PlaceGlow());
+        set(m_areaLabelBackgroundBrush, m_mapColours.placeLabel);
+        set(m_areaLabelTextBrush, m_mapColours.placeText);
     }
 
     void EnsureDeviceResources()
@@ -4180,10 +4601,8 @@ private:
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.10f, 0.72f, 1.0f, 0.16f), &m_privateUnreadFillBrush);
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.20f, 0.70f, 0.55f, 0.95f), &m_unknownBrush);
         m_rt->CreateSolidColorBrush(D2D1::ColorF(1.0f, 0.92f, 0.2f, 0.55f), &m_selectedBrush);
-        m_rt->CreateSolidColorBrush(D2D1::ColorF(kMapWaterR, kMapWaterG, kMapWaterB), &m_placeholderBrush);
+        ApplyMapColourBrushes();
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.35f, 0.35f, 0.35f), &m_borderBrush);
-        m_rt->CreateSolidColorBrush(D2D1::ColorF(0.30f, 0.55f, 0.25f, 0.18f), &m_outlineFillBrush);
-        m_rt->CreateSolidColorBrush(D2D1::ColorF(0.12f, 0.28f, 0.12f, 0.92f), &m_outlineStrokeBrush);
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.05f, 0.10f, 0.18f, 0.72f), &m_panelBrush);
         m_rt->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.90f), &m_textBrush);
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.40f, 0.20f, 0.95f, 0.95f), &m_noteBrush);
@@ -4202,17 +4621,15 @@ private:
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.95f, 0.62f, 0.18f, 0.18f), &m_weatherWarningAmberFillBrush);
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.98f, 0.80f, 0.10f, 0.18f), &m_weatherWarningYellowFillBrush);
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.05f, 0.42f, 0.84f, 0.94f), &m_floodBrush);
-        m_rt->CreateSolidColorBrush(D2D1::ColorF(0.96f, 0.97f, 0.84f, 0.88f), &m_roadBrush);
-        m_rt->CreateSolidColorBrush(D2D1::ColorF(0.11f, 0.19f, 0.24f, 0.70f), &m_roadCasingBrush);
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.02f, 0.27f, 0.66f, 0.98f), &m_motorwayRoadLabelBrush);
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.02f, 0.38f, 0.21f, 0.98f), &m_primaryRoadLabelBrush);
         m_rt->CreateSolidColorBrush(D2D1::ColorF(0.16f, 0.21f, 0.25f, 0.98f), &m_otherRoadLabelBrush);
-        m_rt->CreateSolidColorBrush(D2D1::ColorF(0.55f, 0.62f, 0.69f, 0.72f), &m_areaLabelBrush);
-        m_rt->CreateSolidColorBrush(D2D1::ColorF(0.72f, 0.78f, 0.84f, 0.10f), &m_areaLabelGlowBrush);
-        m_rt->CreateSolidColorBrush(D2D1::ColorF(0.06f, 0.10f, 0.15f, 0.64f), &m_areaLabelBackgroundBrush);
-        m_rt->CreateSolidColorBrush(D2D1::ColorF(0.96f, 0.98f, 1.0f, 0.82f), &m_areaLabelTextBrush);
         if (!m_roadStrokeStyle)
             CreateRoundedRoadStrokeStyle(g_d2dFactory.Get(), m_roadStrokeStyle.GetAddressOf());
+        if (!m_alertPinGeometry)
+            m_alertPinGeometry = CreateAlertPinTailGeometry(AlertMarkerOuterRadius(false));
+        if (!m_selectedAlertPinGeometry)
+            m_selectedAlertPinGeometry = CreateAlertPinTailGeometry(AlertMarkerOuterRadius(true));
         if (!m_forecastErrorStrokeStyle) {
             D2D1_STROKE_STYLE_PROPERTIES strokeProps = D2D1::StrokeStyleProperties(
                 D2D1_CAP_STYLE_FLAT,
@@ -4241,7 +4658,7 @@ private:
             }
         }
 
-        if (g_dwriteFactory && !m_roadLabelTextFormat) {
+        if (g_dwriteFactory && !m_compactMapLabelTextFormat) {
             g_dwriteFactory->CreateTextFormat(
                 L"Segoe UI",
                 nullptr,
@@ -4250,11 +4667,11 @@ private:
                 DWRITE_FONT_STRETCH_NORMAL,
                 12.0f,
                 L"en-gb",
-                &m_roadLabelTextFormat);
-            if (m_roadLabelTextFormat) {
-                m_roadLabelTextFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-                m_roadLabelTextFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-                m_roadLabelTextFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+                &m_compactMapLabelTextFormat);
+            if (m_compactMapLabelTextFormat) {
+                m_compactMapLabelTextFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+                m_compactMapLabelTextFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+                m_compactMapLabelTextFormat->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             }
         }
 
@@ -4286,6 +4703,7 @@ private:
         m_moderateBrush.Reset();
         m_severeBrush.Reset();
         m_placeholderBrush.Reset();
+        m_mapGridBrush.Reset();
         m_borderBrush.Reset();
         m_rt.Reset();
         m_hwndRt.Reset();
@@ -4308,6 +4726,7 @@ private:
         m_weatherWarningRedFillBrush.Reset();
         m_weatherWarningAmberFillBrush.Reset();
         m_weatherWarningYellowFillBrush.Reset();
+        m_weatherWarningExclusionLayer.Reset();
         m_floodBrush.Reset();
         m_roadBrush.Reset();
         m_roadCasingBrush.Reset();
@@ -4322,9 +4741,13 @@ private:
         m_forecastErrorStrokeStyle.Reset();
         m_laneBitmaps.clear();
         m_noteTextFormat.Reset();
-        m_roadLabelTextFormat.Reset();
+        m_compactMapLabelTextFormat.Reset();
         m_areaLabelTextFormat.Reset();
+        m_weatherWarningMarkers.clear();
+        m_weatherWarningBadgeText.clear();
+        m_cityLabelTextWidths.fill(0.0f);
         m_overlayUi.DiscardDeviceResources();
+        ClearWeatherWarningTileCache();
         InvalidateSceneCache();
     }
 
@@ -4372,7 +4795,53 @@ private:
 
     bool TryDrawFallbackTile(const TileKey& key, const D2D1_RECT_F& dest)
     {
-        if (!m_rt || key.z <= kMinZoom)
+        if (!m_rt)
+            return false;
+
+        // When zooming out, the four child tiles from the previous zoom are
+        // normally already resident. Composite them into the new parent tile so
+        // the base map never flashes to a placeholder while its exact tile loads.
+        if (key.z < kMaxZoom) {
+            const int childZ = key.z + 1;
+            std::array<ComPtr<ID2D1Bitmap>, 4> childBitmaps;
+            bool allChildrenReady = true;
+            for (int childY = 0; childY < 2 && allChildrenReady; ++childY) {
+                for (int childX = 0; childX < 2; ++childX) {
+                    const TileKey childKey{
+                        childZ,
+                        key.x * 2 + childX,
+                        key.y * 2 + childY
+                    };
+                    childBitmaps[static_cast<size_t>(childY * 2 + childX)] =
+                        GetCachedTileBitmap(childKey);
+                    if (!childBitmaps[static_cast<size_t>(childY * 2 + childX)]) {
+                        allChildrenReady = false;
+                        break;
+                    }
+                }
+            }
+
+            if (allChildrenReady) {
+                const float midX = (dest.left + dest.right) * 0.5f;
+                const float midY = (dest.top + dest.bottom) * 0.5f;
+                const D2D1_RECT_F childDestinations[] = {
+                    D2D1::RectF(dest.left, dest.top, midX, midY),
+                    D2D1::RectF(midX, dest.top, dest.right, midY),
+                    D2D1::RectF(dest.left, midY, midX, dest.bottom),
+                    D2D1::RectF(midX, midY, dest.right, dest.bottom)
+                };
+                for (size_t i = 0; i < childBitmaps.size(); ++i) {
+                    m_rt->DrawBitmap(
+                        childBitmaps[i].Get(),
+                        childDestinations[i],
+                        1.0f,
+                        D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+                }
+                return true;
+            }
+        }
+
+        if (key.z <= kMinZoom)
             return false;
 
         const int maxDelta = MinValue(kMaxFallbackTileZoomDelta, key.z - kMinZoom);
@@ -5201,7 +5670,59 @@ private:
         return m_weatherWarningYellowFillBrush.Get();
     }
 
-    void DrawWeatherWarningOverlayLabel(const ViewState& view, const WeatherWarningEvent& warning, D2D1_POINT_2F anchor, float radius, bool forceVisible = false)
+    void RebuildWeatherWarningTileSnapshots()
+    {
+        auto snapshots = std::make_shared<std::vector<WeatherWarningTileSnapshot>>();
+        snapshots->reserve(m_weatherWarnings.size());
+        m_weatherWarningTileCacheEligible = !m_weatherWarnings.empty();
+
+        for (const WeatherWarningEvent& warning : m_weatherWarnings) {
+            // Excluded warnings use an overlap-aware hatch and must remain on the
+            // exact live geometry path. A single excluded warning keeps the whole
+            // set live so compositing order and overlap ownership remain unchanged.
+            if (warning.excluded) {
+                m_weatherWarningTileCacheEligible = false;
+                snapshots->clear();
+                break;
+            }
+            auto colourClass = WeatherWarningColourClass::Yellow;
+            const std::wstring colour = ToLower(Trim(warning.colour));
+            if (colour.find(L"red") != std::wstring::npos)
+                colourClass = WeatherWarningColourClass::Red;
+            else if (colour.find(L"amber") != std::wstring::npos)
+                colourClass = WeatherWarningColourClass::Amber;
+            for (const auto& polygon : warning.polygons) {
+                if (polygon.exterior.size() < 3)
+                    continue;
+                const auto& first = polygon.exterior.front();
+                WeatherWarningTileSnapshot snapshot{ colourClass, polygon,
+                    first.lat, first.lat, first.lon, first.lon };
+                for (const auto& point : polygon.exterior) {
+                    snapshot.minLat = std::min(snapshot.minLat, point.lat);
+                    snapshot.maxLat = std::max(snapshot.maxLat, point.lat);
+                    snapshot.minLon = std::min(snapshot.minLon, point.lon);
+                    snapshot.maxLon = std::max(snapshot.maxLon, point.lon);
+                }
+                snapshots->push_back(std::move(snapshot));
+            }
+        }
+
+        if (snapshots->empty())
+            m_weatherWarningTileCacheEligible = false;
+        m_weatherWarningTileSnapshots = std::move(snapshots);
+    }
+
+    bool CanUseWeatherWarningTileCache() const
+    {
+        return m_showWeatherWarningPolygons &&
+            m_weatherWarningTileCacheEligible &&
+            m_weatherWarningTileSnapshots &&
+            !m_weatherWarningTileSnapshots->empty();
+    }
+
+    void DrawWeatherWarningOverlayLabel(
+        const ViewState& view, const WeatherWarningEvent& warning, D2D1_POINT_2F anchor,
+        float radius, bool forceVisible, const std::vector<D2D1_RECT_F>* avoid = nullptr)
     {
         if ((!m_showWeatherWarningOverlayLabels && !forceVisible) || !m_noteTextFormat)
             return;
@@ -5217,7 +5738,8 @@ private:
             text,
             WeatherWarningBrush(warning),
             160.0f,
-            380.0f);
+            380.0f,
+            avoid);
     }
 
     void DrawWarningTriangle(
@@ -5252,13 +5774,19 @@ private:
             m_rt->DrawGeometry(geom.Get(), m_borderBrush.Get(), strokeWidth);
     }
 
-    ComPtr<ID2D1PathGeometry> BuildScreenPolygonGeometry(
-        const ViewState& view,
-        const std::vector<GeoPoint>& points) const
+    // Each polygon gets its own path. Interior rings cut holes in that path
+    // without introducing any lines between separate areas of the warning.
+    template<typename Project>
+    static ComPtr<ID2D1PathGeometry> BuildWeatherWarningPolygonGeometry(
+        ID2D1Factory* factory,
+        const WeatherWarningPolygon& polygon,
+        Project project,
+        std::vector<D2D1_POINT_2F>& vertices,
+        std::vector<size_t>* ringEnds = nullptr)
     {
         ComPtr<ID2D1PathGeometry> geometry;
-        if (!g_d2dFactory || points.size() < 3 ||
-            FAILED(g_d2dFactory->CreatePathGeometry(&geometry)))
+        if (!factory || polygon.exterior.size() < 3 ||
+            FAILED(factory->CreatePathGeometry(&geometry)))
         {
             return nullptr;
         }
@@ -5267,92 +5795,317 @@ private:
         if (FAILED(geometry->Open(&sink)))
             return nullptr;
 
-        sink->BeginFigure(GeoToScreen(view, points[0].lat, points[0].lon), D2D1_FIGURE_BEGIN_FILLED);
-        for (size_t i = 1; i < points.size(); ++i)
-            sink->AddLine(GeoToScreen(view, points[i].lat, points[i].lon));
-        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        sink->SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+        const auto addRing = [&](const std::vector<GeoPoint>& ring) {
+            if (ring.size() < 3)
+                return;
+            const size_t first = vertices.size();
+            for (size_t i = 0; i < ring.size(); ++i)
+                vertices.push_back(project(ring[i], i == 0));
+            if (ringEnds)
+                ringEnds->push_back(vertices.size());
+            sink->BeginFigure(vertices[first], D2D1_FIGURE_BEGIN_FILLED);
+            sink->AddLines(vertices.data() + first + 1, static_cast<UINT32>(ring.size() - 1));
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        };
+        addRing(polygon.exterior);
+        for (const auto& ring : polygon.holes)
+            addRing(ring);
         if (FAILED(sink->Close()))
             return nullptr;
         return geometry;
     }
 
-    void DrawWeatherWarningExclusionHatch(
-        const ViewState& view,
-        size_t warningIndex)
+    bool EnsureWeatherWarningGeometryCache()
     {
-        if (!m_rt || !g_d2dFactory || !m_weatherWarningExclusionBrush ||
-            warningIndex >= m_weatherWarnings.size())
+        if (m_weatherWarningGeometryCache.valid)
+            return true;
+        if (!g_d2dFactory)
+            return false;
+
+        WeatherWarningGeometryCache rebuilt;
+        rebuilt.originWorld = GeoToWorld(54.5, -2.0, kMaxZoom);
+        rebuilt.entries.reserve(m_weatherWarnings.size());
+
+        const double baseWorldSize = std::ldexp(256.0, kMaxZoom);
+        const double halfBaseWorld = baseWorldSize * 0.5;
+        for (size_t warningIndex = 0; warningIndex < m_weatherWarnings.size(); ++warningIndex) {
+            const auto& polygons = m_weatherWarnings[warningIndex].polygons;
+            for (size_t areaIndex = 0; areaIndex < polygons.size(); ++areaIndex) {
+                const auto& polygon = polygons[areaIndex];
+                if (polygon.exterior.size() < 3)
+                    continue;
+                CachedWeatherWarningPolygon cached;
+                cached.warningIndex = warningIndex;
+                cached.areaIndex = areaIndex;
+                cached.vertices.reserve(polygon.exterior.size());
+                const double exteriorX =
+                    GeoToWorld(polygon.exterior.front().lat, polygon.exterior.front().lon, kMaxZoom).x;
+                double previousX = exteriorX;
+                auto project = [&](const GeoPoint& point, bool firstInRing) {
+                    WorldPoint world = GeoToWorld(point.lat, point.lon, kMaxZoom);
+                    const double reference = firstInRing ? exteriorX : previousX;
+                    while (world.x - reference > halfBaseWorld)
+                        world.x -= baseWorldSize;
+                    while (world.x - reference < -halfBaseWorld)
+                        world.x += baseWorldSize;
+                    previousX = world.x;
+                    return D2D1::Point2F(
+                        static_cast<float>(world.x - rebuilt.originWorld.x),
+                        static_cast<float>(world.y - rebuilt.originWorld.y));
+                };
+                cached.geometry = BuildWeatherWarningPolygonGeometry(
+                    g_d2dFactory.Get(), polygon, project, cached.vertices, &cached.ringEnds);
+                if (cached.geometry && SUCCEEDED(cached.geometry->GetBounds(nullptr, &cached.localBounds)))
+                    rebuilt.entries.push_back(std::move(cached));
+            }
+        }
+
+        // Exclusion masks depend only on warning geometry and exclusion state.
+        // Boolean-combine them once per data revision instead of once per paint.
+        for (auto& cached : rebuilt.entries) {
+            if (!m_weatherWarnings[cached.warningIndex].excluded)
+                continue;
+
+            cached.exclusionMask = cached.geometry;
+            for (const auto& other : rebuilt.entries) {
+                if (other.warningIndex == cached.warningIndex ||
+                    !RectsIntersect(cached.localBounds, other.localBounds))
+                    continue;
+
+                ComPtr<ID2D1PathGeometry> result;
+                if (FAILED(g_d2dFactory->CreatePathGeometry(&result)))
+                    continue;
+                ComPtr<ID2D1GeometrySink> resultSink;
+                if (FAILED(result->Open(&resultSink)))
+                    continue;
+
+                const HRESULT combineResult = cached.exclusionMask->CombineWithGeometry(
+                    other.geometry.Get(),
+                    D2D1_COMBINE_MODE_EXCLUDE,
+                    nullptr,
+                    D2D1_DEFAULT_FLATTENING_TOLERANCE,
+                    resultSink.Get());
+                const HRESULT closeResult = resultSink->Close();
+                if (SUCCEEDED(combineResult) && SUCCEEDED(closeResult))
+                    cached.exclusionMask = result;
+            }
+            cached.exclusionMask->GetBounds(nullptr, &cached.exclusionBounds);
+        }
+
+        rebuilt.valid = true;
+        m_weatherWarningGeometryCache = std::move(rebuilt);
+        return true;
+    }
+
+    D2D1_MATRIX_3X2_F WeatherWarningGeometryTransform(const ViewState& view) const
+    {
+        const int zoomDelta = m_zoom - kMaxZoom;
+        const double scale = std::ldexp(1.0, zoomDelta);
+        const double worldSize = std::ldexp(256.0, m_zoom);
+        double dx = std::ldexp(m_weatherWarningGeometryCache.originWorld.x, zoomDelta) -
+            view.centerWorld.x;
+        if (dx > worldSize * 0.5)
+            dx -= worldSize;
+        else if (dx < -worldSize * 0.5)
+            dx += worldSize;
+        const double dy = std::ldexp(m_weatherWarningGeometryCache.originWorld.y, zoomDelta) -
+            view.centerWorld.y;
+        return D2D1::Matrix3x2F(
+            static_cast<float>(scale), 0.0f,
+            0.0f, static_cast<float>(scale),
+            static_cast<float>(dx + view.width * 0.5),
+            static_cast<float>(dy + view.height * 0.5));
+    }
+
+    static D2D1_RECT_F TransformWeatherWarningBounds(
+        const D2D1_RECT_F& localBounds,
+        const D2D1_MATRIX_3X2_F& transform)
+    {
+        return D2D1::RectF(
+            localBounds.left * transform._11 + transform._31,
+            localBounds.top * transform._22 + transform._32,
+            localBounds.right * transform._11 + transform._31,
+            localBounds.bottom * transform._22 + transform._32);
+    }
+
+    static void DrawWeatherWarningVertices(
+        ID2D1RenderTarget* rt,
+        ID2D1Brush* brush,
+        const std::vector<D2D1_POINT_2F>& vertices,
+        const D2D1_MATRIX_3X2_F& transform,
+        const D2D1_RECT_F& viewport)
+    {
+        // Keep the same fixed-pixel dots as the settled tile. A combined path
+        // of overlapping arcs forces Direct2D to tessellate their intersections
+        // on a cold zoom, even for dots well outside the viewport.
+        constexpr float radius = 3.5f;
+        for (const auto& vertex : vertices) {
+            const auto point = D2D1::Point2F(
+                vertex.x * transform._11 + transform._31,
+                vertex.y * transform._22 + transform._32);
+            if (point.x < viewport.left - radius || point.x > viewport.right + radius ||
+                point.y < viewport.top - radius || point.y > viewport.bottom + radius)
+                continue;
+            rt->FillEllipse(D2D1::Ellipse(point, radius, radius), brush);
+        }
+    }
+
+    static bool BuildClippedWeatherWarningPath(
+        ID2D1Factory* factory,
+        const CachedWeatherWarningPolygon& cached,
+        const D2D1_MATRIX_3X2_F& transform,
+        const D2D1_RECT_F& viewport,
+        ComPtr<ID2D1PathGeometry>& geometry)
+    {
+        // Clip large shapes before tessellation. Padding puts the artificial
+        // clipping edges outside both the visible outline and the vertex dots.
+        constexpr float padding = 16.0f;
+        const float limits[]{ viewport.left - padding, viewport.right + padding,
+            viewport.top - padding, viewport.bottom + padding };
+        ComPtr<ID2D1GeometrySink> sink;
+        std::vector<D2D1_POINT_2F> ring;
+        std::vector<D2D1_POINT_2F> clipped;
+        size_t first = 0;
+        for (size_t end : cached.ringEnds) {
+            ring.clear();
+            for (; first < end; ++first) {
+                const auto& v = cached.vertices[first];
+                ring.push_back({ v.x * transform._11 + transform._31, v.y * transform._22 + transform._32 });
+            }
+            for (int edge = 0; edge < 4 && ring.size() >= 3; ++edge) {
+                const auto distance = [&](D2D1_POINT_2F p) {
+                    const float axis = edge < 2 ? p.x : p.y;
+                    return edge % 2 == 0 ? axis - limits[edge] : limits[edge] - axis;
+                };
+                clipped.clear();
+                auto previous = ring.back();
+                float previousDistance = distance(previous);
+                for (const auto& point : ring) {
+                    const float pointDistance = distance(point);
+                    if ((previousDistance >= 0.0f) != (pointDistance >= 0.0f)) {
+                        const float t = previousDistance / (previousDistance - pointDistance);
+                        clipped.push_back(edge < 2
+                            ? D2D1::Point2F(limits[edge], previous.y + t * (point.y - previous.y))
+                            : D2D1::Point2F(previous.x + t * (point.x - previous.x), limits[edge]));
+                    }
+                    if (pointDistance >= 0.0f)
+                        clipped.push_back(point);
+                    previous = point;
+                    previousDistance = pointDistance;
+                }
+                ring.swap(clipped);
+            }
+            if (ring.size() < 3)
+                continue;
+            if (!sink) {
+                if (FAILED(factory->CreatePathGeometry(&geometry)) || FAILED(geometry->Open(&sink)))
+                    return false;
+                sink->SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+            }
+            sink->BeginFigure(ring.front(), D2D1_FIGURE_BEGIN_FILLED);
+            sink->AddLines(ring.data() + 1, static_cast<UINT32>(ring.size() - 1));
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        }
+        return !sink || SUCCEEDED(sink->Close());
+    }
+
+    static void DrawPreparedWeatherWarningPath(
+        ID2D1RenderTarget* rt,
+        ID2D1Factory* factory,
+        const CachedWeatherWarningPolygon& cached,
+        const D2D1_MATRIX_3X2_F& transform,
+        ID2D1Brush* fill,
+        ID2D1Brush* stroke,
+        float strokeWidth,
+        const D2D1_RECT_F& viewport,
+        bool drawVertices = true)
+    {
+        ID2D1PathGeometry* geometry = cached.geometry.Get();
+        if (!rt || !factory || !geometry)
+            return;
+
+        const auto bounds = TransformWeatherWarningBounds(cached.localBounds, transform);
+        const bool large = bounds.right - bounds.left > (viewport.right - viewport.left) * 2.0f ||
+            bounds.bottom - bounds.top > (viewport.bottom - viewport.top) * 2.0f;
+        ComPtr<ID2D1PathGeometry> clipped;
+        if (large && BuildClippedWeatherWarningPath(factory, cached, transform, viewport, clipped)) {
+            if (clipped && fill)
+                rt->FillGeometry(clipped.Get(), fill);
+            if (clipped && stroke)
+                rt->DrawGeometry(clipped.Get(), stroke, strokeWidth);
+        }
+        else {
+            D2D1_MATRIX_3X2_F oldTransform{};
+            rt->GetTransform(&oldTransform);
+            rt->SetTransform(transform);
+            const float scale = MaxValue(std::abs(transform._11), 0.000001f);
+            if (fill)
+                rt->FillGeometry(geometry, fill);
+            if (stroke)
+                rt->DrawGeometry(geometry, stroke, strokeWidth / scale);
+            rt->SetTransform(oldTransform);
+        }
+        if (stroke && drawVertices)
+            DrawWeatherWarningVertices(rt, stroke, cached.vertices, transform, viewport);
+    }
+
+    void DrawCachedWeatherWarningPath(
+        const CachedWeatherWarningPolygon& cached,
+        const D2D1_MATRIX_3X2_F& transform,
+        ID2D1Brush* fill,
+        ID2D1Brush* stroke,
+        float strokeWidth,
+        const D2D1_RECT_F& viewport,
+        bool drawVertices = true)
+    {
+        DrawPreparedWeatherWarningPath(m_rt.Get(), g_d2dFactory.Get(), cached, transform,
+            fill, stroke, strokeWidth, viewport, drawVertices);
+    }
+
+    bool DrawWeatherWarningExclusionHatch(
+        const CachedWeatherWarningPolygon& cached,
+        const D2D1_MATRIX_3X2_F& transform,
+        const D2D1_RECT_F& viewport)
+    {
+        if (!m_rt || !m_weatherWarningExclusionBrush || !cached.exclusionMask)
+            return false;
+
+        const D2D1_RECT_F fullBounds = TransformWeatherWarningBounds(cached.exclusionBounds, transform);
+        const D2D1_RECT_F bounds = D2D1::RectF(
+            std::max(viewport.left, fullBounds.left),
+            std::max(viewport.top, fullBounds.top),
+            std::min(viewport.right, fullBounds.right),
+            std::min(viewport.bottom, fullBounds.bottom));
+        if (bounds.right <= bounds.left || bounds.bottom <= bounds.top)
+            return false;
+
+        if (!m_weatherWarningExclusionLayer &&
+            FAILED(m_rt->CreateLayer(nullptr, &m_weatherWarningExclusionLayer)))
         {
-            return;
+            return false;
         }
-
-        const WeatherWarningEvent& warning = m_weatherWarnings[warningIndex];
-        if (warning.polygon.size() < 3 || !AnyPointInView(view, warning.polygon))
-            return;
-
-        ComPtr<ID2D1PathGeometry> geometry =
-            BuildScreenPolygonGeometry(view, warning.polygon);
-        if (!geometry)
-            return;
-
-        // A warning's exclusion hatch must remain visually owned by that
-        // warning. Cut every other visible warning polygon out of its mask so
-        // overlapping warnings never appear excluded by association.
-        for (size_t otherIndex = 0; otherIndex < m_weatherWarnings.size(); ++otherIndex) {
-            if (otherIndex == warningIndex)
-                continue;
-
-            const WeatherWarningEvent& other = m_weatherWarnings[otherIndex];
-            if (other.polygon.size() < 3 || !AnyPointInView(view, other.polygon))
-                continue;
-
-            ComPtr<ID2D1PathGeometry> otherGeometry =
-                BuildScreenPolygonGeometry(view, other.polygon);
-            if (!otherGeometry)
-                continue;
-
-            ComPtr<ID2D1PathGeometry> result;
-            if (FAILED(g_d2dFactory->CreatePathGeometry(&result)))
-                continue;
-            ComPtr<ID2D1GeometrySink> resultSink;
-            if (FAILED(result->Open(&resultSink)))
-                continue;
-
-            const HRESULT combineResult = geometry->CombineWithGeometry(
-                otherGeometry.Get(),
-                D2D1_COMBINE_MODE_EXCLUDE,
-                nullptr,
-                D2D1_DEFAULT_FLATTENING_TOLERANCE,
-                resultSink.Get());
-            const HRESULT closeResult = resultSink->Close();
-            if (SUCCEEDED(combineResult) && SUCCEEDED(closeResult))
-                geometry = result;
-        }
-
-        D2D1_RECT_F bounds{};
-        if (FAILED(geometry->GetBounds(nullptr, &bounds)) ||
-            bounds.right <= bounds.left || bounds.bottom <= bounds.top)
-        {
-            return;
-        }
-
-        ComPtr<ID2D1Layer> layer;
-        if (FAILED(m_rt->CreateLayer(nullptr, &layer)))
-            return;
 
         const D2D1_LAYER_PARAMETERS params = D2D1::LayerParameters(
             bounds,
-            geometry.Get(),
+            cached.exclusionMask.Get(),
             D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-            D2D1::IdentityMatrix(),
+            transform,
             1.0f,
             nullptr,
             D2D1_LAYER_OPTIONS_NONE);
-        m_rt->PushLayer(params, layer.Get());
+        D2D1_MATRIX_3X2_F oldTransform{};
+        m_rt->GetTransform(&oldTransform);
+        m_rt->SetTransform(D2D1::IdentityMatrix());
+        m_rt->PushLayer(params, m_weatherWarningExclusionLayer.Get());
 
         const float span = bounds.bottom - bounds.top;
         const float spacing = 30.0f;
-        for (float x = bounds.left - span; x <= bounds.right + span; x += spacing) {
+        // Clip work to the view while keeping the original diagonal pattern.
+        const float anchor = fullBounds.left + fullBounds.top;
+        const float first = anchor +
+            std::floor((bounds.left + bounds.top - anchor) / spacing) * spacing - bounds.bottom;
+        for (float x = first; x <= bounds.right; x += spacing) {
             m_rt->DrawLine(
                 D2D1::Point2F(x, bounds.bottom),
                 D2D1::Point2F(x + span, bounds.top),
@@ -5360,81 +6113,305 @@ private:
                 1.5f);
         }
         m_rt->PopLayer();
+        m_rt->SetTransform(oldTransform);
+        return true;
     }
 
-    void DrawWeatherWarningPolygonsAndExclusionHatches(const ViewState& view)
+    void DrawWeatherWarningPolygonsAndExclusionHatches(
+        const ViewState& view,
+        bool basePolygonsCached = false)
     {
         if (!m_rt || m_weatherWarnings.empty() || !m_showWeatherWarningPolygons)
             return;
+        double stageStartMs = MapPerformanceTimeMs();
+        if (!EnsureWeatherWarningGeometryCache())
+            return;
+        TraceSlowPaintStage(L"WeatherWarningCache", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
 
-        for (const WeatherWarningEvent& warning : m_weatherWarnings) {
-            if (warning.polygon.size() < 3 || !AnyPointInView(view, warning.polygon))
+        const D2D1_MATRIX_3X2_F transform = WeatherWarningGeometryTransform(view);
+        const auto viewport = D2D1::RectF(0.0f, 0.0f, static_cast<float>(view.width), static_cast<float>(view.height));
+        const auto paddedViewport = D2D1::RectF(-8.0f, -8.0f, viewport.right + 8.0f, viewport.bottom + 8.0f);
+        auto& entries = m_weatherWarningGeometryCache.entries;
+        const auto visible = [&](const CachedWeatherWarningPolygon& cached) {
+            // Unlike a vertex check, this also finds a polygon enclosing the viewport.
+            return RectsIntersect(TransformWeatherWarningBounds(cached.localBounds, transform), paddedViewport);
+        };
+
+        if (basePolygonsCached) {
+            // The tile already contains the ordinary fill, 1.3 px outline, and
+            // vertex dots. Only the wider hover/selection emphasis is dynamic.
+            for (auto& cached : entries) {
+                const WeatherWarningEvent& warning = m_weatherWarnings[cached.warningIndex];
+                const bool selected = !m_selectedId.empty() && warning.id == m_selectedId;
+                const bool hovered = !warning.id.empty() && warning.id == m_hoveredWeatherWarning.id;
+                if ((!selected && !hovered) || !visible(cached))
+                    continue;
+
+                DrawCachedWeatherWarningPath(
+                    cached,
+                    transform,
+                    nullptr,
+                    WeatherWarningBrush(warning),
+                    selected ? 3.0f : 2.4f,
+                    viewport,
+                    false);
+            }
+            return;
+        }
+
+        stageStartMs = MapPerformanceTimeMs();
+        for (auto& cached : entries) {
+            if (!visible(cached))
                 continue;
 
+            const WeatherWarningEvent& warning = m_weatherWarnings[cached.warningIndex];
             const bool selected = !m_selectedId.empty() && warning.id == m_selectedId;
             ID2D1SolidColorBrush* warningBrush = WeatherWarningBrush(warning);
-            DrawPolygonPath(
-                view,
-                warning.polygon,
-                true,
+            DrawCachedWeatherWarningPath(
+                cached,
+                transform,
                 WeatherWarningFillBrush(warning),
                 warningBrush,
-                selected ? 3.0f : (warning.id == m_hoveredWeatherWarningId ? 2.4f : 1.3f));
+                selected ? 3.0f : (!warning.id.empty() && warning.id == m_hoveredWeatherWarning.id ? 2.4f : 1.3f),
+                viewport);
         }
+        TraceSlowPaintStage(L"WeatherWarningFillPass", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
 
-        for (size_t i = 0; i < m_weatherWarnings.size(); ++i) {
-            if (m_weatherWarnings[i].excluded)
-                DrawWeatherWarningExclusionHatch(view, i);
+        stageStartMs = MapPerformanceTimeMs();
+        bool drewExclusionHatch = false;
+        for (const auto& cached : entries) {
+            if (m_weatherWarnings[cached.warningIndex].excluded && visible(cached))
+                drewExclusionHatch = DrawWeatherWarningExclusionHatch(cached, transform, viewport) || drewExclusionHatch;
         }
+        TraceSlowPaintStage(L"WeatherWarningHatchPass", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+
+        if (!drewExclusionHatch)
+            return;
 
         // Restore crisp warning boundaries after hatch antialiasing touches an
         // overlap edge.
-        for (const WeatherWarningEvent& warning : m_weatherWarnings) {
-            if (warning.polygon.size() < 3 || !AnyPointInView(view, warning.polygon))
+        stageStartMs = MapPerformanceTimeMs();
+        for (auto& cached : entries) {
+            if (!visible(cached))
                 continue;
 
+            const WeatherWarningEvent& warning = m_weatherWarnings[cached.warningIndex];
             const bool selected = !m_selectedId.empty() && warning.id == m_selectedId;
             const float warningStrokeWidth =
-                selected ? 3.0f : (warning.id == m_hoveredWeatherWarningId ? 2.4f : 1.3f);
+                selected ? 3.0f : (!warning.id.empty() && warning.id == m_hoveredWeatherWarning.id ? 2.4f : 1.3f);
             if (warning.excluded) {
-                DrawPolygonPath(
-                    view,
-                    warning.polygon,
-                    false,
+                DrawCachedWeatherWarningPath(
+                    cached,
+                    transform,
                     nullptr,
                     m_weatherWarningExclusionBrush.Get(),
-                    warningStrokeWidth + 7.0f);
-                DrawPolygonPath(
-                    view,
-                    warning.polygon,
-                    false,
+                    warningStrokeWidth + 7.0f,
+                    viewport);
+                DrawCachedWeatherWarningPath(
+                    cached,
+                    transform,
                     nullptr,
                     m_borderBrush.Get(),
-                    warningStrokeWidth + 2.0f);
+                    warningStrokeWidth + 2.0f,
+                    viewport);
             }
-            DrawPolygonPath(
-                view,
-                warning.polygon,
-                false,
+            DrawCachedWeatherWarningPath(
+                cached,
+                transform,
                 nullptr,
                 WeatherWarningBrush(warning),
-                warningStrokeWidth);
+                warningStrokeWidth,
+                viewport);
+        }
+        TraceSlowPaintStage(L"WeatherWarningRestorePass", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+    }
+
+    std::optional<D2D1_POINT_2F> VisibleWeatherWarningAreaCenter(
+        const ViewState& view, size_t warningIndex, size_t areaIndex, const GeoPoint& anchor) const
+    {
+        const auto point = GeoToScreen(view, anchor.lat, anchor.lon);
+        if (point.x >= 0.0f && point.x < view.width && point.y >= 0.0f && point.y < view.height)
+            return point;
+
+        // At close zoom, an area can fill the screen even when its supplied
+        // point is off-screen. Try a few points in its visible bounds, without
+        // rebuilding geometry or placing a marker in a hole.
+        const auto& cache = m_weatherWarningGeometryCache;
+        if (!cache.valid)
+            return std::nullopt;
+        const auto key = std::make_pair(warningIndex, areaIndex);
+        const auto item = std::lower_bound(cache.entries.begin(), cache.entries.end(), key,
+            [](const CachedWeatherWarningPolygon& area, const auto& indices) {
+                return std::make_pair(area.warningIndex, area.areaIndex) < indices;
+            });
+        if (item == cache.entries.end() || item->warningIndex != warningIndex || item->areaIndex != areaIndex)
+            return std::nullopt;
+
+        const auto transform = WeatherWarningGeometryTransform(view);
+        const auto bounds = TransformWeatherWarningBounds(item->localBounds, transform);
+        const float left = MaxValue(0.0f, bounds.left);
+        const float top = MaxValue(0.0f, bounds.top);
+        const float width = MinValue(static_cast<float>(view.width), bounds.right) - left;
+        const float height = MinValue(static_cast<float>(view.height), bounds.bottom) - top;
+        if (width < 16.0f || height < 16.0f)
+            return std::nullopt;
+        constexpr D2D1_POINT_2F fractions[]{ { .5f, .5f }, { .25f, .25f }, { .75f, .75f },
+            { .75f, .25f }, { .25f, .75f } };
+        for (const auto& fraction : fractions) {
+            const auto candidate = D2D1::Point2F(left + width * fraction.x, top + height * fraction.y);
+            BOOL inside = FALSE;
+            if (SUCCEEDED(item->geometry->FillContainsPoint(candidate, &transform, &inside)) && inside)
+                return candidate;
+        }
+        return std::nullopt;
+    }
+
+    const WeatherWarningBadgeText& GetWeatherWarningBadgeText(size_t warningIndex, size_t areaCount)
+    {
+        auto& texts = m_weatherWarningBadgeText[warningIndex];
+        auto [entry, added] = texts.try_emplace(areaCount);
+        if (added) {
+            const auto& warning = m_weatherWarnings[warningIndex];
+            std::wstring colour = Trim(warning.colour);
+            std::wstring type = Trim(warning.type);
+            if (!colour.empty())
+                colour.front() = static_cast<wchar_t>(std::towupper(colour.front()));
+            if (!type.empty())
+                type.front() = static_cast<wchar_t>(std::towupper(type.front()));
+            auto& badge = entry->second;
+            badge.text = colour.empty() ? type : type.empty() ? colour : colour + L" \u00b7 " + type;
+            if (badge.text.empty())
+                badge.text = L"Weather warning";
+            if (areaCount > 1)
+                badge.text += L" \u00b7 " + std::to_wstring(areaCount) + L" areas";
+            badge.width = std::ceil(MeasureMapTextWidth(badge.text, m_compactMapLabelTextFormat.Get(), 4000.0f)) + 14.0f;
+        }
+        return entry->second;
+    }
+
+    static D2D1_RECT_F WeatherWarningMarkerBounds(const WeatherWarningMarkerPlacement& marker)
+    {
+        const float r = marker.radius + 3.0f;
+        return D2D1::RectF(marker.center.x - r, marker.center.y - r, marker.center.x + r, marker.center.y + r);
+    }
+
+    D2D1_RECT_F BuildWeatherWarningBadgeRect(
+        const ViewState& view, const WeatherWarningMarkerPlacement& marker, bool above)
+    {
+        constexpr float margin = 6.0f;
+        constexpr float height = 22.0f;
+        const float width = GetWeatherWarningBadgeText(marker.warningIndex, marker.areaCount).width;
+        const float top = above ? marker.center.y - marker.radius - 2.0f - height
+                                : marker.center.y + marker.radius * 0.68f + 2.0f;
+        if (width + 2.0f * margin > view.width || top < margin || top + height > view.height - margin)
+            return {};
+
+        const float left = ClampValue(marker.center.x - width * 0.5f, margin, view.width - margin - width);
+        return D2D1::RectF(left, top, left + width, top + height);
+    }
+
+    void LayoutWeatherWarningMarkers(const ViewState& view, const std::vector<D2D1_RECT_F>& occupiedLabels)
+    {
+        m_weatherWarningMarkers.clear();
+        const bool showBadges = m_showWeatherWarningOverlayLabels && m_compactMapLabelTextFormat;
+        if (showBadges)
+            m_weatherWarningBadgeText.resize(m_weatherWarnings.size());
+
+        for (size_t warningIndex = 0; warningIndex < m_weatherWarnings.size(); ++warningIndex) {
+            const auto& warning = m_weatherWarnings[warningIndex];
+            if (!m_showWeatherWarningPolygons || warning.areaAnchors.size() < 2) {
+                if (warning.hasLocation && IsGeoPointInView(view, warning.latitude, warning.longitude)) {
+                    m_weatherWarningMarkers.push_back({ warningIndex, std::nullopt,
+                        GeoToScreen(view, warning.latitude, warning.longitude) });
+                }
+                continue;
+            }
+
+            const size_t first = m_weatherWarningMarkers.size();
+            for (size_t areaIndex = 0; areaIndex < warning.areaAnchors.size(); ++areaIndex) {
+                const auto& anchor = warning.areaAnchors[areaIndex];
+                if (!anchor)
+                    continue;
+                if (const auto point = VisibleWeatherWarningAreaCenter(view, warningIndex, areaIndex, *anchor))
+                    m_weatherWarningMarkers.push_back({ warningIndex, anchor, *point, 9.0f });
+            }
+
+            // Aggregate colliding areas of this warning only. Keep the first
+            // anchor as the representative so hover doesn't move the badge.
+            const auto preferredBadge = [&](const WeatherWarningMarkerPlacement& marker) {
+                if (!showBadges)
+                    return D2D1_RECT_F{};
+                const auto above = BuildWeatherWarningBadgeRect(view, marker, true);
+                return above.right > above.left ? above : BuildWeatherWarningBadgeRect(view, marker, false);
+            };
+            for (size_t i = first; i < m_weatherWarningMarkers.size();) {
+                auto& marker = m_weatherWarningMarkers[i];
+                const auto markerBounds = WeatherWarningMarkerBounds(marker);
+                const auto badge = preferredBadge(marker);
+                const auto after = m_weatherWarningMarkers.begin() + i + 1;
+                auto collision = std::find_if(after, m_weatherWarningMarkers.end(), [&](const auto& other) {
+                    const auto otherBounds = WeatherWarningMarkerBounds(other);
+                    const auto otherBadge = preferredBadge(other);
+                    return RectsIntersect(markerBounds, otherBounds) ||
+                        (badge.right > badge.left && RectsIntersect(badge, otherBounds)) ||
+                        (otherBadge.right > otherBadge.left && RectsIntersect(markerBounds, otherBadge)) ||
+                        (badge.right > badge.left && otherBadge.right > otherBadge.left && RectsIntersect(badge, otherBadge));
+                });
+                if (collision == m_weatherWarningMarkers.end()) {
+                    ++i;
+                }
+                else {
+                    marker.areaCount += collision->areaCount;
+                    m_weatherWarningMarkers.erase(collision);
+                    i = first; // The count can widen the surviving badge.
+                }
+            }
+        }
+
+        if (!showBadges)
+            return;
+        for (auto& marker : m_weatherWarningMarkers) {
+            if (!marker.areaAnchor)
+                continue;
+            for (bool above : { true, false }) {
+                const auto candidate = BuildWeatherWarningBadgeRect(view, marker, above);
+                if (candidate.right <= candidate.left ||
+                    std::any_of(occupiedLabels.begin(), occupiedLabels.end(), [&](const auto& occupied) {
+                        return RectsIntersect(candidate, occupied);
+                    }))
+                    continue;
+                if (std::none_of(m_weatherWarningMarkers.begin(), m_weatherWarningMarkers.end(), [&](const auto& other) {
+                    return &other != &marker && (RectsIntersect(candidate, WeatherWarningMarkerBounds(other)) ||
+                        (other.HasBadge() && RectsIntersect(candidate, other.badge)));
+                })) {
+                    marker.badge = candidate;
+                    break;
+                }
+            }
         }
     }
 
-    void DrawWeatherWarningMarkers(const ViewState& view)
+    void DrawWeatherWarningMarkers(const ViewState& view, const std::vector<D2D1_RECT_F>& occupiedLabels)
     {
-        if (!m_rt || m_weatherWarnings.empty())
+        if (!m_rt)
             return;
+        LayoutWeatherWarningMarkers(view, occupiedLabels);
 
-        for (const WeatherWarningEvent& warning : m_weatherWarnings) {
-            if (!warning.hasLocation || !IsGeoPointInView(view, warning.latitude, warning.longitude))
-                continue;
-
-            const bool selected = !m_selectedId.empty() && warning.id == m_selectedId;
+        // Selection is by warning ID; a separate anchor chooses where its
+        // one detail callout appears. Hover takes priority over a selection.
+        const bool hasHover = !m_hoveredWeatherWarning.id.empty();
+        const auto& detailId = hasHover ? m_hoveredWeatherWarning.id : m_selectedId;
+        const auto& detailAnchor = hasHover ? m_hoveredWeatherWarning.areaAnchor : m_selectedWeatherWarningAnchor;
+        const auto desired = detailAnchor ? GeoToScreen(view, detailAnchor->lat, detailAnchor->lon) : D2D1_POINT_2F{};
+        const WeatherWarningMarkerPlacement* active = nullptr;
+        float activeDistance = 0.0f;
+        for (const auto& marker : m_weatherWarningMarkers) {
+            const auto& warning = m_weatherWarnings[marker.warningIndex];
+            const bool selected = !warning.id.empty() && warning.id == m_selectedId;
+            const bool hovered = !warning.id.empty() && warning.id == m_hoveredWeatherWarning.id;
             ID2D1SolidColorBrush* warningBrush = WeatherWarningBrush(warning);
-            D2D1_POINT_2F p = GeoToScreen(view, warning.latitude, warning.longitude);
-            const float radius = 13.0f;
+            const auto p = marker.center;
+            const float radius = marker.radius;
             if (selected) {
                 m_rt->DrawEllipse(D2D1::Ellipse(p, radius + 9.0f, radius + 9.0f), m_selectedBrush.Get(), 4.0f);
                 m_rt->DrawEllipse(D2D1::Ellipse(p, radius + 14.0f, radius + 14.0f), m_selectedBrush.Get(), 1.6f);
@@ -5442,9 +6419,43 @@ private:
             if (warning.excluded)
                 DrawWarningTriangle(p, radius + 3.0f, nullptr, m_exclusionBrush.Get(), 3.0f);
             DrawWarningTriangle(p, radius, warningBrush, selected ? m_selectedBrush.Get() : m_borderBrush.Get());
-            m_rt->DrawLine(D2D1::Point2F(p.x, p.y - 5.0f), D2D1::Point2F(p.x, p.y + 3.0f), m_panelBrush.Get(), 2.4f);
-            m_rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(p.x, p.y + 7.0f), 1.7f, 1.7f), m_panelBrush.Get());
-            DrawWeatherWarningOverlayLabel(view, warning, p, radius, selected || warning.id == m_hoveredWeatherWarningId);
+            const float scale = radius / 13.0f;
+            m_rt->DrawLine(D2D1::Point2F(p.x, p.y - 5.0f * scale), D2D1::Point2F(p.x, p.y + 3.0f * scale), m_panelBrush.Get(), 2.4f * scale);
+            m_rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(p.x, p.y + 7.0f * scale), 1.7f * scale, 1.7f * scale), m_panelBrush.Get());
+
+            if (!marker.areaAnchor) {
+                DrawWeatherWarningOverlayLabel(view, warning, p, radius, selected || hovered);
+                continue;
+            }
+            if (marker.HasBadge()) {
+                const auto& badge = GetWeatherWarningBadgeText(marker.warningIndex, marker.areaCount);
+                const auto rounded = D2D1::RoundedRect(marker.badge, 6.0f, 6.0f);
+                m_rt->FillRoundedRectangle(rounded, m_panelBrush.Get());
+                m_rt->DrawRoundedRectangle(rounded, warningBrush, selected || hovered ? 1.8f : 1.0f);
+                m_rt->DrawTextW(badge.text.c_str(), static_cast<UINT32>(badge.text.size()),
+                    m_compactMapLabelTextFormat.Get(), marker.badge, m_textBrush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            }
+            if (!detailId.empty() && warning.id == detailId) {
+                const float dx = p.x - desired.x;
+                const float dy = p.y - desired.y;
+                const float distance = marker.areaAnchor == detailAnchor ? -1.0f :
+                    detailAnchor ? dx * dx + dy * dy : 0.0f;
+                if (!active || distance < activeDistance) {
+                    active = &marker;
+                    activeDistance = distance;
+                }
+            }
+        }
+        if (active) {
+            std::vector<D2D1_RECT_F> avoid;
+            avoid.reserve(m_weatherWarningMarkers.size() * 2);
+            for (const auto& marker : m_weatherWarningMarkers) {
+                avoid.push_back(WeatherWarningMarkerBounds(marker));
+                if (marker.HasBadge())
+                    avoid.push_back(marker.badge);
+            }
+            DrawWeatherWarningOverlayLabel(view, m_weatherWarnings[active->warningIndex],
+                active->center, active->radius, true, &avoid);
         }
     }
 
@@ -5604,6 +6615,8 @@ private:
             HitFpsCounterInterface(x, y) ||
             HitCommsIndicatorInterface(x, y) ||
             HitRoadIncidentPanelInterface(x, y) ||
+            HitAllIncidentsInterface(x, y) ||
+            HitRoadDepictionsInterface(x, y) ||
             HitCountdownInterface(x, y) ||
             HitPrivateChatInterface(x, y) ||
             HitUsersPanelInterface(x, y) ||
@@ -5621,6 +6634,8 @@ private:
                     (m_addNoteMode && PointInRect(x, y, BuildAddNotePromptRect())));
         case OverlayPanelKind::Countdown: return HitCountdownInterface(x, y);
         case OverlayPanelKind::RoadIncidents: return HitRoadIncidentPanelInterface(x, y);
+        case OverlayPanelKind::AllIncidents: return HitAllIncidentsInterface(x, y);
+        case OverlayPanelKind::RoadDepictions: return HitRoadDepictionsInterface(x, y);
         case OverlayPanelKind::Notification: return HitNotificationInterface(x, y);
         case OverlayPanelKind::Users: return HitUsersPanelInterface(x, y);
         case OverlayPanelKind::PrivateChat: return HitPrivateChatInterface(x, y);
@@ -5664,6 +6679,8 @@ private:
             return HandleNotePointerDown(x, y);
         case OverlayPanelKind::Countdown: return HandleCountdownPointerDown(x, y);
         case OverlayPanelKind::RoadIncidents: return HandleRoadIncidentPanelPointerDown(x, y);
+        case OverlayPanelKind::AllIncidents: return HandleAllIncidentsPointerDown(x, y);
+        case OverlayPanelKind::RoadDepictions: return HandleRoadDepictionsPointerDown(x, y);
         case OverlayPanelKind::Notification: return HandleNotificationPointerDown(x, y);
         case OverlayPanelKind::Users: return HandleUsersPanelPointerDown(x, y);
         case OverlayPanelKind::PrivateChat: return HandlePrivateChatPointerDown(x, y);
@@ -5673,6 +6690,283 @@ private:
         case OverlayPanelKind::None: break;
         }
         return false;
+    }
+
+    bool HitAllIncidentsInterface(int x, int y) const
+    {
+        if (!m_allIncidents.Visible())
+            return false;
+        RECT client{};
+        GetClientRect(m_hwnd, &client);
+        return m_allIncidents.HitTest(client.right, client.bottom, x, y);
+    }
+
+    bool HandleAllIncidentsRequest(AllIncidentsOverlay::Request request)
+    {
+        using Action = AllIncidentsOverlay::Action;
+        switch (request.action) {
+        case Action::None: return false;
+        case Action::Close:
+            if (m_allIncidents.EndPointer())
+                NotifyOverlayPositionsChanged();
+            m_allIncidents.Hide();
+            ClearOverlayInputFocus();
+            break;
+        case Action::Refresh:
+            if (m_onAllIncidentsRefresh)
+                m_onAllIncidentsRefresh(request.tab);
+            break;
+        case Action::Select:
+            if (m_onAllIncidentsSelect)
+                m_onAllIncidentsSelect(request.tab, request.id);
+            break;
+        case Action::Redraw: break;
+        }
+        Invalidate();
+        return true;
+    }
+
+    bool HandleAllIncidentsPointerDown(int x, int y)
+    {
+        const auto view = BuildViewState();
+        SetOverlayInputFocus(OverlayInputFocus::AllIncidents);
+        m_dragging = false;
+        m_allIncidentsPointerDown = true;
+        SetCapture(m_hwnd);
+        HandleAllIncidentsRequest(m_allIncidents.PointerDown(view.width, view.height, x, y, m_overlayUi));
+        return true;
+    }
+
+    void HandleAllIncidentsRightClick(int x, int y)
+    {
+        const auto view = BuildViewState();
+        auto target = m_allIncidents.HitTestRow(view.width, view.height, x, y);
+        if (target.id.empty()) {
+            HideOverlayContextMenus();
+            return;
+        }
+
+        const wchar_t* sourceType = nullptr;
+        switch (target.tab) {
+        case AllIncidentsTab::Roads: sourceType = L"incident"; break;
+        case AllIncidentsTab::Earthquakes: sourceType = L"earthquake"; break;
+        case AllIncidentsTab::WeatherSystems: sourceType = L"weather_system"; break;
+        case AllIncidentsTab::WeatherWarnings: sourceType = L"weather_warning"; break;
+        case AllIncidentsTab::Floods: sourceType = L"flood"; break;
+        case AllIncidentsTab::Count: return;
+        }
+        SetFocus(m_hwnd);
+        SetOverlayInputFocus(OverlayInputFocus::AllIncidents);
+        ShowMapEventContextMenu(x, y, sourceType, std::move(target.id), target.excluded);
+    }
+
+    void FinishAllIncidentsPointer()
+    {
+        m_allIncidentsPointerDown = false;
+        m_leftButtonDown = false;
+        if (m_allIncidents.EndPointer())
+            NotifyOverlayPositionsChanged();
+        Invalidate();
+    }
+
+    void DrawAllIncidents(const ViewState& view)
+    {
+        if (!m_allIncidents.Visible() || !m_overlayUi.EnsureResources(m_rt.Get(), g_dwriteFactory.Get()))
+            return;
+        const bool hot = m_allIncidents.HitTest(view.width, view.height, m_hoverPoint.x, m_hoverPoint.y) &&
+            TopOverlayPanelAt(m_hoverPoint.x, m_hoverPoint.y) == OverlayPanelKind::AllIncidents;
+        m_allIncidents.Draw(view.width, view.height, hot ? m_hoverPoint : POINT{ -1, -1 },
+            m_leftButtonDown, m_rt.Get(), m_overlayUi,
+            { m_severeBrush.Get(), m_moderateBrush.Get(), m_minorBrush.Get(), m_unknownBrush.Get() });
+    }
+
+    bool HitRoadDepictionsInterface(int x, int y) const
+    {
+        if (!m_roadDepictions.Visible())
+            return false;
+        RECT client{};
+        GetClientRect(m_hwnd, &client);
+        return m_roadDepictions.HitTest(client.right, client.bottom, x, y);
+    }
+
+    void HandleRoadDepictionsRequest(const RoadDepictionsOverlay::Request& request)
+    {
+        using Action = RoadDepictionsOverlay::Action;
+        switch (request.action) {
+        case Action::None: return;
+        case Action::Close:
+            if (m_roadDepictions.EndPointer())
+                NotifyOverlayPositionsChanged();
+            m_roadDepictions.Hide();
+            ClearOverlayInputFocus();
+            break;
+        case Action::ToggleRoad:
+        case Action::AddRoads:
+        case Action::RemoveRoad:
+        case Action::ShowAll:
+        case Action::HideAll:
+            if (m_onRoadDepictions)
+                m_onRoadDepictions(request.action, request.text);
+            break;
+        case Action::Redraw: break;
+        }
+        Invalidate();
+    }
+
+    bool HandleRoadDepictionsPointerDown(int x, int y)
+    {
+        HideOverlayContextMenus();
+        SetOverlayInputFocus(OverlayInputFocus::RoadDepictions);
+        m_dragging = false;
+        m_roadDepictionsPointerDown = true;
+        SetCapture(m_hwnd);
+        RECT client{};
+        GetClientRect(m_hwnd, &client);
+        HandleRoadDepictionsRequest(m_roadDepictions.PointerDown(client.right, client.bottom, x, y));
+        return true;
+    }
+
+    void FinishRoadDepictionsPointer()
+    {
+        m_roadDepictionsPointerDown = false;
+        m_leftButtonDown = false;
+        if (m_roadDepictions.EndPointer())
+            NotifyOverlayPositionsChanged();
+        Invalidate();
+    }
+
+    void HandleRoadDepictionsKeyDown(WPARAM key, bool repeat)
+    {
+        RECT client{};
+        GetClientRect(m_hwnd, &client);
+        const bool editing = m_roadDepictions.InputFocused(client.right, client.bottom);
+        const bool control = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+        const bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+        if (repeat && (key == VK_RETURN || (!editing && (key == VK_DELETE || key == VK_SPACE))))
+            return;
+        if (editing && control && key == 'V') {
+            if (OpenClipboard(m_hwnd)) {
+                if (HGLOBAL data = GetClipboardData(CF_UNICODETEXT)) {
+                    if (const auto* text = static_cast<const wchar_t*>(GlobalLock(data))) {
+                        const size_t limit = std::min(GlobalSize(data) / sizeof(wchar_t),
+                            RoadDepictionsOverlay::MaxInputLength);
+                        if (m_roadDepictions.InsertText(std::wstring_view(text, wcsnlen_s(text, limit))))
+                            Invalidate();
+                        GlobalUnlock(data);
+                    }
+                }
+                CloseClipboard();
+            }
+            return;
+        }
+        HandleRoadDepictionsRequest(m_roadDepictions.KeyDown(client.right, client.bottom, key, shift, control));
+    }
+
+    void DrawRoadDepictionsOverlay(const ViewState& view)
+    {
+        if (!m_roadDepictions.Visible() || !m_overlayUi.EnsureResources(m_rt.Get(), g_dwriteFactory.Get()))
+            return;
+        const bool hot = m_roadDepictions.HitTest(view.width, view.height, m_hoverPoint.x, m_hoverPoint.y) &&
+            TopOverlayPanelAt(m_hoverPoint.x, m_hoverPoint.y) == OverlayPanelKind::RoadDepictions;
+        const bool focused = m_overlayInputFocus == OverlayInputFocus::RoadDepictions && GetFocus() == m_hwnd;
+        m_roadDepictions.Draw(view.width, view.height, hot ? m_hoverPoint : POINT{ -1, -1 },
+            m_leftButtonDown, focused, m_showRoadDepictions, m_displayWorldMap, m_rt.Get(), m_overlayUi);
+    }
+
+    D2D1_RECT_F AllIncidentsMapFocusRect(const ViewState& view) const
+    {
+        const auto viewport = D2D1::RectF(0.0f, 0.0f, static_cast<float>(view.width), static_cast<float>(view.height));
+        const auto panel = m_allIncidents.Bounds(view.width, view.height);
+        if (panel.right <= panel.left)
+            return viewport;
+
+        // Find a clear rectangle to frame the incident in, including when this
+        // panel is dragged or other large overlays are open beside it.
+        std::vector<D2D1_RECT_F> obstacles;
+        std::vector<float> edges{ viewport.left, viewport.right };
+        const auto add = [&](const D2D1_RECT_F& bounds) {
+            if (bounds.right <= bounds.left || bounds.bottom <= bounds.top)
+                return;
+            constexpr float gap = 12.0f;
+            const auto rect = D2D1::RectF(
+                std::max(viewport.left, bounds.left - gap), std::max(viewport.top, bounds.top - gap),
+                std::min(viewport.right, bounds.right + gap), std::min(viewport.bottom, bounds.bottom + gap));
+            if (rect.right <= rect.left || rect.bottom <= rect.top)
+                return;
+            obstacles.push_back(rect);
+            edges.push_back(rect.left);
+            edges.push_back(rect.right);
+        };
+        add(panel);
+        const auto road = BuildRoadIncidentPanelLayout(view);
+        if (road.hasPanel)
+            add(road.progress <= 0.04f ? road.collapsedRect : road.panelRect);
+        const auto history = BuildNotificationLayout(view);
+        if (m_showNotificationHistory && history.hasHistory)
+            add(history.historyProgress <= 0.04f ? history.historyCollapsedRect : history.historyRect);
+        const auto users = BuildUsersPanelLayout(view);
+        if (users.hasPanel)
+            add(users.progress <= 0.04f ? users.collapsedRect : users.panelRect);
+        const auto privateChat = BuildPrivateChatLayout(view);
+        if (privateChat.hasPanel)
+            add(privateChat.panelRect);
+        const auto responders = BuildResponderChatLayout(view);
+        add(responders.progress <= 0.04f ? responders.collapsedRect : responders.panelRect);
+        if (m_showToolbarPanel)
+            add(BuildToolbarPanelRect());
+        if (m_hasActiveNotification && m_hasLastActiveNotificationRect)
+            add(m_lastActiveNotificationRect);
+
+        auto best = viewport;
+        float bestScore = 0.0f;
+        const auto consider = [&](float left, float top, float right, float bottom) {
+            const float width = right - left;
+            const float height = bottom - top;
+            if (width <= 0.0f || height <= 0.0f)
+                return;
+            const float score = width * height * std::min(1.0f, std::min(width, height) / 96.0f);
+            if (score > bestScore) {
+                best = D2D1::RectF(left, top, right, bottom);
+                bestScore = score;
+            }
+        };
+        std::sort(edges.begin(), edges.end());
+        edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+        std::sort(obstacles.begin(), obstacles.end(), [](const auto& a, const auto& b) { return a.top < b.top; });
+        for (size_t i = 0; i + 1 < edges.size(); ++i) {
+            for (size_t j = i + 1; j < edges.size(); ++j) {
+                const float left = edges[i];
+                const float right = edges[j];
+                float y = viewport.top;
+                for (const auto& obstacle : obstacles) {
+                    if (obstacle.left >= right || obstacle.right <= left)
+                        continue;
+                    consider(left, y, right, obstacle.top);
+                    y = std::max(y, obstacle.bottom);
+                }
+                consider(left, y, right, viewport.bottom);
+            }
+        }
+        if (bestScore == 0.0f) {
+            consider(0.0f, 0.0f, panel.left, viewport.bottom);
+            consider(panel.right, 0.0f, viewport.right, viewport.bottom);
+            consider(0.0f, 0.0f, viewport.right, panel.top);
+            consider(0.0f, panel.bottom, viewport.right, viewport.bottom);
+        }
+        return best;
+    }
+
+    void PlaceMapCenterBesideAllIncidents()
+    {
+        const auto view = BuildViewState();
+        const auto focus = AllIncidentsMapFocusRect(view);
+        const double dx = (view.width - focus.left - focus.right) * 0.5;
+        const double dy = (view.height - focus.top - focus.bottom) * 0.5;
+        if (dx == 0.0 && dy == 0.0)
+            return;
+        const GeoPoint center = WorldToGeo(view.centerWorld.x + dx, view.centerWorld.y + dy, m_zoom);
+        m_centerLat = center.lat;
+        m_centerLon = center.lon;
     }
 
     bool HitOverlayContextMenu(int x, int y) const
@@ -5758,7 +7052,7 @@ private:
                 }
             }
         }
-        else if (!(id = HitTestWeatherWarning(x, y)).empty()) {
+        else if (!(id = HitTestWeatherWarning(x, y).id).empty()) {
             sourceType = L"weather_warning";
             for (const WeatherWarningEvent& warning : m_weatherWarnings) {
                 if (warning.id == id) {
@@ -5779,14 +7073,20 @@ private:
 
         if (id.empty())
             return false;
+        ClearOverlayInputFocus();
+        return ShowMapEventContextMenu(x, y, std::move(sourceType), std::move(id), excluded);
+    }
 
+    bool ShowMapEventContextMenu(int x, int y, std::wstring sourceType, std::wstring id, bool excluded)
+    {
+        if (id.empty())
+            return false;
         HideOverlayContextMenus();
         m_mapEventContextMenuVisible = true;
         m_mapEventContextSourceType = std::move(sourceType);
         m_mapEventContextId = std::move(id);
         m_mapEventContextExcluded = excluded;
         m_mapEventContextMenuRect = BuildOverlayContextMenuRect(x, y, 188.0f, 48.0f);
-        ClearOverlayInputFocus();
         Invalidate();
         return true;
     }
@@ -6088,15 +7388,8 @@ private:
         if (index >= m_roadIncidentPanelAlerts.size())
             return false;
         const TrafficAlert& alert = m_roadIncidentPanelAlerts[index];
-        HideOverlayContextMenus();
-        m_mapEventContextMenuVisible = true;
-        m_mapEventContextSourceType = L"incident";
-        m_mapEventContextId = alert.id;
-        m_mapEventContextExcluded = alert.excluded;
-        m_mapEventContextMenuRect = BuildOverlayContextMenuRect(x, y, 188.0f, 48.0f);
         ClearOverlayInputFocus();
-        Invalidate();
-        return true;
+        return ShowMapEventContextMenu(x, y, L"incident", alert.id, alert.excluded);
     }
 
     bool HandleRoadIncidentSearchKeyDown(WPARAM key)
@@ -6247,6 +7540,19 @@ private:
         bool hasPanel = false;
     };
 
+    float ResponderChatCollapsedWidth() const
+    {
+        constexpr float fallbackTitleWidth = 116.0f;
+        const float measuredTitleWidth = m_overlayUi.MeasureTextWidth(
+            L"Responders Chat", m_overlayUi.TitleFormat(), 4000.0f);
+        const float titleWidth = measuredTitleWidth > 1.0f
+            ? measuredTitleWidth
+            : fallbackTitleWidth;
+
+        // Left padding + toggle + title gap + title + right padding.
+        return ClampValue(10.0f + 28.0f + 8.0f + titleWidth + 12.0f, 160.0f, 220.0f);
+    }
+
     ResponderChatLayout BuildResponderChatLayout(const ViewState& view) const
     {
         ResponderChatLayout layout;
@@ -6256,12 +7562,14 @@ private:
         const float clippedPanelW = MinValue(panelW, MaxValue(220.0f, width - kOverlayUiMargin * 2.0f));
         const float panelH = ClampValue(height * 0.27f, 168.0f, 238.0f);
         const float tabH = 38.0f;
+        const float collapsedW = MinValue(clippedPanelW, ResponderChatCollapsedWidth());
         layout.progress = ClampValue(m_responderChatOpenProgress, 0.0f, 1.0f);
         const float offset = (1.0f - layout.progress) * MaxValue(0.0f, panelH - tabH);
         const float openLeft = ClampValue(
             kOverlayUiMargin + m_responderChatOffsetX,
             kOverlayUiMargin,
-            MaxValue(kOverlayUiMargin, width - kOverlayUiMargin - clippedPanelW));
+            MaxValue(kOverlayUiMargin, width - kOverlayUiMargin -
+                (m_responderChatCollapsed ? collapsedW : clippedPanelW)));
         const float openTop = ClampValue(
             height - kOverlayUiMargin - panelH + m_responderChatOffsetY,
             m_responderChatCollapsed
@@ -6279,7 +7587,7 @@ private:
         layout.collapsedRect = D2D1::RectF(
             layout.panelRect.left,
             layout.panelRect.top,
-            layout.panelRect.right,
+            layout.panelRect.left + collapsedW,
             layout.panelRect.top + tabH);
         layout.collapsedDragRect = D2D1::RectF(
             layout.toggleRect.right + 6.0f,
@@ -6488,12 +7796,14 @@ private:
         const float clippedPanelW = MinValue(panelW, MaxValue(220.0f, width - kOverlayUiMargin * 2.0f));
         const float panelH = ClampValue(height * 0.27f, 168.0f, 238.0f);
         const float tabH = 38.0f;
+        const float collapsedW = MinValue(clippedPanelW, ResponderChatCollapsedWidth());
         const float baseLeft = kOverlayUiMargin;
         const float baseTop = height - kOverlayUiMargin - panelH;
         const float left = ClampValue(
             baseLeft + m_responderChatOffsetX,
             kOverlayUiMargin,
-            MaxValue(kOverlayUiMargin, width - kOverlayUiMargin - clippedPanelW));
+            MaxValue(kOverlayUiMargin, width - kOverlayUiMargin -
+                (m_responderChatCollapsed ? collapsedW : clippedPanelW)));
         const float top = ClampValue(
             baseTop + m_responderChatOffsetY,
             m_responderChatCollapsed
@@ -6870,7 +8180,9 @@ private:
         std::wstring countText = onlineCount == 0
             ? L"No online users"
             : std::to_wstring(onlineCount) + L" online";
-        if (offlineCount > 0)
+        if (m_onlineUsersStale)
+            countText = onlineCount == 0 ? L"Online status unavailable - retrying" : L"Reconnecting - last known users";
+        else if (offlineCount > 0)
             countText += L", " + std::to_wstring(offlineCount) + L" offline";
         D2D1_RECT_F countRect = D2D1::RectF(
             layout.panelRect.left + kOverlayUiPadding,
@@ -6885,7 +8197,9 @@ private:
         m_rt->PushAxisAlignedClip(usersContentClip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         if (entries.empty()) {
             D2D1_RECT_F emptyRect = D2D1::RectF(layout.contentRect.left, layout.contentRect.top + 6.0f, layout.contentRect.right, layout.contentRect.top + 42.0f);
-            m_overlayUi.DrawLabel(L"No online users or private chats.", m_overlayUi.BodyFormat(), emptyRect, m_overlayUi.MutedTextBrush());
+            m_overlayUi.DrawLabel(
+                m_onlineUsersStale ? L"Waiting for the server..." : L"No online users or private chats.",
+                m_overlayUi.BodyFormat(), emptyRect, m_overlayUi.MutedTextBrush());
         }
         else {
             const float contentW = MaxValue(1.0f, layout.contentRect.right - layout.contentRect.left);
@@ -7768,14 +9082,7 @@ private:
 
     static D2D1_RECT_F ScrollbarThumbRect(const D2D1_RECT_F& track, float contentHeight, float viewportHeight, float scrollOffset)
     {
-        if (contentHeight <= viewportHeight || viewportHeight <= 1.0f || track.bottom <= track.top)
-            return D2D1::RectF(0, 0, 0, 0);
-
-        const float trackHeight = track.bottom - track.top;
-        const float thumbHeight = ClampValue(trackHeight * viewportHeight / contentHeight, 26.0f, trackHeight);
-        const float maxScroll = MaxValue(1.0f, contentHeight - viewportHeight);
-        const float thumbTop = track.top + (trackHeight - thumbHeight) * ClampValue(scrollOffset / maxScroll, 0.0f, 1.0f);
-        return D2D1::RectF(track.left, thumbTop, track.right, thumbTop + thumbHeight);
+        return MapOverlayUiRenderer::ScrollbarThumbRect(track, contentHeight, viewportHeight, scrollOffset);
     }
 
     bool SetNotificationHistoryScrollFromThumbY(float y, float dragOffset)
@@ -7904,6 +9211,11 @@ private:
             const std::wstring id = m_mapEventContextId;
             const std::wstring action = m_mapEventContextExcluded ? L"unexclude" : L"exclude";
             HideOverlayContextMenus();
+            if (hitMenu) {
+                // Consume the release even when the popup extends beyond its panel.
+                m_notificationUiMouseDown = true;
+                SetCapture(m_hwnd);
+            }
             if (hitAction && m_onEventAction) {
                 m_onEventAction(sourceType, id, action);
                 return true;
@@ -7952,7 +9264,7 @@ private:
             }
 
             const std::vector<UsersPanelEntry> entries = UsersPanelEntries();
-            const bool online = index < entries.size() && entries[index].online;
+            const bool online = !m_onlineUsersStale && index < entries.size() && entries[index].online;
             HideOverlayContextMenus();
             if (!action.empty() && index < entries.size() && m_onUserAction &&
                 (action == L"private" || online)) {
@@ -8420,7 +9732,7 @@ private:
         m_overlayUi.DrawGlassPanel(m_userContextMenuRect, 8.0f);
         const std::vector<UsersPanelEntry> entries = UsersPanelEntries();
         const bool hasUser = m_userContextMenuIndex < entries.size();
-        const bool online = hasUser && entries[m_userContextMenuIndex].online;
+        const bool online = !m_onlineUsersStale && hasUser && entries[m_userContextMenuIndex].online;
         m_overlayUi.DrawButton(MakeOverlayButton(L"Private message", ContextMenuItemRect(m_userContextMenuRect, 0, 3), hasUser));
         m_overlayUi.DrawButton(MakeOverlayButton(L"Mute 15m", ContextMenuItemRect(m_userContextMenuRect, 1, 3), online));
         m_overlayUi.DrawButton(MakeOverlayButton(L"Kick", ContextMenuItemRect(m_userContextMenuRect, 2, 3), online));
@@ -8630,22 +9942,18 @@ private:
             const D2D1_POINT_2F p =
                 AlertMarkerHeadCenter(location, selected);
             const D2D1_POINT_2F tip = location;
-            D2D1_POINT_2F left = D2D1::Point2F(p.x - outerR * 0.58f, p.y + outerR * 0.35f);
-            D2D1_POINT_2F right = D2D1::Point2F(p.x + outerR * 0.58f, p.y + outerR * 0.35f);
-            ComPtr<ID2D1PathGeometry> pinGeom;
-            if (SUCCEEDED(g_d2dFactory->CreatePathGeometry(&pinGeom))) {
-                ComPtr<ID2D1GeometrySink> sink;
-                if (SUCCEEDED(pinGeom->Open(&sink))) {
-                    sink->BeginFigure(left, D2D1_FIGURE_BEGIN_FILLED);
-                    sink->AddLine(tip);
-                    sink->AddLine(right);
-                    sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-                    if (SUCCEEDED(sink->Close())) {
-                        if (m_alerts[i].excluded)
-                            m_rt->DrawGeometry(pinGeom.Get(), m_exclusionBrush.Get(), 4.0f);
-                        m_rt->FillGeometry(pinGeom.Get(), sevBrush);
-                    }
-                }
+            ID2D1PathGeometry* pinGeometry = selected
+                ? m_selectedAlertPinGeometry.Get()
+                : m_alertPinGeometry.Get();
+            if (pinGeometry) {
+                D2D1_MATRIX_3X2_F previousTransform{};
+                m_rt->GetTransform(&previousTransform);
+                m_rt->SetTransform(
+                    D2D1::Matrix3x2F::Translation(tip.x, tip.y) * previousTransform);
+                if (m_alerts[i].excluded)
+                    m_rt->DrawGeometry(pinGeometry, m_exclusionBrush.Get(), 4.0f);
+                m_rt->FillGeometry(pinGeometry, sevBrush);
+                m_rt->SetTransform(previousTransform);
             }
 
             D2D1_ELLIPSE outer = D2D1::Ellipse(p, outerR, outerR);
@@ -8705,6 +10013,7 @@ private:
         int endTileY = static_cast<int>(std::floor((originY + drawBottom) / 256.0)) + 1;
 
         int tilesPerAxis = 1 << m_zoom;
+        const ULONGLONG tileUseTime = GetTickCount64();
 
         for (int ty = startTileY; ty <= endTileY; ++ty) {
             if (ty < 0 || ty >= tilesPerAxis)
@@ -8721,16 +10030,13 @@ private:
 
                 TileKey key{ m_zoom, PositiveModulo(tx, tilesPerAxis), ty };
                 auto entry = interactive ? FindTile(key) : GetOrCreateTile(key);
-                if (entry) {
-                    std::lock_guard<std::mutex> lk(entry->mutex);
-                    entry->lastUsedMs = GetTickCount64();
-                }
 
                 ComPtr<ID2D1Bitmap> bmp;
                 std::vector<BYTE> bytesCopy;
 
                 if (entry) {
                     std::lock_guard<std::mutex> lk(entry->mutex);
+                    entry->lastUsedMs = tileUseTime;
                     if (entry->bitmap) {
                         bmp = entry->bitmap;
                     }
@@ -8787,7 +10093,7 @@ private:
                     // Keep the unloaded-tile grid stable during interaction too;
                     // otherwise placeholder/fallback tile boundaries visibly blink
                     // off while panning or zooming.
-                    m_rt->DrawRectangle(dest, m_borderBrush.Get(), 0.5f);
+                    m_rt->DrawRectangle(dest, m_mapGridBrush.Get(), 0.5f);
                 }
             }
         }
@@ -8803,6 +10109,63 @@ private:
 
 
 
+    static void DrawRoadDepictionStrokes(
+        ID2D1RenderTarget* rt,
+        ID2D1Factory* factory,
+        ID2D1Brush* roadBrush,
+        ID2D1Brush* casingBrush,
+        ID2D1StrokeStyle* strokeStyle,
+        const ViewState& view,
+        int zoom,
+        const std::shared_ptr<const std::vector<RoadDepictionRoute>>& roadRoutes,
+        const std::unordered_set<std::wstring>& hiddenRoadDepictionIds)
+    {
+        if (!rt || !factory || !roadBrush || !casingBrush || !roadRoutes)
+            return;
+
+        const ViewState strokeView = BuildViewStateFromCenter(
+            view.width, view.height, zoom, view.centerWorld, 8.0);
+        ComPtr<ID2D1PathGeometry> geometry;
+        ComPtr<ID2D1GeometrySink> sink;
+        if (FAILED(factory->CreatePathGeometry(&geometry)) || FAILED(geometry->Open(&sink)))
+            return;
+
+        bool hasRoads = false;
+        for (const RoadDepictionRoute& route : *roadRoutes) {
+            if (IsRoadDepictionHiddenFast(hiddenRoadDepictionIds, route) ||
+                !RoadRouteIntersectsView(strokeView, route, zoom))
+                continue;
+
+            const std::vector<GeoPoint>& points = RoadRoutePointsForZoom(route, zoom);
+            bool runOpen = false;
+            for (size_t i = 1; i < points.size(); ++i) {
+                if (!RoadSegmentIntersectsView(strokeView, points[i - 1], points[i])) {
+                    if (runOpen) {
+                        sink->EndFigure(D2D1_FIGURE_END_OPEN);
+                        runOpen = false;
+                    }
+                    continue;
+                }
+                if (!runOpen) {
+                    sink->BeginFigure(GeoToScreenForZoom(strokeView, points[i - 1].lat, points[i - 1].lon, zoom),
+                        D2D1_FIGURE_BEGIN_HOLLOW);
+                    runOpen = true;
+                    hasRoads = true;
+                }
+                sink->AddLine(GeoToScreenForZoom(strokeView, points[i].lat, points[i].lon, zoom));
+            }
+            if (runOpen)
+                sink->EndFigure(D2D1_FIGURE_END_OPEN);
+        }
+        if (FAILED(sink->Close()) || !hasRoads)
+            return;
+
+        // Project each visible road once. Draw rounded runs in two passes so
+        // no casing end cap can cover the pale centre of a neighbouring link.
+        rt->DrawGeometry(geometry.Get(), casingBrush, zoom >= 8 ? 7.0f : 5.0f, strokeStyle);
+        rt->DrawGeometry(geometry.Get(), roadBrush, zoom >= 8 ? 4.0f : 3.0f, strokeStyle);
+    }
+
     static void DrawWorkerRoadDepictionLines(
         ID2D1RenderTarget* rt,
         ID2D1Brush* roadBrush,
@@ -8812,210 +10175,341 @@ private:
         const std::shared_ptr<const std::vector<RoadDepictionRoute>>& roadRoutes,
         const std::unordered_set<std::wstring>& hiddenRoadDepictionIds)
     {
-        if (!rt || !roadBrush || !casingBrush)
+        if (!rt)
             return;
-        if (!roadRoutes)
-            return;
-
         ComPtr<ID2D1Factory> factory;
-        ComPtr<ID2D1StrokeStyle> roadStrokeStyle;
+        ComPtr<ID2D1StrokeStyle> strokeStyle;
         rt->GetFactory(factory.GetAddressOf());
         if (factory)
-            CreateRoundedRoadStrokeStyle(factory.Get(), roadStrokeStyle.GetAddressOf());
-
-        const float casingWidth = zoom >= 8 ? 7.0f : 5.0f;
-        const float roadWidth = zoom >= 8 ? 4.0f : 3.0f;
-        const auto drawPass = [&](ID2D1Brush* brush, float width) {
-            for (const RoadDepictionRoute& route : *roadRoutes) {
-                if (IsRoadDepictionHiddenFast(hiddenRoadDepictionIds, route))
-                    continue;
-                if (!RoadRouteIntersectsView(view, route, zoom))
-                    continue;
-
-                const std::vector<GeoPoint>& points = RoadRoutePointsForZoom(route, zoom);
-                for (size_t i = 1; i < points.size(); ++i) {
-                    if (!RoadSegmentIntersectsView(view, points[i - 1], points[i]))
-                        continue;
-
-                    D2D1_POINT_2F a = GeoToScreenForZoom(view, points[i - 1].lat, points[i - 1].lon, zoom);
-                    D2D1_POINT_2F b = GeoToScreenForZoom(view, points[i].lat, points[i].lon, zoom);
-                    rt->DrawLine(a, b, brush, width, roadStrokeStyle.Get());
-                }
-            }
-            };
-
-        // OS Open Roads stores a road as many short link features. Paint every
-        // casing first and every centre second so a link's dark end cap cannot
-        // overwrite the pale centre of the preceding link.
-        drawPass(casingBrush, casingWidth);
-        drawPass(roadBrush, roadWidth);
+            CreateRoundedRoadStrokeStyle(factory.Get(), strokeStyle.GetAddressOf());
+        DrawRoadDepictionStrokes(rt, factory.Get(), roadBrush, casingBrush, strokeStyle.Get(), view,
+            zoom, roadRoutes, hiddenRoadDepictionIds);
     }
 
     void DrawRoadDepictionLines(const ViewState& view)
     {
-        if (!m_rt || !m_showRoadDepictions || !m_roadBrush || !m_roadCasingBrush)
+        if (!m_showRoadDepictions)
             return;
+
+        DrawRoadDepictionStrokes(m_rt.Get(), g_d2dFactory.Get(), m_roadBrush.Get(), m_roadCasingBrush.Get(),
+            m_roadStrokeStyle.Get(), view, m_zoom, m_roadDepictionRoutes, m_normalizedHiddenRoadDepictionIds);
+    }
+
+    static bool ClipRoadLabelSegmentToRect(
+        float ax,
+        float ay,
+        float bx,
+        float by,
+        const D2D1_RECT_F& rect,
+        float& tMin,
+        float& tMax)
+    {
+        tMin = 0.0f;
+        tMax = 1.0f;
+        const float dx = bx - ax;
+        const float dy = by - ay;
+        const auto clip = [&](float p, float q) {
+            if (std::abs(p) <= 1e-6f)
+                return q >= 0.0f;
+
+            const float ratio = q / p;
+            if (p < 0.0f) {
+                if (ratio > tMax)
+                    return false;
+                tMin = MaxValue(tMin, ratio);
+            }
+            else {
+                if (ratio < tMin)
+                    return false;
+                tMax = MinValue(tMax, ratio);
+            }
+            return true;
+        };
+
+        return clip(-dx, ax - rect.left) &&
+            clip(dx, rect.right - ax) &&
+            clip(-dy, ay - rect.top) &&
+            clip(dy, rect.bottom - ay) &&
+            tMin <= tMax;
+    }
+
+    void RebuildRoadLabelGeometryCaches()
+    {
+        // The path used to place a label only changes at the road geometry's
+        // detail thresholds, not at every wheel step or viewport resize.
+        for (int detailZoom : { 7, 10, 13, 14 })
+            BuildRoadLabelGroups(detailZoom, m_roadLabelGroupsByDetail[RoadDepictionDetailLevel(detailZoom)]);
+    }
+
+    void BuildRoadLabelGroups(int detailZoom, std::vector<CachedRoadLabelGroup>& groups)
+    {
+        groups.clear();
         if (!m_roadDepictionRoutes)
             return;
 
-        const float casingWidth = m_zoom >= 8 ? 7.0f : 5.0f;
-        const float roadWidth = m_zoom >= 8 ? 4.0f : 3.0f;
-        const auto drawPass = [&](ID2D1Brush* brush, float width) {
-            for (const RoadDepictionRoute& route : *m_roadDepictionRoutes) {
-                if (IsRoadDepictionHiddenFast(m_normalizedHiddenRoadDepictionIds, route))
-                    continue;
-                if (!RoadRouteIntersectsView(view, route, m_zoom))
-                    continue;
+        std::unordered_map<std::wstring, size_t> groupIndices;
+        groupIndices.reserve(32);
+        groups.reserve(32);
+        const double worldSize = WorldPixelSizeForZoom(0);
+        const double halfWorldSize = worldSize * 0.5;
 
-                const std::vector<GeoPoint>& points = RoadRoutePointsForZoom(route, m_zoom);
-                for (size_t i = 1; i < points.size(); ++i) {
-                    if (!RoadSegmentIntersectsView(view, points[i - 1], points[i]))
-                        continue;
+        for (const RoadDepictionRoute& route : *m_roadDepictionRoutes) {
+            if (IsRoadDepictionHiddenFast(m_normalizedHiddenRoadDepictionIds, route))
+                continue;
 
-                    D2D1_POINT_2F a = GeoToScreen(view, points[i - 1].lat, points[i - 1].lon);
-                    D2D1_POINT_2F b = GeoToScreen(view, points[i].lat, points[i].lon);
-                    m_rt->DrawLine(a, b, brush, width, m_roadStrokeStyle.Get());
+            std::wstring labelKey = !route.normalizedLabel.empty()
+                ? route.normalizedLabel
+                : ToLower(route.label);
+            if (labelKey.empty() || route.label.empty())
+                continue;
+
+            auto inserted = groupIndices.emplace(labelKey, groups.size());
+            if (inserted.second) {
+                CachedRoadLabelGroup group;
+                group.key = labelKey;
+                group.label = route.label;
+                groups.push_back(std::move(group));
+            }
+
+            CachedRoadLabelGroup& group = groups[inserted.first->second];
+            const std::vector<GeoPoint>& points = RoadRoutePointsForZoom(route, detailZoom);
+            if (points.size() < 2)
+                continue;
+            WorldPoint previous = GeoToWorld(points.front().lat, points.front().lon, 0);
+            for (size_t i = 1; i < points.size(); ++i) {
+                const WorldPoint a = previous;
+                WorldPoint b = GeoToWorld(points[i].lat, points[i].lon, 0);
+                previous = b;
+                const double segmentDx = b.x - a.x;
+                if (segmentDx > halfWorldSize)
+                    b.x -= worldSize;
+                else if (segmentDx < -halfWorldSize)
+                    b.x += worldSize;
+
+                if (std::isfinite(a.x) && std::isfinite(a.y) &&
+                    std::isfinite(b.x) && std::isfinite(b.y) &&
+                    (a.x != b.x || a.y != b.y))
+                {
+                    group.segments.push_back({ a, b });
                 }
             }
-            };
+        }
 
-        drawPass(m_roadCasingBrush.Get(), casingWidth);
-        drawPass(m_roadBrush.Get(), roadWidth);
+        groups.erase(
+            std::remove_if(
+                groups.begin(),
+                groups.end(),
+                [](const CachedRoadLabelGroup& group) { return group.segments.empty(); }),
+            groups.end());
+    }
+
+    void DrawRoadLabelPlacement(
+        const CachedRoadLabelPlacement& placement,
+        const D2D1_RECT_F& badgeRect)
+    {
+        if (!m_rt)
+            return;
+
+        const bool motorway = !placement.key.empty() &&
+            (placement.key.front() == L'm' || placement.key.find(L"(m)") != std::wstring::npos);
+        const bool primaryRoad = !placement.key.empty() && placement.key.front() == L'a';
+        ID2D1Brush* fillBrush = motorway
+            ? static_cast<ID2D1Brush*>(m_motorwayRoadLabelBrush.Get())
+            : primaryRoad
+            ? static_cast<ID2D1Brush*>(m_primaryRoadLabelBrush.Get())
+            : static_cast<ID2D1Brush*>(m_otherRoadLabelBrush.Get());
+        if (!fillBrush)
+            fillBrush = m_panelBrush.Get();
+
+        const D2D1_RECT_F shadowRect = D2D1::RectF(
+            badgeRect.left + 1.5f,
+            badgeRect.top + 2.0f,
+            badgeRect.right + 1.5f,
+            badgeRect.bottom + 2.0f);
+        m_rt->FillRoundedRectangle(D2D1::RoundedRect(shadowRect, 4.5f, 4.5f), m_panelBrush.Get());
+        const D2D1_ROUNDED_RECT badge = D2D1::RoundedRect(badgeRect, 4.5f, 4.5f);
+        m_rt->FillRoundedRectangle(badge, fillBrush);
+        m_rt->DrawRoundedRectangle(badge, m_textBrush.Get(), 1.2f);
+        m_rt->DrawTextW(
+            placement.label.c_str(),
+            static_cast<UINT32>(placement.label.size()),
+            m_compactMapLabelTextFormat.Get(),
+            badgeRect,
+            m_textBrush.Get(),
+            D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
 
     void DrawRoadDepictionLabels(const ViewState& view, std::vector<D2D1_RECT_F>& occupiedRects)
     {
-        if (!m_rt || !m_showRoadDepictions || !m_roadLabelTextFormat || !m_textBrush || !m_panelBrush ||
+        if (!m_rt || !m_showRoadDepictions || !m_compactMapLabelTextFormat || !m_textBrush || !m_panelBrush ||
             m_zoom < 7)
             return;
         if (!m_roadDepictionRoutes)
             return;
 
-        struct RoadLabelCandidate
+        auto& cachedGroups = m_roadLabelGroupsByDetail[RoadDepictionDetailLevel(m_zoom)];
+
+        struct LiveRoadLabelCandidate
         {
             D2D1_POINT_2F anchor{};
             float score = 0.0f;
         };
 
-        struct RoadLabelGroup
+        struct LiveRoadLabelGroup
         {
-            std::wstring key;
-            std::wstring label;
-            std::vector<RoadLabelCandidate> candidates;
+            const CachedRoadLabelGroup* cached = nullptr;
+            std::vector<LiveRoadLabelCandidate> candidates;
         };
 
-        constexpr size_t kMaxCandidatesPerRoad = 64;
+        // Segment geometry and text measurements stay cached. Only this compact
+        // nearest-point layout runs while panning, allowing each badge to slide
+        // continuously along its road without rescanning the GeoJSON routes.
+        constexpr size_t kMaxCandidatesPerRoad = 12;
         constexpr float kCandidateSeparationSq = 44.0f * 44.0f;
-        std::vector<RoadLabelGroup> groups;
-        std::unordered_map<std::wstring, size_t> groupIndices;
         const float centreX = static_cast<float>(view.width) * 0.5f;
         const float centreY = static_cast<float>(view.height) * 0.5f;
+        const float badgeHeight = m_zoom >= 10 ? 23.0f : 21.0f;
+        const double currentWorldSize = WorldPixelSizeForZoom(m_zoom);
+        const double halfWorldSize = currentWorldSize * 0.5;
+        const double cachePositionScale = currentWorldSize / WorldPixelSizeForZoom(0);
+        std::vector<LiveRoadLabelGroup> groups;
+        groups.reserve(cachedGroups.size());
 
-        for (const RoadDepictionRoute& route : *m_roadDepictionRoutes) {
-            if (IsRoadDepictionHiddenFast(m_normalizedHiddenRoadDepictionIds, route))
+        for (CachedRoadLabelGroup& cachedGroup : cachedGroups) {
+            if (cachedGroup.badgeWidth <= 0.0f) {
+                cachedGroup.badgeWidth = ClampValue(
+                    MeasureMapTextWidth(cachedGroup.label, m_compactMapLabelTextFormat.Get(), 4000.0f) + 16.0f,
+                    32.0f, 118.0f);
+            }
+            const float halfBadgeWidth = cachedGroup.badgeWidth * 0.5f;
+            const float halfBadgeHeight = badgeHeight * 0.5f;
+            const D2D1_RECT_F safeAnchorRect = D2D1::RectF(
+                halfBadgeWidth + 4.0f,
+                halfBadgeHeight + 4.0f,
+                static_cast<float>(view.width) - halfBadgeWidth - 4.0f,
+                static_cast<float>(view.height) - halfBadgeHeight - 4.0f);
+            if (safeAnchorRect.right <= safeAnchorRect.left ||
+                safeAnchorRect.bottom <= safeAnchorRect.top)
+            {
                 continue;
-            if (!RoadRouteIntersectsView(view, route, m_zoom))
-                continue;
+            }
 
-            std::wstring labelKey = !route.normalizedLabel.empty() ? route.normalizedLabel : ToLower(route.label);
-            if (labelKey.empty() || route.label.empty())
-                continue;
+            LiveRoadLabelGroup group;
+            group.cached = &cachedGroup;
+            group.candidates.reserve(kMaxCandidatesPerRoad);
 
-            auto inserted = groupIndices.emplace(labelKey, groups.size());
-            if (inserted.second)
-                groups.push_back({ labelKey, route.label, {} });
-            RoadLabelGroup& group = groups[inserted.first->second];
+            for (const CachedRoadLabelSegment& segment : cachedGroup.segments) {
+                const double scaledAxWorld = segment.a.x * cachePositionScale;
+                double axDelta = scaledAxWorld - view.centerWorld.x;
+                if (axDelta > halfWorldSize)
+                    axDelta -= currentWorldSize;
+                else if (axDelta < -halfWorldSize)
+                    axDelta += currentWorldSize;
 
-            const std::vector<GeoPoint>& points = RoadRoutePointsForZoom(route, m_zoom);
-            for (size_t i = 1; i < points.size(); ++i) {
-                if (!RoadSegmentIntersectsView(view, points[i - 1], points[i]))
-                    continue;
+                const float ax = centreX + static_cast<float>(axDelta);
+                const float ay = centreY + static_cast<float>(
+                    segment.a.y * cachePositionScale - view.centerWorld.y);
+                const float bx = ax + static_cast<float>(
+                    (segment.b.x - segment.a.x) * cachePositionScale);
+                const float by = ay + static_cast<float>(
+                    (segment.b.y - segment.a.y) * cachePositionScale);
 
-                const D2D1_POINT_2F a = GeoToScreen(view, points[i - 1].lat, points[i - 1].lon);
-                const D2D1_POINT_2F b = GeoToScreen(view, points[i].lat, points[i].lon);
-                const D2D1_POINT_2F anchor = D2D1::Point2F((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-                if (anchor.x < 12.0f || anchor.y < 12.0f ||
-                    anchor.x > static_cast<float>(view.width) - 12.0f ||
-                    anchor.y > static_cast<float>(view.height) - 12.0f)
+                float tMin = 0.0f;
+                float tMax = 1.0f;
+                if (!ClipRoadLabelSegmentToRect(
+                    ax, ay, bx, by, safeAnchorRect, tMin, tMax))
                 {
                     continue;
                 }
 
-                const float dx = anchor.x - centreX;
-                const float dy = anchor.y - centreY;
-                const float segmentDx = b.x - a.x;
-                const float segmentDy = b.y - a.y;
+                const float segmentDx = bx - ax;
+                const float segmentDy = by - ay;
                 const float segmentLengthSq = segmentDx * segmentDx + segmentDy * segmentDy;
-                const float score = dx * dx + dy * dy - MinValue(segmentLengthSq, 2500.0f) * 0.12f;
+                if (segmentLengthSq <= 1e-5f)
+                    continue;
 
-                bool merged = false;
-                for (RoadLabelCandidate& existing : group.candidates) {
-                    const float candidateDx = existing.anchor.x - anchor.x;
-                    const float candidateDy = existing.anchor.y - anchor.y;
-                    if (candidateDx * candidateDx + candidateDy * candidateDy < kCandidateSeparationSq) {
-                        if (score < existing.score)
-                            existing = { anchor, score };
-                        merged = true;
-                        break;
+                const float visibleFraction = tMax - tMin;
+                const float visibleLengthSq = segmentLengthSq * visibleFraction * visibleFraction;
+                const float lengthBonus = MinValue(visibleLengthSq, 2500.0f) * 0.12f;
+                const float projectedT = ClampValue(
+                    ((centreX - ax) * segmentDx + (centreY - ay) * segmentDy) /
+                        segmentLengthSq,
+                    tMin,
+                    tMax);
+
+                const auto considerCandidate = [&](float t) {
+                    const D2D1_POINT_2F anchor = D2D1::Point2F(
+                        ax + segmentDx * t,
+                        ay + segmentDy * t);
+                    const float dx = anchor.x - centreX;
+                    const float dy = anchor.y - centreY;
+                    const float score = dx * dx + dy * dy - lengthBonus;
+
+                    for (LiveRoadLabelCandidate& existing : group.candidates) {
+                        const float candidateDx = existing.anchor.x - anchor.x;
+                        const float candidateDy = existing.anchor.y - anchor.y;
+                        if (candidateDx * candidateDx + candidateDy * candidateDy < kCandidateSeparationSq) {
+                            if (score < existing.score)
+                                existing = { anchor, score };
+                            return;
+                        }
                     }
-                }
-                if (merged)
-                    continue;
 
-                if (group.candidates.size() < kMaxCandidatesPerRoad) {
-                    group.candidates.push_back({ anchor, score });
-                    continue;
-                }
+                    if (group.candidates.size() < kMaxCandidatesPerRoad) {
+                        group.candidates.push_back({ anchor, score });
+                        return;
+                    }
 
-                auto worst = std::max_element(
-                    group.candidates.begin(),
-                    group.candidates.end(),
-                    [](const RoadLabelCandidate& left, const RoadLabelCandidate& right) {
-                        return left.score < right.score;
-                    });
-                if (worst != group.candidates.end() && score < worst->score)
-                    *worst = { anchor, score };
+                    auto worst = std::max_element(
+                        group.candidates.begin(),
+                        group.candidates.end(),
+                        [](const LiveRoadLabelCandidate& left, const LiveRoadLabelCandidate& right) {
+                            return left.score < right.score;
+                        });
+                    if (worst != group.candidates.end() && score < worst->score)
+                        *worst = { anchor, score };
+                };
+
+                considerCandidate(projectedT);
+                if (visibleLengthSq >= kCandidateSeparationSq) {
+                    considerCandidate(tMin);
+                    considerCandidate(tMax);
+                }
             }
-        }
 
-        for (RoadLabelGroup& group : groups) {
+            if (group.candidates.empty())
+                continue;
             std::sort(
                 group.candidates.begin(),
                 group.candidates.end(),
-                [](const RoadLabelCandidate& left, const RoadLabelCandidate& right) {
+                [](const LiveRoadLabelCandidate& left, const LiveRoadLabelCandidate& right) {
                     return left.score < right.score;
                 });
+            groups.push_back(std::move(group));
         }
-        std::sort(
+
+        std::stable_sort(
             groups.begin(),
             groups.end(),
-            [](const RoadLabelGroup& left, const RoadLabelGroup& right) {
-                if (left.candidates.empty())
-                    return false;
-                if (right.candidates.empty())
-                    return true;
-                return left.candidates.front().score < right.candidates.front().score;
+            [](const LiveRoadLabelGroup& left, const LiveRoadLabelGroup& right) {
+                if (left.candidates.front().score != right.candidates.front().score)
+                    return left.candidates.front().score < right.candidates.front().score;
+                return left.cached->key < right.cached->key;
             });
 
         occupiedRects.reserve(occupiedRects.size() + groups.size());
-        const float badgeHeight = m_zoom >= 10 ? 23.0f : 21.0f;
-        for (const RoadLabelGroup& group : groups) {
-            if (group.candidates.empty())
-                continue;
-
-            const float textWidth = MeasureMapTextWidth(group.label, m_roadLabelTextFormat.Get(), 4000.0f);
-            const float badgeWidth = ClampValue(textWidth + 16.0f, 32.0f, 118.0f);
+        for (const LiveRoadLabelGroup& group : groups) {
+            const float badgeWidth = group.cached->badgeWidth;
             D2D1_RECT_F badgeRect{};
+            D2D1_RECT_F collisionRect{};
             bool foundPlacement = false;
-            for (const RoadLabelCandidate& candidate : group.candidates) {
+            for (const LiveRoadLabelCandidate& candidate : group.candidates) {
                 badgeRect = D2D1::RectF(
                     candidate.anchor.x - badgeWidth * 0.5f,
                     candidate.anchor.y - badgeHeight * 0.5f,
                     candidate.anchor.x + badgeWidth * 0.5f,
                     candidate.anchor.y + badgeHeight * 0.5f);
-                badgeRect = ClampRectToView(badgeRect, view);
-
-                const D2D1_RECT_F collisionRect = D2D1::RectF(
+                collisionRect = D2D1::RectF(
                     badgeRect.left - 4.0f,
                     badgeRect.top - 4.0f,
                     badgeRect.right + 4.0f,
@@ -9025,7 +10519,6 @@ private:
                     occupiedRects.end(),
                     [&](const D2D1_RECT_F& occupied) { return RectsIntersect(collisionRect, occupied); });
                 if (!collides) {
-                    occupiedRects.push_back(collisionRect);
                     foundPlacement = true;
                     break;
                 }
@@ -9033,32 +10526,13 @@ private:
             if (!foundPlacement)
                 continue;
 
-            const bool motorway = group.key.front() == L'm' || group.key.find(L"(m)") != std::wstring::npos;
-            const bool primaryRoad = group.key.front() == L'a';
-            ID2D1Brush* fillBrush = motorway
-                ? static_cast<ID2D1Brush*>(m_motorwayRoadLabelBrush.Get())
-                : primaryRoad
-                ? static_cast<ID2D1Brush*>(m_primaryRoadLabelBrush.Get())
-                : static_cast<ID2D1Brush*>(m_otherRoadLabelBrush.Get());
-            if (!fillBrush)
-                fillBrush = m_panelBrush.Get();
-
-            const D2D1_RECT_F shadowRect = D2D1::RectF(
-                badgeRect.left + 1.5f,
-                badgeRect.top + 2.0f,
-                badgeRect.right + 1.5f,
-                badgeRect.bottom + 2.0f);
-            m_rt->FillRoundedRectangle(D2D1::RoundedRect(shadowRect, 4.5f, 4.5f), m_panelBrush.Get());
-            const D2D1_ROUNDED_RECT badge = D2D1::RoundedRect(badgeRect, 4.5f, 4.5f);
-            m_rt->FillRoundedRectangle(badge, fillBrush);
-            m_rt->DrawRoundedRectangle(badge, m_textBrush.Get(), 1.2f);
-            m_rt->DrawTextW(
-                group.label.c_str(),
-                static_cast<UINT32>(group.label.size()),
-                m_roadLabelTextFormat.Get(),
-                badgeRect,
-                m_textBrush.Get(),
-                D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            CachedRoadLabelPlacement placement;
+            placement.key = group.cached->key;
+            placement.label = group.cached->label;
+            placement.badgeRect = badgeRect;
+            placement.collisionRect = collisionRect;
+            occupiedRects.push_back(collisionRect);
+            DrawRoadLabelPlacement(placement, placement.badgeRect);
         }
     }
 
@@ -9088,7 +10562,8 @@ private:
         const int width = view.width;
         const int height = view.height;
 
-        for (const CityAnchor& city : cities) {
+        for (size_t cityIndex = 0; cityIndex < _countof(cities); ++cityIndex) {
+            const CityAnchor& city = cities[cityIndex];
             if (!IsGeoPointInView(view, city.point.lat, city.point.lon))
                 continue;
 
@@ -9099,8 +10574,13 @@ private:
             if (m_zoom >= 6 && m_areaLabelTextFormat) {
                 const std::wstring label(city.name);
                 const float labelHeight = 20.0f;
+                float& cachedTextWidth = m_cityLabelTextWidths[cityIndex];
+                if (cachedTextWidth <= 0.0f) {
+                    cachedTextWidth = MeasureMapTextWidth(
+                        label, m_areaLabelTextFormat.Get(), 4000.0f);
+                }
                 const float labelWidth = ClampValue(
-                    MeasureMapTextWidth(label, m_areaLabelTextFormat.Get(), 4000.0f) + 16.0f,
+                    cachedTextWidth + 16.0f,
                     46.0f,
                     132.0f);
                 constexpr float markerGap = 11.0f;
@@ -9461,20 +10941,46 @@ private:
         }
     }
 
-    void TraceSlowPaintStage(const wchar_t* stage, ULONGLONG elapsedMs, bool interactive) const
+    void TraceSlowPaintStage(const wchar_t* stage, double elapsedMs, bool interactive)
     {
-        if (elapsedMs < 80)
+        static const double thresholdMs = []() -> double {
+            wchar_t configured[16]{};
+            const DWORD length = GetEnvironmentVariableW(
+                L"ERC_MAP_TRACE_PAINT_MS",
+                configured,
+                static_cast<DWORD>(_countof(configured)));
+            if (length > 0 && length < _countof(configured)) {
+                const int parsed = _wtoi(configured);
+                if (parsed > 0)
+                    return static_cast<double>(parsed);
+            }
+            return 80.0;
+            }();
+
+        if (elapsedMs < thresholdMs)
             return;
 
         wchar_t buffer[256]{};
         swprintf_s(
             buffer,
-            L"ERC Tools map slow paint: %s took %llu ms (zoom=%d, world=%d, interactive=%d)\n",
+            L"ERC Tools map slow paint: %s took %.3f ms (zoom=%d, world=%d, interactive=%d)\n",
             stage,
-            static_cast<unsigned long long>(elapsedMs),
+            elapsedMs,
             m_zoom,
             m_displayWorldMap ? 1 : 0,
             interactive ? 1 : 0);
+
+        // Low-threshold profiling can produce several stage records per frame.
+        // Send those records to the debugger as one message after TotalPaint has
+        // been measured so the debug channel itself cannot inflate stage timing.
+        if (thresholdMs < 80.0) {
+            m_diagnosticPaintTrace += buffer;
+            if (wcscmp(stage, L"TotalPaint") == 0) {
+                OutputDebugStringW(m_diagnosticPaintTrace.c_str());
+                m_diagnosticPaintTrace.clear();
+            }
+            return;
+        }
         OutputDebugStringW(buffer);
     }
 
@@ -9686,12 +11192,39 @@ private:
         rt->SetTransform(oldTransform);
     }
 
+    static void DrawWorkerWeatherWarningPolygon(
+        ID2D1RenderTarget* rt,
+        ID2D1Factory* factory,
+        ID2D1Brush* fillBrush,
+        ID2D1Brush* strokeBrush,
+        const WeatherWarningPolygon& polygon,
+        const ViewState& view,
+        int zoom)
+    {
+        if (!rt || !fillBrush || !strokeBrush)
+            return;
+
+        CachedWeatherWarningPolygon projected;
+        projected.vertices.reserve(polygon.exterior.size());
+        projected.geometry = BuildWeatherWarningPolygonGeometry(factory, polygon,
+            [&](const GeoPoint& point, bool) {
+                return GeoToScreenForZoom(view, point.lat, point.lon, zoom);
+            }, projected.vertices, &projected.ringEnds);
+        if (!projected.geometry || FAILED(projected.geometry->GetBounds(nullptr, &projected.localBounds)))
+            return;
+
+        rt->SetTransform(D2D1::IdentityMatrix());
+        DrawPreparedWeatherWarningPath(rt, factory, projected, D2D1::IdentityMatrix(), fillBrush, strokeBrush, 1.3f,
+            D2D1::RectF(0.0f, 0.0f, static_cast<float>(view.width), static_cast<float>(view.height)));
+    }
+
     static std::unique_ptr<SceneCacheBuildResult> RenderSceneCacheOnWorker(std::unique_ptr<SceneCacheBuildRequest> request)
     {
         auto result = std::make_unique<SceneCacheBuildResult>();
         if (!request)
             return result;
 
+        result->generation = request->generation;
         result->zoom = request->zoom;
         result->cacheWidth = request->cacheWidth;
         result->cacheHeight = request->cacheHeight;
@@ -9734,11 +11267,11 @@ private:
                         ComPtr<ID2D1SolidColorBrush> strokeBrush;
                         ComPtr<ID2D1SolidColorBrush> roadBrush;
                         ComPtr<ID2D1SolidColorBrush> roadCasingBrush;
-                        rt->CreateSolidColorBrush(D2D1::ColorF(0.30f, 0.55f, 0.25f, 0.18f), &fillBrush);
-                        rt->CreateSolidColorBrush(D2D1::ColorF(0.12f, 0.28f, 0.12f, 0.92f), &strokeBrush);
+                        rt->CreateSolidColorBrush(request->colours.land.D2DColour(), &fillBrush);
+                        rt->CreateSolidColorBrush(request->colours.boundaries.D2DColour(), &strokeBrush);
                         if (request->includeRoadDepictions) {
-                            rt->CreateSolidColorBrush(D2D1::ColorF(0.96f, 0.97f, 0.84f, 0.88f), &roadBrush);
-                            rt->CreateSolidColorBrush(D2D1::ColorF(0.11f, 0.19f, 0.24f, 0.70f), &roadCasingBrush);
+                            rt->CreateSolidColorBrush(request->colours.roads.D2DColour(), &roadBrush);
+                            rt->CreateSolidColorBrush(request->colours.roadOutline.D2DColour(), &roadCasingBrush);
                         }
 
                         rt->BeginDraw();
@@ -9851,11 +11384,11 @@ private:
                         ComPtr<ID2D1SolidColorBrush> strokeBrush;
                         ComPtr<ID2D1SolidColorBrush> roadBrush;
                         ComPtr<ID2D1SolidColorBrush> roadCasingBrush;
-                        rt->CreateSolidColorBrush(D2D1::ColorF(0.30f, 0.55f, 0.25f, 0.18f), &fillBrush);
-                        rt->CreateSolidColorBrush(D2D1::ColorF(0.12f, 0.28f, 0.12f, 0.92f), &strokeBrush);
+                        rt->CreateSolidColorBrush(request->colours.land.D2DColour(), &fillBrush);
+                        rt->CreateSolidColorBrush(request->colours.boundaries.D2DColour(), &strokeBrush);
                         if (request->includeRoadDepictions) {
-                            rt->CreateSolidColorBrush(D2D1::ColorF(0.96f, 0.97f, 0.84f, 0.88f), &roadBrush);
-                            rt->CreateSolidColorBrush(D2D1::ColorF(0.11f, 0.19f, 0.24f, 0.70f), &roadCasingBrush);
+                            rt->CreateSolidColorBrush(request->colours.roads.D2DColour(), &roadBrush);
+                            rt->CreateSolidColorBrush(request->colours.roadOutline.D2DColour(), &roadCasingBrush);
                         }
 
                         rt->BeginDraw();
@@ -9924,9 +11457,136 @@ private:
         return result;
     }
 
+    static std::unique_ptr<WeatherWarningTileBuildResult> RenderWeatherWarningTileOnWorker(
+        std::unique_ptr<WeatherWarningTileBuildRequest> request)
+    {
+        auto result = std::make_unique<WeatherWarningTileBuildResult>();
+        if (!request)
+            return result;
+
+        result->key = request->key;
+        result->generation = request->generation;
+        result->tileSize = request->tileSize;
+        if (!request->warnings || request->warnings->empty())
+            return result;
+
+        const HRESULT coHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        const bool coInitialized = SUCCEEDED(coHr);
+
+        ComPtr<ID2D1Factory> factory;
+        HRESULT hr = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, IID_PPV_ARGS(&factory));
+        if (SUCCEEDED(hr)) {
+            ComPtr<IWICImagingFactory> wicFactory;
+            hr = CoCreateInstance(
+                CLSID_WICImagingFactory,
+                nullptr,
+                CLSCTX_INPROC_SERVER,
+                IID_PPV_ARGS(&wicFactory));
+            if (SUCCEEDED(hr) && wicFactory) {
+                ComPtr<IWICBitmap> wicBitmap;
+                hr = wicFactory->CreateBitmap(
+                    static_cast<UINT>(request->tileSize),
+                    static_cast<UINT>(request->tileSize),
+                    GUID_WICPixelFormat32bppPBGRA,
+                    WICBitmapCacheOnLoad,
+                    &wicBitmap);
+                if (SUCCEEDED(hr) && wicBitmap) {
+                    const D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(
+                        D2D1_RENDER_TARGET_TYPE_DEFAULT,
+                        D2D1::PixelFormat(
+                            DXGI_FORMAT_B8G8R8A8_UNORM,
+                            D2D1_ALPHA_MODE_PREMULTIPLIED),
+                        96.0f,
+                        96.0f);
+
+                    ComPtr<ID2D1RenderTarget> rt;
+                    hr = factory->CreateWicBitmapRenderTarget(wicBitmap.Get(), props, &rt);
+                    if (SUCCEEDED(hr) && rt) {
+                        std::array<ComPtr<ID2D1SolidColorBrush>, 3> fillBrushes;
+                        std::array<ComPtr<ID2D1SolidColorBrush>, 3> strokeBrushes;
+                        rt->CreateSolidColorBrush(
+                            D2D1::ColorF(0.98f, 0.80f, 0.10f, 0.18f),
+                            &fillBrushes[static_cast<size_t>(WeatherWarningColourClass::Yellow)]);
+                        rt->CreateSolidColorBrush(
+                            D2D1::ColorF(0.95f, 0.62f, 0.18f, 0.18f),
+                            &fillBrushes[static_cast<size_t>(WeatherWarningColourClass::Amber)]);
+                        rt->CreateSolidColorBrush(
+                            D2D1::ColorF(0.85f, 0.10f, 0.10f, 0.17f),
+                            &fillBrushes[static_cast<size_t>(WeatherWarningColourClass::Red)]);
+                        rt->CreateSolidColorBrush(
+                            D2D1::ColorF(0.98f, 0.80f, 0.10f, 0.96f),
+                            &strokeBrushes[static_cast<size_t>(WeatherWarningColourClass::Yellow)]);
+                        rt->CreateSolidColorBrush(
+                            D2D1::ColorF(0.95f, 0.62f, 0.18f, 0.95f),
+                            &strokeBrushes[static_cast<size_t>(WeatherWarningColourClass::Amber)]);
+                        rt->CreateSolidColorBrush(
+                            D2D1::ColorF(0.85f, 0.10f, 0.10f, 0.95f),
+                            &strokeBrushes[static_cast<size_t>(WeatherWarningColourClass::Red)]);
+
+                        rt->BeginDraw();
+                        rt->SetTransform(D2D1::IdentityMatrix());
+                        rt->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
+                        for (const WeatherWarningTileSnapshot& warning : *request->warnings) {
+                            if (warning.maxLat < request->view.minLat ||
+                                warning.minLat > request->view.maxLat ||
+                                (warning.maxLon - warning.minLon < 180.0 &&
+                                 !LongitudeRangesIntersect(request->view, warning.minLon, warning.maxLon)))
+                                continue;
+                            const size_t colourIndex = static_cast<size_t>(warning.colour);
+                            DrawWorkerWeatherWarningPolygon(
+                                rt.Get(),
+                                factory.Get(),
+                                fillBrushes[colourIndex].Get(),
+                                strokeBrushes[colourIndex].Get(),
+                                warning.polygon,
+                                request->view,
+                                request->key.z);
+                        }
+
+                        hr = rt->EndDraw();
+                        if (SUCCEEDED(hr)) {
+                            WICRect rect{};
+                            rect.Width = request->tileSize;
+                            rect.Height = request->tileSize;
+                            ComPtr<IWICBitmapLock> lock;
+                            hr = wicBitmap->Lock(&rect, WICBitmapLockRead, &lock);
+                            if (SUCCEEDED(hr) && lock) {
+                                UINT stride = 0;
+                                UINT dataSize = 0;
+                                BYTE* data = nullptr;
+                                hr = lock->GetStride(&stride);
+                                if (SUCCEEDED(hr))
+                                    hr = lock->GetDataPointer(&dataSize, &data);
+                                if (SUCCEEDED(hr) && data &&
+                                    stride >= static_cast<UINT>(request->tileSize * 4))
+                                {
+                                    const size_t rowBytes = static_cast<size_t>(request->tileSize) * 4;
+                                    result->pixels.resize(rowBytes * static_cast<size_t>(request->tileSize));
+                                    for (int y = 0; y < request->tileSize; ++y) {
+                                        std::memcpy(
+                                            result->pixels.data() + rowBytes * static_cast<size_t>(y),
+                                            data + static_cast<size_t>(stride) * static_cast<size_t>(y),
+                                            rowBytes);
+                                    }
+                                    result->success = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (coInitialized)
+            CoUninitialize();
+        return result;
+    }
+
     std::unique_ptr<SceneCacheBuildRequest> BuildAsyncSceneCacheRequest(const ViewState& view)
     {
         auto request = std::make_unique<SceneCacheBuildRequest>();
+        request->generation = m_sceneTileGeneration;
+        request->colours = m_mapColours;
         request->zoom = m_zoom;
         request->cacheWidth = MaxValue(1, view.width + kSceneCachePanMarginPixels * 2);
         request->cacheHeight = MaxValue(1, view.height + kSceneCachePanMarginPixels * 2);
@@ -9947,7 +11607,7 @@ private:
                 if (!RingIntersectsView(ring, request->boundaryView))
                     continue;
 
-                BoundaryLod* lod = WorldBoundaryLodForZoom(ring);
+                BoundaryLod* lod = WorldBoundaryLodForZoom(ring, request->zoom);
                 BoundaryRenderSource source = (lod && lod->points.size() >= 3)
                     ? MakeBoundaryRenderSource(*lod)
                     : MakeBoundaryRenderSource(ring);
@@ -9974,15 +11634,20 @@ private:
 
     std::vector<SceneTileDrawItem> BuildSceneTileDrawItems(const ViewState& view, int marginTiles) const
     {
+        return BuildSceneTileDrawItemsForZoom(view, marginTiles, m_zoom);
+    }
+
+    std::vector<SceneTileDrawItem> BuildSceneTileDrawItemsForZoom(const ViewState& view, int marginTiles, int zoom) const
+    {
         std::vector<SceneTileDrawItem> items;
-        if (!HasSceneTileSources() || m_zoom < 0)
+        if (!HasSceneTileSources() || zoom < 0)
             return items;
 
         const double viewLeft = view.centerWorld.x - view.width * 0.5;
         const double viewRight = view.centerWorld.x + view.width * 0.5;
         const double viewTop = view.centerWorld.y - view.height * 0.5;
         const double viewBottom = view.centerWorld.y + view.height * 0.5;
-        const int tileCount = SceneTileCountForZoom(m_zoom);
+        const int tileCount = SceneTileCountForZoom(zoom);
         const int xStart = static_cast<int>(std::floor(viewLeft / kSceneTileSize)) - marginTiles;
         const int xEnd = static_cast<int>(std::floor((viewRight - 0.001) / kSceneTileSize)) + marginTiles;
         const int yStart = ClampValue(static_cast<int>(std::floor(viewTop / kSceneTileSize)) - marginTiles, 0, tileCount - 1);
@@ -9999,8 +11664,8 @@ private:
                 item.drawTileX = x;
                 item.drawTileY = y;
                 item.key = SceneTileKey{
-                    m_zoom,
-                    NormalizeSceneTileX(x, m_zoom),
+                    zoom,
+                    NormalizeSceneTileX(x, zoom),
                     y,
                     m_displayWorldMap,
                     m_displayWorldMap || m_showIreland
@@ -10052,6 +11717,138 @@ private:
         return true;
     }
 
+    SceneTileEntry* FindReadySceneTile(const SceneTileKey& key)
+    {
+        auto it = m_sceneTiles.find(key);
+        if (it == m_sceneTiles.end() || !it->second.bitmap)
+            return nullptr;
+        return &it->second;
+    }
+
+    bool HasFallbackSceneTile(const SceneTileKey& key)
+    {
+        if (key.z < kMaxZoom) {
+            const int childZoom = key.z + 1;
+            bool allChildrenReady = true;
+            for (int childY = 0; childY < 2 && allChildrenReady; ++childY) {
+                for (int childX = 0; childX < 2; ++childX) {
+                    const SceneTileKey childKey{
+                        childZoom,
+                        NormalizeSceneTileX(key.x * 2 + childX, childZoom),
+                        key.y * 2 + childY,
+                        key.world,
+                        key.irelandVisible
+                    };
+                    if (!FindReadySceneTile(childKey)) {
+                        allChildrenReady = false;
+                        break;
+                    }
+                }
+            }
+            if (allChildrenReady)
+                return true;
+        }
+
+        if (key.z > kMinZoom) {
+            const int parentZoom = key.z - 1;
+            const SceneTileKey parentKey{
+                parentZoom,
+                NormalizeSceneTileX(key.x / 2, parentZoom),
+                key.y / 2,
+                key.world,
+                key.irelandVisible
+            };
+            if (FindReadySceneTile(parentKey))
+                return true;
+        }
+
+        return false;
+    }
+
+    bool DrawFallbackSceneTile(
+        const SceneTileKey& key,
+        const D2D1_RECT_F& destination,
+        ULONGLONG useTime)
+    {
+        if (!m_rt)
+            return false;
+
+        if (key.z < kMaxZoom) {
+            const int childZoom = key.z + 1;
+            std::array<SceneTileEntry*, 4> children{};
+            bool allChildrenReady = true;
+            for (int childY = 0; childY < 2 && allChildrenReady; ++childY) {
+                for (int childX = 0; childX < 2; ++childX) {
+                    const SceneTileKey childKey{
+                        childZoom,
+                        NormalizeSceneTileX(key.x * 2 + childX, childZoom),
+                        key.y * 2 + childY,
+                        key.world,
+                        key.irelandVisible
+                    };
+                    SceneTileEntry* child = FindReadySceneTile(childKey);
+                    children[static_cast<size_t>(childY * 2 + childX)] = child;
+                    if (!child) {
+                        allChildrenReady = false;
+                        break;
+                    }
+                }
+            }
+
+            if (allChildrenReady) {
+                const float midX = (destination.left + destination.right) * 0.5f;
+                const float midY = (destination.top + destination.bottom) * 0.5f;
+                const D2D1_RECT_F childDestinations[] = {
+                    D2D1::RectF(destination.left, destination.top, midX, midY),
+                    D2D1::RectF(midX, destination.top, destination.right, midY),
+                    D2D1::RectF(destination.left, midY, midX, destination.bottom),
+                    D2D1::RectF(midX, midY, destination.right, destination.bottom)
+                };
+                for (size_t i = 0; i < children.size(); ++i) {
+                    children[i]->lastUsedMs = useTime;
+                    m_rt->DrawBitmap(
+                        children[i]->bitmap.Get(),
+                        childDestinations[i],
+                        1.0f,
+                        D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+                }
+                return true;
+            }
+        }
+
+        if (key.z <= kMinZoom)
+            return false;
+
+        const int parentZoom = key.z - 1;
+        const SceneTileKey parentKey{
+            parentZoom,
+            NormalizeSceneTileX(key.x / 2, parentZoom),
+            key.y / 2,
+            key.world,
+            key.irelandVisible
+        };
+        SceneTileEntry* parent = FindReadySceneTile(parentKey);
+        if (!parent)
+            return false;
+
+        parent->lastUsedMs = useTime;
+        const float sourceSize = static_cast<float>(kSceneTileSize) * 0.5f;
+        const int sourceX = key.x & 1;
+        const int sourceY = key.y & 1;
+        const D2D1_RECT_F source = D2D1::RectF(
+            sourceX * sourceSize,
+            sourceY * sourceSize,
+            (sourceX + 1) * sourceSize,
+            (sourceY + 1) * sourceSize);
+        m_rt->DrawBitmap(
+            parent->bitmap.Get(),
+            destination,
+            1.0f,
+            D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+            source);
+        return true;
+    }
+
     bool DrawSceneTileCache(
         const ViewState& view,
         bool requireComplete = true,
@@ -10070,21 +11867,35 @@ private:
         if (items.empty())
             return false;
 
+        // Do not draw a partially-ready cache and then paint the live geography
+        // over it. That double-composited individual tiles for one frame and was
+        // the source of the brief dark/light flash while changing zoom levels.
+        if (requireComplete) {
+            for (const SceneTileDrawItem& item : items) {
+                if (!FindReadySceneTile(item.key) && !HasFallbackSceneTile(item.key))
+                    return false;
+            }
+        }
+
         const ULONGLONG now = GetTickCount64();
         bool allReady = true;
         bool anyDrawn = false;
+        bool allCovered = true;
         for (const SceneTileDrawItem& item : items) {
-            auto it = m_sceneTiles.find(item.key);
-            if (it == m_sceneTiles.end() || !it->second.bitmap) {
+            SceneTileEntry* entry = FindReadySceneTile(item.key);
+            if (!entry) {
                 allReady = false;
-                if (requireComplete)
-                    return false;
+                if (DrawFallbackSceneTile(item.key, item.dest, now)) {
+                    anyDrawn = true;
+                    continue;
+                }
+                allCovered = false;
                 continue;
             }
 
-            it->second.lastUsedMs = now;
+            entry->lastUsedMs = now;
             m_rt->DrawBitmap(
-                it->second.bitmap.Get(),
+                entry->bitmap.Get(),
                 item.dest,
                 1.0f,
                 D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
@@ -10097,8 +11908,216 @@ private:
             *anyDrawnOut = anyDrawn;
 
         if (requireComplete)
-            return allReady;
+            return allCovered && anyDrawn;
         return anyDrawn;
+    }
+
+    bool DrawWeatherWarningTileCache(const ViewState& view)
+    {
+        if (!m_rt || !CanUseWeatherWarningTileCache())
+            return false;
+
+        const std::vector<SceneTileDrawItem> items = BuildSceneTileDrawItems(view, 0);
+        if (items.empty())
+            return false;
+        for (const SceneTileDrawItem& item : items) {
+            auto it = m_weatherWarningTiles.find(item.key);
+            if (it == m_weatherWarningTiles.end() || !it->second.bitmap)
+                return false;
+        }
+
+        const ULONGLONG now = GetTickCount64();
+        for (const SceneTileDrawItem& item : items) {
+            SceneTileEntry& entry = m_weatherWarningTiles[item.key];
+            entry.lastUsedMs = now;
+            m_rt->DrawBitmap(
+                entry.bitmap.Get(),
+                item.dest,
+                1.0f,
+                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        }
+        return true;
+    }
+
+    std::unique_ptr<WeatherWarningTileBuildRequest> BuildWeatherWarningTileRequest(
+        const SceneTileKey& key)
+    {
+        if (!CanUseWeatherWarningTileCache())
+            return nullptr;
+
+        auto request = std::make_unique<WeatherWarningTileBuildRequest>();
+        request->key = key;
+        request->generation = m_weatherWarningTileGeneration;
+        request->tileSize = kSceneTileSize;
+        request->warnings = m_weatherWarningTileSnapshots;
+
+        const double tileLeft = static_cast<double>(key.x) * kSceneTileSize;
+        const double tileTop = static_cast<double>(key.y) * kSceneTileSize;
+        request->tileCenterWorld = {
+            tileLeft + kSceneTileSize * 0.5,
+            tileTop + kSceneTileSize * 0.5
+        };
+        request->view = BuildViewStateFromCenter(
+            kSceneTileSize,
+            kSceneTileSize,
+            key.z,
+            request->tileCenterWorld,
+            8.0);
+        return request;
+    }
+
+    void QueueVisibleWeatherWarningTiles(const ViewState& view)
+    {
+        if (!CanUseWeatherWarningTileCache())
+            return;
+
+        std::vector<SceneTileDrawItem> items =
+            BuildSceneTileDrawItems(view, kSceneTilePrefetchMarginTiles);
+        if (items.empty())
+            return;
+
+        const D2D1_RECT_F viewport = D2D1::RectF(
+            0.0f,
+            0.0f,
+            static_cast<float>(view.width),
+            static_cast<float>(view.height));
+        const float centerX = static_cast<float>(view.width) * 0.5f;
+        const float centerY = static_cast<float>(view.height) * 0.5f;
+        std::sort(items.begin(), items.end(), [viewport, centerX, centerY](const auto& a, const auto& b) {
+            const float aArea = RectIntersectionArea(a.dest, viewport);
+            const float bArea = RectIntersectionArea(b.dest, viewport);
+            if (std::abs(aArea - bArea) > 0.5f)
+                return aArea > bArea;
+            return RectCenterDistanceSq(a.dest, centerX, centerY) <
+                RectCenterDistanceSq(b.dest, centerX, centerY);
+            });
+
+        const ULONGLONG now = GetTickCount64();
+        int requested = 0;
+        std::unordered_set<SceneTileKey, SceneTileKeyHash> seen;
+        for (const SceneTileDrawItem& item : items) {
+            if (!seen.insert(item.key).second)
+                continue;
+
+            SceneTileEntry& entry = m_weatherWarningTiles[item.key];
+            entry.lastUsedMs = now;
+            if (entry.bitmap || entry.loading)
+                continue;
+            if (entry.failed && now < entry.lastAttemptMs + 2500)
+                continue;
+            if (m_weatherWarningTileBuildsInFlight >= kMaxWeatherWarningTileBuildsInFlight ||
+                requested >= kMaxWeatherWarningTileRequestsPerPaint)
+            {
+                break;
+            }
+
+            auto request = BuildWeatherWarningTileRequest(item.key);
+            if (!request)
+                break;
+            entry.loading = true;
+            entry.failed = false;
+            entry.lastAttemptMs = now;
+            ++m_weatherWarningTileBuildsInFlight;
+            ++requested;
+
+            const HWND hwnd = m_hwnd;
+            ScheduleMapTask([hwnd, request = std::move(request)]() mutable {
+                auto result = RenderWeatherWarningTileOnWorker(std::move(request));
+                WeatherWarningTileBuildResult* rawResult = result.release();
+                if (!PostMessageW(
+                    hwnd,
+                    WM_APP_WEATHER_WARNING_TILE_READY,
+                    0,
+                    reinterpret_cast<LPARAM>(rawResult)))
+                {
+                    delete rawResult;
+                }
+                });
+        }
+    }
+
+    void AdoptWeatherWarningTileResult(
+        std::unique_ptr<WeatherWarningTileBuildResult> result)
+    {
+        if (!result || result->generation != m_weatherWarningTileGeneration)
+            return;
+        if (m_weatherWarningTileBuildsInFlight > 0)
+            --m_weatherWarningTileBuildsInFlight;
+
+        auto it = m_weatherWarningTiles.find(result->key);
+        if (it == m_weatherWarningTiles.end())
+            it = m_weatherWarningTiles.emplace(result->key, SceneTileEntry{}).first;
+        SceneTileEntry& entry = it->second;
+        entry.loading = false;
+        entry.lastUsedMs = GetTickCount64();
+
+        if (!result->success || result->pixels.empty()) {
+            entry.failed = true;
+            entry.lastAttemptMs = GetTickCount64();
+            InvalidateRect(m_hwnd, nullptr, FALSE);
+            return;
+        }
+
+        EnsureDeviceResources();
+        if (!m_rt)
+            return;
+        const D2D1_BITMAP_PROPERTIES props = D2D1::BitmapProperties(
+            D2D1::PixelFormat(
+                DXGI_FORMAT_B8G8R8A8_UNORM,
+                D2D1_ALPHA_MODE_PREMULTIPLIED),
+            96.0f,
+            96.0f);
+        ComPtr<ID2D1Bitmap> bitmap;
+        const HRESULT hr = m_rt->CreateBitmap(
+            D2D1::SizeU(
+                static_cast<UINT32>(result->tileSize),
+                static_cast<UINT32>(result->tileSize)),
+            result->pixels.data(),
+            static_cast<UINT32>(result->tileSize * 4),
+            props,
+            &bitmap);
+        if (FAILED(hr) || !bitmap) {
+            entry.failed = true;
+            entry.lastAttemptMs = GetTickCount64();
+            InvalidateRect(m_hwnd, nullptr, FALSE);
+            return;
+        }
+
+        entry.bitmap = std::move(bitmap);
+        entry.failed = false;
+        PruneWeatherWarningTileCache();
+        InvalidateRect(m_hwnd, nullptr, FALSE);
+    }
+
+    void PruneWeatherWarningTileCache()
+    {
+        if (m_weatherWarningTiles.size() <= kMaxWeatherWarningTileCacheEntries)
+            return;
+
+        std::vector<std::pair<SceneTileKey, ULONGLONG>> candidates;
+        candidates.reserve(m_weatherWarningTiles.size());
+        for (const auto& [key, entry] : m_weatherWarningTiles) {
+            if (!entry.loading)
+                candidates.push_back({ key, entry.lastUsedMs });
+        }
+        std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
+            return a.second < b.second;
+            });
+
+        size_t toRemove = m_weatherWarningTiles.size() - kMaxWeatherWarningTileCacheEntries;
+        for (const auto& candidate : candidates) {
+            if (toRemove == 0)
+                break;
+            m_weatherWarningTiles.erase(candidate.first);
+            --toRemove;
+        }
+    }
+
+    void ClearWeatherWarningTileCache()
+    {
+        ++m_weatherWarningTileGeneration;
+        m_weatherWarningTiles.clear();
+        m_weatherWarningTileBuildsInFlight = 0;
     }
 
     std::unique_ptr<SceneTileBuildRequest> BuildSceneTileRequest(const SceneTileKey& key)
@@ -10106,6 +12125,7 @@ private:
         auto request = std::make_unique<SceneTileBuildRequest>();
         request->key = key;
         request->generation = m_sceneTileGeneration;
+        request->colours = m_mapColours;
         request->tileSize = kSceneTileSize;
         request->includeRoadDepictions = !key.world && m_showRoadDepictions;
         request->roadRoutes = m_roadDepictionRoutes;
@@ -10130,7 +12150,7 @@ private:
                 if (!RingIntersectsView(ring, request->boundaryView))
                     continue;
 
-                BoundaryLod* lod = WorldBoundaryLodForZoom(ring);
+                BoundaryLod* lod = WorldBoundaryLodForZoom(ring, key.z);
                 BoundaryRenderSource source = (lod && lod->points.size() >= 3)
                     ? MakeBoundaryRenderSource(*lod)
                     : MakeBoundaryRenderSource(ring);
@@ -10156,7 +12176,7 @@ private:
 
     void QueueVisibleSceneTiles(const ViewState& view)
     {
-        if (!ShouldUseSceneTileCache())
+        if (!ShouldUseSceneTileCache() || m_sceneTileBuildsInFlight >= kMaxSceneTileBuildsInFlight)
             return;
 
         std::vector<SceneTileDrawItem> items = BuildSceneTileDrawItems(view, kSceneTilePrefetchMarginTiles);
@@ -10179,6 +12199,26 @@ private:
             return RectCenterDistanceSq(a.dest, centerX, centerY) <
                 RectCenterDistanceSq(b.dest, centerX, centerY);
             });
+
+        // A settled view already has the parent pixels needed to zoom in. To
+        // zoom out, it needs land and roads beyond the current viewport. Warm
+        // that wider view only after the current/nearby tile requests.
+        if (!m_interactivePan && !IsOverlayUiDragActive() && m_zoom > kMinZoom) {
+            const int widerZoom = m_zoom - 1;
+            // Cursor-anchored zoom-out can shift the new centre by a quarter
+            // of the viewport in either direction, e.g. at the window edge.
+            const auto widerView = BuildViewStateFromCenter(
+                view.width + (view.width + 1) / 2, view.height + (view.height + 1) / 2, widerZoom,
+                { view.centerWorld.x * 0.5, view.centerWorld.y * 0.5 });
+            auto widerItems = BuildSceneTileDrawItemsForZoom(widerView, 0, widerZoom);
+            const float widerCenterX = widerView.width * 0.5f;
+            const float widerCenterY = widerView.height * 0.5f;
+            std::sort(widerItems.begin(), widerItems.end(), [=](const auto& a, const auto& b) {
+                return RectCenterDistanceSq(a.dest, widerCenterX, widerCenterY) <
+                    RectCenterDistanceSq(b.dest, widerCenterX, widerCenterY);
+            });
+            items.insert(items.end(), widerItems.begin(), widerItems.end());
+        }
 
         const ULONGLONG now = GetTickCount64();
         int requested = 0;
@@ -10321,7 +12361,7 @@ private:
     void AdoptAsyncSceneCacheResult(std::unique_ptr<SceneCacheBuildResult> result)
     {
         m_sceneCacheBuildInFlight = false;
-        if (!result || !result->success || result->pixels.empty()) {
+        if (!result || result->generation != m_sceneTileGeneration || !result->success || result->pixels.empty()) {
             InvalidateRect(m_hwnd, nullptr, FALSE);
             return;
         }
@@ -10455,6 +12495,8 @@ private:
     bool IsOverlayUiDragActive() const
     {
         return m_notificationUiMouseDown ||
+            m_allIncidentsPointerDown ||
+            m_roadDepictionsPointerDown ||
             m_draggingToolbarPanel ||
             m_draggingCountdownPanel ||
             m_draggingUsersPanel ||
@@ -10528,12 +12570,11 @@ private:
             DrawWorldBoundary(boundaryView);
     }
 
-    void DrawMapStaticLabels(const ViewState& overlayView)
+    void DrawMapStaticLabels(const ViewState& overlayView, std::vector<D2D1_RECT_F>& occupiedLabelRects)
     {
         if (m_displayWorldMap)
             return;
 
-        std::vector<D2D1_RECT_F> occupiedLabelRects;
         DrawRoadDepictionLabels(overlayView, occupiedLabelRects);
         DrawCityAnchors(overlayView, occupiedLabelRects);
     }
@@ -10560,7 +12601,7 @@ private:
             if (!RingIntersectsView(ring, view))
                 continue;
 
-            BoundaryLod* lod = WorldBoundaryLodForZoom(ring);
+            BoundaryLod* lod = WorldBoundaryLodForZoom(ring, m_zoom);
             BoundaryRenderSource source = (lod && lod->points.size() >= 3)
                 ? MakeBoundaryRenderSource(*lod)
                 : MakeBoundaryRenderSource(ring);
@@ -10603,16 +12644,37 @@ private:
         DrawMapGeographyBase(overlayView, boundaryView);
     }
 
-    void DrawDynamicSceneOverlays(const ViewState& overlayView)
+    void DrawDynamicSceneOverlays(const ViewState& overlayView, const std::vector<D2D1_RECT_F>& occupiedLabels = {})
     {
-        DrawWeatherWarningPolygonsAndExclusionHatches(overlayView);
+        double stageStartMs = MapPerformanceTimeMs();
+        const bool drewWeatherWarningTiles = DrawWeatherWarningTileCache(overlayView);
+        TraceSlowPaintStage(L"OverlayWeatherWarningTiles", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+        stageStartMs = MapPerformanceTimeMs();
+        DrawWeatherWarningPolygonsAndExclusionHatches(
+            overlayView,
+            drewWeatherWarningTiles);
+        TraceSlowPaintStage(L"OverlayWeatherWarningPolygons", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+        stageStartMs = MapPerformanceTimeMs();
         DrawNotificationPolygons(overlayView);
+        TraceSlowPaintStage(L"OverlayNotificationPolygons", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+        stageStartMs = MapPerformanceTimeMs();
         DrawEarthquakes(overlayView);
+        TraceSlowPaintStage(L"OverlayEarthquakes", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+        stageStartMs = MapPerformanceTimeMs();
         DrawWeatherSystems(overlayView);
-        DrawWeatherWarningMarkers(overlayView);
+        TraceSlowPaintStage(L"OverlayWeatherSystems", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+        stageStartMs = MapPerformanceTimeMs();
+        DrawWeatherWarningMarkers(overlayView, occupiedLabels);
+        TraceSlowPaintStage(L"OverlayWeatherWarningMarkers", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+        stageStartMs = MapPerformanceTimeMs();
         DrawFloods(overlayView);
+        TraceSlowPaintStage(L"OverlayFloods", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+        stageStartMs = MapPerformanceTimeMs();
         DrawNotes(overlayView);
+        TraceSlowPaintStage(L"OverlayNotes", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+        stageStartMs = MapPerformanceTimeMs();
         DrawMarkers(overlayView);
+        TraceSlowPaintStage(L"OverlayMarkers", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
     }
 
     std::vector<D2D1_RECT_F> BuildExposedSceneStrips(const ViewState& view, const D2D1_RECT_F& cachedDest) const
@@ -10690,6 +12752,8 @@ private:
         case OverlayPanelKind::MapControls: DrawNoteToolbar(); break;
         case OverlayPanelKind::Countdown: DrawCountdownPanel(view); break;
         case OverlayPanelKind::RoadIncidents: DrawRoadIncidentPanel(view); break;
+        case OverlayPanelKind::AllIncidents: DrawAllIncidents(view); break;
+        case OverlayPanelKind::RoadDepictions: DrawRoadDepictionsOverlay(view); break;
         case OverlayPanelKind::Notification: DrawNotificationInterface(view); break;
         case OverlayPanelKind::Users: DrawUsersPanel(view); break;
         case OverlayPanelKind::PrivateChat: DrawPrivateChat(view); break;
@@ -10713,10 +12777,13 @@ private:
         PAINTSTRUCT ps{};
         BeginPaint(m_hwnd, &ps);
 
+        const double paintStartMs = MapPerformanceTimeMs();
+        double stageStartMs = paintStartMs;
         EnsureDeviceResources();
+        TraceSlowPaintStage(L"EnsureDeviceResources", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
         if (m_rt) {
-            const ULONGLONG paintStartMs = GetTickCount64();
             const bool interactive = m_interactivePan;
+            const bool deferTileBuilds = interactive && m_wheelZoomActive;
             m_interactiveTileRequestsThisFrame = 0;
             const ViewState view = BuildViewState();
             const ViewState overlayView = BuildViewState(220.0);
@@ -10730,37 +12797,49 @@ private:
                 GetTickCount64() < m_sceneCacheAllowDirtyUntilMs;
             const bool allowDirtyScene = interactive || allowStaleSceneForOverlayDrag || allowDeferredDirtyScene;
             const bool allowScaledScene = false;
-            const bool useViewportSceneCache = !m_displayWorldMap;
+            const bool useSceneTileCache = ShouldUseSceneTileCache();
+            // The fixed world-coordinate tile cache supersedes the older giant
+            // viewport cache whenever boundary data is available. Building both
+            // in parallel consumed a full extra CPU core and tens of megabytes on
+            // every zoom even though the viewport bitmap could never be selected.
+            const bool useViewportSceneCache = !m_displayWorldMap && !useSceneTileCache;
             const bool cacheCurrent =
                 useViewportSceneCache &&
                 IsSceneCacheCurrent(view, allowDirtyScene, allowScaledScene);
-            const bool useSceneTileCache = ShouldUseSceneTileCache();
-            if (useSceneTileCache)
+            stageStartMs = MapPerformanceTimeMs();
+            // A wheel burst can pass through several scales before a tile
+            // finishes. Keep drawing from cache/preview, then build the scale
+            // the user actually stops on. Drag-panning continues to prefetch.
+            if (useSceneTileCache && !deferTileBuilds)
                 QueueVisibleSceneTiles(view);
-            bool sceneTileCacheReady =
-                useSceneTileCache &&
-                !m_displayWorldMap &&
-                IsSceneTileCacheReady(view);
+            TraceSlowPaintStage(L"QueueVisibleSceneTiles", MapPerformanceTimeMs() - stageStartMs, interactive);
+            stageStartMs = MapPerformanceTimeMs();
+            if (!deferTileBuilds)
+                QueueVisibleWeatherWarningTiles(view);
+            TraceSlowPaintStage(L"QueueWeatherWarningTiles", MapPerformanceTimeMs() - stageStartMs, interactive);
+            bool sceneTileCacheReady = false;
             bool drawPreviewWhileCacheBuilds = false;
 
-            if (useViewportSceneCache && !interactive && !cacheCurrent && !sceneTileCacheReady) {
-                const ULONGLONG stageStartMs = GetTickCount64();
+            if (useViewportSceneCache && !interactive && !cacheCurrent) {
+                stageStartMs = MapPerformanceTimeMs();
                 QueueSceneCacheRebuild(view);
-                TraceSlowPaintStage(L"QueueSceneCacheRebuild", GetTickCount64() - stageStartMs, interactive);
+                TraceSlowPaintStage(L"QueueSceneCacheRebuild", MapPerformanceTimeMs() - stageStartMs, interactive);
             }
 
+            stageStartMs = MapPerformanceTimeMs();
             m_rt->BeginDraw();
-            m_rt->Clear(D2D1::ColorF(kMapWaterR, kMapWaterG, kMapWaterB, 1.0f));
+            m_rt->Clear(m_mapColours.water.D2DColour());
+            TraceSlowPaintStage(L"BeginDrawClear", MapPerformanceTimeMs() - stageStartMs, interactive);
             m_tileBitmapDecodesThisFrame = 0;
             m_pendingTileBitmapDecode = false;
-            ULONGLONG stageStartMs = GetTickCount64();
+            stageStartMs = MapPerformanceTimeMs();
             DrawTiles(interactive);
-            TraceSlowPaintStage(L"DrawTiles", GetTickCount64() - stageStartMs, interactive);
+            TraceSlowPaintStage(L"DrawTiles", MapPerformanceTimeMs() - stageStartMs, interactive);
 
-            stageStartMs = GetTickCount64();
+            stageStartMs = MapPerformanceTimeMs();
             if (useSceneTileCache) {
                 bool anySceneTileDrawn = false;
-                const bool requireCompleteSceneTiles = !m_displayWorldMap;
+                const bool requireCompleteSceneTiles = true;
                 drewCachedScene = DrawSceneTileCache(
                     view,
                     requireCompleteSceneTiles,
@@ -10768,7 +12847,7 @@ private:
                     &anySceneTileDrawn);
 
                 if (m_displayWorldMap && !drewCachedScene)
-                    drewCachedScene = true;
+                    drawPreviewWhileCacheBuilds = true;
             }
             else if (useViewportSceneCache && IsSceneCacheCurrent(view, allowDirtyScene, allowScaledScene)) {
                 drewCachedScene = DrawCachedScene(view, allowScaledScene, &cachedSceneDest);
@@ -10776,38 +12855,41 @@ private:
             else if (useViewportSceneCache && m_sceneBitmap && m_zoom == m_sceneBitmapZoom) {
                 drewCachedScene = DrawCachedScene(view, allowScaledScene, &cachedSceneDest, false);
             }
-            TraceSlowPaintStage(L"DrawCachedScene", GetTickCount64() - stageStartMs, interactive);
+            TraceSlowPaintStage(L"DrawCachedScene", MapPerformanceTimeMs() - stageStartMs, interactive);
 
             if (!drewCachedScene || drawPreviewWhileCacheBuilds) {
-                stageStartMs = GetTickCount64();
+                stageStartMs = MapPerformanceTimeMs();
                 if (drawPreviewWhileCacheBuilds)
                     DrawMapGeographyPreview(overlayView, boundaryView);
                 else
                     DrawMapGeographyBase(overlayView, boundaryView);
-                TraceSlowPaintStage(L"DrawMapGeography", GetTickCount64() - stageStartMs, interactive);
+                TraceSlowPaintStage(L"DrawMapGeography", MapPerformanceTimeMs() - stageStartMs, interactive);
             }
-            DrawMapStaticLabels(overlayView);
-            stageStartMs = GetTickCount64();
-            DrawDynamicSceneOverlays(overlayView);
-            TraceSlowPaintStage(L"DrawDynamicSceneOverlays", GetTickCount64() - stageStartMs, interactive);
+            stageStartMs = MapPerformanceTimeMs();
+            std::vector<D2D1_RECT_F> occupiedLabelRects;
+            DrawMapStaticLabels(overlayView, occupiedLabelRects);
+            TraceSlowPaintStage(L"DrawMapStaticLabels", MapPerformanceTimeMs() - stageStartMs, interactive);
+            stageStartMs = MapPerformanceTimeMs();
+            DrawDynamicSceneOverlays(overlayView, occupiedLabelRects);
+            TraceSlowPaintStage(L"DrawDynamicSceneOverlays", MapPerformanceTimeMs() - stageStartMs, interactive);
 
-            stageStartMs = GetTickCount64();
+            stageStartMs = MapPerformanceTimeMs();
             DrawMapChrome();
             DrawAlertOverlay(overlayView);
             UpdateFpsSample();
             DrawOverlayPanels(view);
             DrawOverlayContextMenus();
-            TraceSlowPaintStage(L"DrawMapUi", GetTickCount64() - stageStartMs, interactive);
+            TraceSlowPaintStage(L"DrawMapUi", MapPerformanceTimeMs() - stageStartMs, interactive);
 
-            stageStartMs = GetTickCount64();
+            stageStartMs = MapPerformanceTimeMs();
             HRESULT hr = m_rt->EndDraw();
-            TraceSlowPaintStage(L"EndDraw", GetTickCount64() - stageStartMs, interactive);
+            TraceSlowPaintStage(L"EndDraw", MapPerformanceTimeMs() - stageStartMs, interactive);
             if (hr == D2DERR_RECREATE_TARGET)
                 DiscardDeviceResources();
             else if (m_pendingTileBitmapDecode && !interactive)
                 InvalidateRect(m_hwnd, nullptr, FALSE);
 
-            TraceSlowPaintStage(L"TotalPaint", GetTickCount64() - paintStartMs, interactive);
+            TraceSlowPaintStage(L"TotalPaint", MapPerformanceTimeMs() - paintStartMs, interactive);
         }
 
         EndPaint(m_hwnd, &ps);
@@ -10991,34 +13073,6 @@ private:
         return LongitudeRangesIntersect(view, source.minLon, source.maxLon);
     }
 
-    static bool IsGeoPointInBoundarySource(const BoundaryRenderSource& source, double lat, double lon)
-    {
-        if (!source.segments || source.segments->empty() ||
-            lat < source.minLat || lat > source.maxLat ||
-            lon < source.minLon || lon > source.maxLon)
-        {
-            return false;
-        }
-
-        bool inside = false;
-        for (const BoundarySegment& segment : *source.segments) {
-            if (segment.minLat > lat)
-                break;
-            if (segment.maxLat <= lat || segment.maxLon < lon)
-                continue;
-
-            const GeoPoint& a = segment.a;
-            const GeoPoint& b = segment.b;
-            if (((a.lat > lat) != (b.lat > lat)) &&
-                (lon < (b.lon - a.lon) * (lat - a.lat) / (b.lat - a.lat) + a.lon))
-            {
-                inside = !inside;
-            }
-        }
-
-        return inside;
-    }
-
     void DrawHighZoomBoundaryFill(const ViewState& view, const std::vector<BoundaryRenderSource>& sources)
     {
         if (!m_rt || !m_outlineFillBrush || sources.empty())
@@ -11035,71 +13089,103 @@ private:
         if (clipRight <= clipLeft || yEnd <= yStart)
             return;
 
+        const auto latitudeAtRow = [&](int y) {
+            const double worldY = view.centerWorld.y + (y + 0.5 - view.height * 0.5);
+            return WorldToGeo(view.centerWorld.x, worldY, m_zoom).lat;
+        };
+        const double south = latitudeAtRow(yEnd - 1);
+        const double north = latitudeAtRow(yStart);
+        struct RingSweep
+        {
+            const std::vector<BoundarySegment>* segments = nullptr;
+            size_t next = 0;
+            std::vector<const BoundarySegment*> active;
+        };
+        std::vector<RingSweep> rings;
+        rings.reserve(sources.size());
+        for (const auto& source : sources) {
+            if (source.segments && !source.segments->empty() && source.maxLat > south && source.minLat <= north)
+                rings.push_back({ source.segments });
+        }
+        if (rings.empty())
+            return;
+
+        const double worldSize = WorldPixelSizeForZoom(m_zoom);
+        const double halfWorld = worldSize * 0.5;
         std::vector<float> intersections;
         intersections.reserve(16);
-        const double centerLon = NormalizeLongitude(m_centerLon);
-
-        for (int y = yStart; y < yEnd; ++y) {
-            const double sampleY = static_cast<double>(y) + 0.5;
-            const double worldY = view.centerWorld.y + (sampleY - view.height * 0.5);
-            const GeoPoint sampleGeo = WorldToGeo(view.centerWorld.x, worldY, m_zoom);
-            const double lat = sampleGeo.lat;
-
-            intersections.clear();
-            bool centreInsideRing = false;
-
-            for (const BoundaryRenderSource& source : sources) {
-                if (!source.segments || source.segments->empty() || lat < source.minLat || lat > source.maxLat)
-                    continue;
-
-                if (!centreInsideRing && IsGeoPointInBoundarySource(source, lat, centerLon))
-                    centreInsideRing = true;
-
-                for (const BoundarySegment& segment : *source.segments) {
-                    if (segment.minLat > lat)
-                        break;
-                    if (segment.maxLat <= lat || std::abs(segment.b.lat - segment.a.lat) < 1e-12)
-                        continue;
-
-                    const double t = (lat - segment.a.lat) / (segment.b.lat - segment.a.lat);
-                    const double lon = segment.a.lon + (segment.b.lon - segment.a.lon) * t;
-                    intersections.push_back(GeoToScreen(view, lat, lon).x);
-                }
+        std::vector<std::pair<float, float>> spans;
+        std::vector<std::pair<float, float>> runSpans;
+        int runBottom = yEnd;
+        const auto drawRun = [&](int top) {
+            for (const auto& span : runSpans) {
+                m_rt->FillRectangle(
+                    D2D1::RectF(span.first, static_cast<float>(top), span.second, static_cast<float>(runBottom)),
+                    m_outlineFillBrush.Get());
             }
+        };
 
-            if (intersections.empty()) {
-                if (centreInsideRing) {
-                    m_rt->FillRectangle(
-                        D2D1::RectF(clipLeft, static_cast<float>(y), clipRight, static_cast<float>(y + 1)),
-                        m_outlineFillBrush.Get());
+        // Latitude increases from the bottom of the screen. Enter each sorted
+        // edge once and only revisit edges that still cross the next row.
+        for (int y = yEnd - 1; y >= yStart; --y) {
+            const double lat = latitudeAtRow(y);
+            intersections.clear();
+            const auto addCrossing = [&](const BoundarySegment& segment) {
+                const double t = (lat - segment.a.lat) / (segment.b.lat - segment.a.lat);
+                const double lon = segment.a.lon + (segment.b.lon - segment.a.lon) * t;
+                double x = (lon + 180.0) / 360.0 * worldSize - view.centerWorld.x;
+                while (x > halfWorld)
+                    x -= worldSize;
+                while (x < -halfWorld)
+                    x += worldSize;
+                intersections.push_back(static_cast<float>(x + view.width * 0.5));
+            };
+            for (auto& ring : rings) {
+                size_t kept = 0;
+                for (const BoundarySegment* segment : ring.active) {
+                    if (segment->maxLat > lat) {
+                        addCrossing(*segment);
+                        ring.active[kept++] = segment;
+                    }
                 }
-                continue;
+                ring.active.resize(kept);
+                const auto& segments = *ring.segments;
+                while (ring.next < segments.size() && segments[ring.next].minLat <= lat) {
+                    const auto& segment = segments[ring.next++];
+                    if (segment.maxLat > lat && std::abs(segment.b.lat - segment.a.lat) >= 1e-12) {
+                        addCrossing(segment);
+                        ring.active.push_back(&segment);
+                    }
+                }
             }
 
             std::sort(intersections.begin(), intersections.end());
-
+            spans.clear();
             for (size_t i = 0; i + 1 < intersections.size(); i += 2) {
-                float left = MaxValue(intersections[i], clipLeft);
-                float right = MinValue(intersections[i + 1], clipRight);
-                if (right <= left)
-                    continue;
-
-                m_rt->FillRectangle(
-                    D2D1::RectF(left, static_cast<float>(y), right, static_cast<float>(y + 1)),
-                    m_outlineFillBrush.Get());
+                const float left = MaxValue(intersections[i], clipLeft);
+                const float right = MinValue(intersections[i + 1], clipRight);
+                if (right > left)
+                    spans.emplace_back(left, right);
+            }
+            // In fully inland views hundreds of rows have the same span.
+            if (spans != runSpans) {
+                drawRun(y + 1);
+                runSpans.swap(spans);
+                runBottom = y + 1;
             }
         }
+        drawRun(yStart);
     }
 
-    BoundaryLod* WorldBoundaryLodForZoom(BoundaryRing& ring)
+    static BoundaryLod* WorldBoundaryLodForZoom(BoundaryRing& ring, int zoom)
     {
         if (ring.worldLods.size() < 4)
             return nullptr;
-        if (m_zoom <= 3)
+        if (zoom <= 3)
             return &ring.worldLods[3];
-        if (m_zoom <= 5)
+        if (zoom <= 5)
             return &ring.worldLods[2];
-        if (m_zoom <= 9)
+        if (zoom <= 9)
             return &ring.worldLods[1];
         return &ring.worldLods[0];
     }
@@ -11343,7 +13429,7 @@ private:
             if (!RingIntersectsView(ring, view))
                 continue;
 
-            BoundaryLod* lod = WorldBoundaryLodForZoom(ring);
+            BoundaryLod* lod = WorldBoundaryLodForZoom(ring, m_zoom);
             BoundaryRenderSource source = (lod && lod->points.size() >= 3)
                 ? MakeBoundaryRenderSource(*lod)
                 : MakeBoundaryRenderSource(ring);
@@ -11379,6 +13465,7 @@ private:
     std::vector<ChatMessage> m_chatMessages;
     std::vector<PrivateMessage> m_privateMessages;
     std::vector<OnlineUser> m_onlineUsers;
+    bool m_onlineUsersStale = false;
     std::unordered_map<std::wstring, size_t> m_privateMessageUnreadCounts;
     std::vector<GeoPolygon> m_notificationPolygons;
     std::vector<GeoPoint> m_draftPolygon;
@@ -11414,6 +13501,9 @@ private:
     IrelandVisibilityCallback m_onIrelandVisibility;
     OverlayPositionsChangedCallback m_onOverlayPositionsChanged;
     RoadIncidentFilterCallback m_onRoadIncidentFilter;
+    AllIncidentsSelectCallback m_onAllIncidentsSelect;
+    AllIncidentsRefreshCallback m_onAllIncidentsRefresh;
+    RoadDepictionsCallback m_onRoadDepictions;
 
     int m_zoom = kDefaultZoom;
     double m_centerLat = kDefaultCenterLat;
@@ -11424,6 +13514,7 @@ private:
     POINT m_hoverPoint{ -10000, -10000 };
     bool m_dragging = false;
     bool m_interactivePan = false;
+    bool m_wheelZoomActive = false;
     bool m_notificationUiMouseDown = false;
     bool m_leftButtonDown = false;
     bool m_addNoteMode = false;
@@ -11437,7 +13528,8 @@ private:
     std::wstring m_hoveredAlertId;
     std::wstring m_hoveredEarthquakeId;
     std::wstring m_hoveredWeatherSystemId;
-    std::wstring m_hoveredWeatherWarningId;
+    WeatherWarningHit m_hoveredWeatherWarning;
+    std::optional<GeoPoint> m_selectedWeatherWarningAnchor;
     std::wstring m_hoveredFloodId;
     NoteEditorMode m_noteEditorMode = NoteEditorMode::None;
     size_t m_noteEditorIndex = static_cast<size_t>(-1);
@@ -11450,6 +13542,8 @@ private:
         OverlayPanelKind::MapControls,
         OverlayPanelKind::Countdown,
         OverlayPanelKind::RoadIncidents,
+        OverlayPanelKind::AllIncidents,
+        OverlayPanelKind::RoadDepictions,
         OverlayPanelKind::Notification,
         OverlayPanelKind::Users,
         OverlayPanelKind::PrivateChat,
@@ -11459,6 +13553,10 @@ private:
         OverlayPanelKind::NoteEditor
     };
     OverlayPanelKind m_drawingOverlayPanel = OverlayPanelKind::None;
+    AllIncidentsOverlay m_allIncidents;
+    bool m_allIncidentsPointerDown = false;
+    RoadDepictionsOverlay m_roadDepictions;
+    bool m_roadDepictionsPointerDown = false;
     AppNotification m_activeNotification;
     std::vector<AppNotification> m_notificationHistory;
     bool m_hasActiveNotification = false;
@@ -11605,6 +13703,7 @@ private:
     double m_fpsValue = 0.0;
     int m_tileBitmapDecodesThisFrame = 0;
     bool m_pendingTileBitmapDecode = false;
+    std::wstring m_diagnosticPaintTrace;
 
     ComPtr<ID2D1HwndRenderTarget> m_hwndRt;
     ComPtr<ID2D1RenderTarget> m_rt;
@@ -11616,6 +13715,8 @@ private:
     ComPtr<ID2D1SolidColorBrush> m_unknownBrush;
     ComPtr<ID2D1SolidColorBrush> m_selectedBrush;
     ComPtr<ID2D1SolidColorBrush> m_placeholderBrush;
+    MapColourPalette m_mapColours = kClassicMapColours;
+    ComPtr<ID2D1SolidColorBrush> m_mapGridBrush;
     ComPtr<ID2D1SolidColorBrush> m_borderBrush;
     ComPtr<ID2D1SolidColorBrush> m_outlineFillBrush;
     ComPtr<ID2D1SolidColorBrush> m_outlineStrokeBrush;
@@ -11636,6 +13737,7 @@ private:
     ComPtr<ID2D1SolidColorBrush> m_weatherWarningRedFillBrush;
     ComPtr<ID2D1SolidColorBrush> m_weatherWarningAmberFillBrush;
     ComPtr<ID2D1SolidColorBrush> m_weatherWarningYellowFillBrush;
+    ComPtr<ID2D1Layer> m_weatherWarningExclusionLayer;
     ComPtr<ID2D1SolidColorBrush> m_floodBrush;
     ComPtr<ID2D1SolidColorBrush> m_roadBrush;
     ComPtr<ID2D1SolidColorBrush> m_roadCasingBrush;
@@ -11648,9 +13750,18 @@ private:
     ComPtr<ID2D1SolidColorBrush> m_areaLabelTextBrush;
     ComPtr<ID2D1StrokeStyle> m_roadStrokeStyle;
     ComPtr<ID2D1StrokeStyle> m_forecastErrorStrokeStyle;
+    ComPtr<ID2D1PathGeometry> m_alertPinGeometry;
+    ComPtr<ID2D1PathGeometry> m_selectedAlertPinGeometry;
     ComPtr<IDWriteTextFormat> m_noteTextFormat;
-    ComPtr<IDWriteTextFormat> m_roadLabelTextFormat;
+    ComPtr<IDWriteTextFormat> m_compactMapLabelTextFormat;
     ComPtr<IDWriteTextFormat> m_areaLabelTextFormat;
+    std::array<std::vector<CachedRoadLabelGroup>, 4> m_roadLabelGroupsByDetail;
+    WeatherWarningGeometryCache m_weatherWarningGeometryCache;
+    std::vector<WeatherWarningMarkerPlacement> m_weatherWarningMarkers;
+    std::vector<std::unordered_map<size_t, WeatherWarningBadgeText>> m_weatherWarningBadgeText;
+    std::shared_ptr<const std::vector<WeatherWarningTileSnapshot>> m_weatherWarningTileSnapshots;
+    bool m_weatherWarningTileCacheEligible = false;
+    std::array<float, 8> m_cityLabelTextWidths{};
     ComPtr<ID2D1Bitmap> m_sceneBitmap;
     ComPtr<ID2D1Bitmap> m_sceneBitmapBack;
     bool m_sceneCacheDirty = false;
@@ -11671,6 +13782,9 @@ private:
     std::unordered_map<SceneTileKey, SceneTileEntry, SceneTileKeyHash> m_sceneTiles;
     uint64_t m_sceneTileGeneration = 1;
     int m_sceneTileBuildsInFlight = 0;
+    std::unordered_map<SceneTileKey, SceneTileEntry, SceneTileKeyHash> m_weatherWarningTiles;
+    uint64_t m_weatherWarningTileGeneration = 1;
+    int m_weatherWarningTileBuildsInFlight = 0;
 
     std::mutex m_tileMutex;
     std::unordered_map<TileKey, std::shared_ptr<TileEntry>, TileKeyHash> m_tiles;
@@ -11831,6 +13945,46 @@ void MapView::SetRoadIncidentFilterCallback(RoadIncidentFilterCallback cb)
     m_impl->SetRoadIncidentFilterCallback(std::move(cb));
 }
 
+void MapView::SetAllIncidentsCallbacks(AllIncidentsSelectCallback select, AllIncidentsRefreshCallback refresh)
+{
+    m_impl->SetAllIncidentsCallbacks(std::move(select), std::move(refresh));
+}
+
+void MapView::ShowAllIncidents()
+{
+    m_impl->ShowAllIncidents();
+}
+
+bool MapView::AllIncidentsVisible() const
+{
+    return m_impl->AllIncidentsVisible();
+}
+
+void MapView::SetAllIncidentsRows(AllIncidentsTab tab, std::vector<AllIncidentsRow> rows)
+{
+    m_impl->SetAllIncidentsRows(tab, std::move(rows));
+}
+
+void MapView::SetRoadDepictionsCallback(RoadDepictionsCallback callback)
+{
+    m_impl->SetRoadDepictionsCallback(std::move(callback));
+}
+
+void MapView::ShowRoadDepictions()
+{
+    m_impl->ShowRoadDepictions();
+}
+
+void MapView::SetRoadDepictionChoices(std::vector<RoadDepictionChoice> choices)
+{
+    m_impl->SetRoadDepictionChoices(std::move(choices));
+}
+
+void MapView::ClearRoadDepictionsInput()
+{
+    m_impl->ClearRoadDepictionsInput();
+}
+
 void MapView::SetChatClearEnabled(bool enabled)
 {
     m_impl->SetChatClearEnabled(enabled);
@@ -11881,9 +14035,9 @@ void MapView::SetPrivateMessageUnreadCounts(const std::unordered_map<std::wstrin
     m_impl->SetPrivateMessageUnreadCounts(unreadCounts);
 }
 
-void MapView::SetOnlineUsers(const std::vector<OnlineUser>& users)
+void MapView::SetOnlineUsers(const std::vector<OnlineUser>& users, bool stale)
 {
-    m_impl->SetOnlineUsers(users);
+    m_impl->SetOnlineUsers(users, stale);
 }
 
 void MapView::OpenPrivateChat(const OnlineUser& user)
@@ -11964,6 +14118,11 @@ void MapView::SetFloods(const std::vector<FloodEvent>& floods)
 void MapView::SetFloodOverlayVisible(bool visible)
 {
     m_impl->SetFloodOverlayVisible(visible);
+}
+
+void MapView::SetColourPalette(const MapColourPalette& palette)
+{
+    m_impl->SetColourPalette(palette);
 }
 
 void MapView::SetAreaLabelsVisible(bool visible)
@@ -12069,14 +14228,14 @@ void MapView::SetSelectedId(const std::wstring& id)
     m_impl->SetSelectedId(id);
 }
 
-void MapView::CenterOnAlert(const std::wstring& id)
+void MapView::CenterOnAlert(const std::wstring& id, bool besideAllIncidents)
 {
-    m_impl->CenterOnAlert(id);
+    m_impl->CenterOnAlert(id, besideAllIncidents);
 }
 
-void MapView::FitToPoints(const std::vector<GeoPoint>& points, int singlePointZoom)
+void MapView::FitToPoints(const std::vector<GeoPoint>& points, int singlePointZoom, bool besideAllIncidents)
 {
-    m_impl->FitToPoints(points, singlePointZoom);
+    m_impl->FitToPoints(points, singlePointZoom, besideAllIncidents);
 }
 
 void MapView::FitToAlerts()

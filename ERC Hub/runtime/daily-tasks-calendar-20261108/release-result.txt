@@ -1,0 +1,13 @@
+calendar.tar: OK
+calendar-base.sha256: OK
+src/RotaRepository.php: OK
+src/DailyTaskRepository.php: OK
+src/DailyTaskRoutes.php: OK
+public/index.php: OK
+views/daily-tasks.php: OK
+public/assets/daily-tasks.js: OK
+public/assets/daily-tasks.css: OK
+Daily Tasks passed: effective Rota occupants, Powers, private checklists, completion, stale shifts, recurrence, retries and monthly counts.
+Daily Tasks passed: effective Rota occupants, Powers, private checklists, completion, stale shifts, recurrence, retries and monthly counts.
+{"ok":true,"service":"erc-hub"}
+Daily Tasks calendar published. Backup: /var/backups/erc-hub/patches/daily-tasks-calendar-20261108-uPM8p0

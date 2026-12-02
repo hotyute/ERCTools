@@ -1,0 +1,22 @@
+release.tar: OK
+base.sha256: OK
+src/HubIcon.php: OK
+src/SiteEditorRepository.php: OK
+views/layout.php: OK
+views/site-settings.php: OK
+views/navigation-custom-items.php: OK
+views/navigation-modules.php: OK
+views/admin-overview.php: OK
+public/assets/site-editor.js: OK
+public/assets/site-settings.js: OK
+public/assets/app.css: OK
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icon-picker-20261120-VepzYN/release/src/HubIcon.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icon-picker-20261120-VepzYN/release/src/SiteEditorRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icon-picker-20261120-VepzYN/release/views/layout.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icon-picker-20261120-VepzYN/release/views/site-settings.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icon-picker-20261120-VepzYN/release/views/navigation-custom-items.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icon-picker-20261120-VepzYN/release/views/navigation-modules.php
+No syntax errors detected in /var/backups/erc-hub/patches/hub-icon-picker-20261120-VepzYN/release/views/admin-overview.php
+Installed Site Settings picker, shared catalogue, save representation and restricted loading verified.
+{"ok":true,"service":"erc-hub"}
+Icon picker published. Backup: /var/backups/erc-hub/patches/hub-icon-picker-20261120-VepzYN

@@ -1,0 +1,3 @@
+#include "include/app/resource_ids.h"
+
+IDI_ERC_TOOLS ICON "assets\\ag-lockdown.ico"

@@ -44,11 +44,14 @@ bool QueryHttpStatus(HINTERNET request, DWORD& statusOut, std::wstring& errorOut
     return true;
 }
 
-bool EnsureHttpSuccess(HINTERNET request, std::wstring& errorOut)
+bool EnsureHttpSuccess(HINTERNET request, std::wstring& errorOut, DWORD* statusOut = nullptr)
 {
     DWORD status = 0;
     if (!QueryHttpStatus(request, status, errorOut))
         return false;
+
+    if (statusOut)
+        *statusOut = status;
 
     if (status >= 200 && status < 300)
         return true;
@@ -123,7 +126,8 @@ bool HttpJsonMethodText(
     const std::wstring& extraHeaders,
     std::string& bodyOut,
     std::wstring& errorOut,
-    DWORD timeoutMs = 10000);
+    DWORD timeoutMs = 10000,
+    DWORD* statusOut = nullptr);
 
 bool HttpGetTextWithTimeout(
     const std::wstring& inputUrl,
@@ -416,10 +420,13 @@ bool HttpJsonMethodText(
     const std::wstring& extraHeaders,
     std::string& bodyOut,
     std::wstring& errorOut,
-    DWORD timeoutMs)
+    DWORD timeoutMs,
+    DWORD* statusOut)
 {
     bodyOut.clear();
     errorOut.clear();
+    if (statusOut)
+        *statusOut = 0;
 
     std::wstring url = NormalizeUrl(inputUrl);
     if (url.empty()) {
@@ -527,7 +534,7 @@ bool HttpJsonMethodText(
         return false;
     }
 
-    if (!EnsureHttpSuccess(request.h, errorOut))
+    if (!EnsureHttpSuccess(request.h, errorOut, statusOut))
         return false;
 
     std::vector<unsigned char> bytes;
@@ -723,9 +730,9 @@ bool HttpDeleteText(const std::wstring& inputUrl, std::string& bodyOut, std::wst
     return HttpJsonMethodText(L"DELETE", inputUrl, nullptr, L"", bodyOut, errorOut);
 }
 
-bool HttpGetTextWithHeaders(const std::wstring& inputUrl, const std::wstring& extraHeaders, std::string& bodyOut, std::wstring& errorOut)
+bool HttpGetTextWithHeaders(const std::wstring& inputUrl, const std::wstring& extraHeaders, std::string& bodyOut, std::wstring& errorOut, DWORD* statusOut)
 {
-    return HttpJsonMethodText(L"GET", inputUrl, nullptr, extraHeaders, bodyOut, errorOut);
+    return HttpJsonMethodText(L"GET", inputUrl, nullptr, extraHeaders, bodyOut, errorOut, 10000, statusOut);
 }
 
 bool HttpPostJsonTextWithHeaders(const std::wstring& inputUrl, const std::string& jsonBody, const std::wstring& extraHeaders, std::string& bodyOut, std::wstring& errorOut)

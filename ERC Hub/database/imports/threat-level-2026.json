@@ -1,0 +1,2806 @@
+{
+  "import_key": "threat_level_2026_import_v1",
+  "expected_rows": 311,
+  "source_sheet": "Threat Level",
+  "records": [
+    {
+      "check_date": "2026-04-01",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 4,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-01",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 5,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-02",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "DG",
+      "source_row": 6,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-02",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 7,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-03",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 8,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-04",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 9,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-05",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 10,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-06",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 11,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-07",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 12,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-07",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 13,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-08",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 14,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-08",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 15,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-09",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 16,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-09",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 17,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-10",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 18,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-10",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 19,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-11",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 20,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-12",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 21,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-13",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 22,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-14",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 23,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-15",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 24,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-15",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 25,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-16",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 26,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-16",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 27,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-17",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 28,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-17",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 29,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-18",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 30,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-18",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 31,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-19",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 32,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-20",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 33,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-21",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 34,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-22",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 35,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-23",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 36,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-23",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 37,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-24",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 38,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-24",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 39,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-25",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 40,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-25",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 41,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-26",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 42,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-26",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 43,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-27",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 44,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-27",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 45,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-28",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 46,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-28",
+      "shift": "night",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 47,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-29",
+      "shift": "day",
+      "national_level": "SUBSTANTIAL",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 48,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-04-29",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 49,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-01",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 51,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-01",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 52,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-02",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 53,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-02",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 54,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-03",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 55,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-03",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 56,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-04",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 57,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-04",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 58,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-05",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 59,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-05",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 60,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-06",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 61,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-06",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 62,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-07",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 63,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-07",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 64,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-08",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 65,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-08",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 66,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-09",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 67,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-09",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 68,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-10",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 69,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-10",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 70,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-11",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SM",
+      "source_row": 71,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-11",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 72,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-12",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 73,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-12",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 74,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-13",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 75,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-13",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 76,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-14",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 77,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-14",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 78,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-15",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 79,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-15",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 80,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-16",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 81,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-16",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 82,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-17",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 83,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-17",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 84,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-18",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 85,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-18",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 86,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-19",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 87,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-19",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 88,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-20",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 89,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-20",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 90,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-21",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 91,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-21",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 92,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-22",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 93,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-22",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 94,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-23",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 95,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-23",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 96,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-24",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 97,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-24",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 98,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-25",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 99,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-25",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 100,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-26",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 101,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-26",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 102,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-27",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 103,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-27",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 104,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-28",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 105,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-28",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 106,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-29",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 107,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-29",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 108,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-30",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 109,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-30",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 110,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-31",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 111,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-05-31",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 112,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-01",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 114,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-01",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 115,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-02",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 116,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-02",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 117,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-03",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 118,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-03",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 119,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-04",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 120,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-04",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 121,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-05",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 122,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-05",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 123,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-06",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 124,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-06",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 125,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-07",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 126,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-07",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 127,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-08",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 128,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-08",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 129,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-09",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 130,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-09",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 131,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-10",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 132,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-10",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 133,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-11",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 134,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-11",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 135,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-12",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 136,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-12",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 137,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-13",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 138,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-13",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 139,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-14",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 140,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-14",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 141,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-15",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 142,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-15",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 143,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-16",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 144,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-16",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 145,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-17",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 146,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-17",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 147,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-18",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 148,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-18",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 149,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-19",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 150,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-19",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 151,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-20",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 152,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-20",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 153,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-21",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SM",
+      "source_row": 154,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-21",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 155,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-22",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 156,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-22",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 157,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-23",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 158,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-23",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 159,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-24",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 160,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-24",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 161,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-25",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 162,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-25",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 163,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-26",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 164,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-26",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 165,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-27",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 166,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-27",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 167,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-28",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 168,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-28",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 169,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-29",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 170,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-29",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NW",
+      "source_row": 171,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-30",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 172,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-06-30",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 173,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-01",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 175,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-01",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 176,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-02",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 177,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-02",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 178,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-03",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 179,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-03",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 180,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-04",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 181,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-04",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 182,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-05",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 183,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-05",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 184,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-06",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 185,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-06",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 186,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-07",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 187,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-07",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 188,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-08",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 189,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-08",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 190,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-09",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 191,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-09",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 192,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-10",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 193,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-10",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 194,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-11",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 195,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-11",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 196,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-12",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 197,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-12",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 198,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-13",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SM",
+      "source_row": 199,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-13",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 200,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-14",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 201,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-14",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 202,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-15",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 203,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-15",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 204,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-16",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 205,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-16",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 206,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-17",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 207,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-17",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 208,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-18",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 209,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-18",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 210,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-19",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 211,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-19",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 212,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-20",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 213,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-20",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 214,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-21",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 215,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-21",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 216,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-22",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 217,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-22",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 218,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-23",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 219,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-23",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 220,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-24",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 221,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-24",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 222,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-25",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 223,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-25",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 224,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-26",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 225,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-26",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 226,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-27",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 227,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-27",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 228,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-28",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 229,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-28",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 230,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-29",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 231,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-29",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 232,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-30",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 233,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-30",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 234,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-31",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 235,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-07-31",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 236,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-01",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 238,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-01",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 239,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-02",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 240,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-02",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 241,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-03",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 242,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-03",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 243,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-04",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 244,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-04",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 245,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-05",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 246,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-05",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SN",
+      "source_row": 247,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-06",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 248,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-06",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 249,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-07",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 250,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-07",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 251,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-08",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 252,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-08",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 253,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-09",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SM",
+      "source_row": 254,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-09",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 255,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-10",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 256,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-10",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 257,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-11",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 258,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-11",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 259,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-12",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 260,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-12",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 261,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-13",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 262,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-13",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 263,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-14",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 264,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-14",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 265,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-15",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 266,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-15",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 267,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-16",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 268,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-16",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 269,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-17",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 270,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-17",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 271,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-18",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 272,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-18",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 273,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-19",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 274,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-19",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 275,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-20",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 276,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-20",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 277,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-21",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 278,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-21",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 279,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-22",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 280,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-22",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 281,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-23",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 282,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-23",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 283,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-24",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 284,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-24",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 285,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-25",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 286,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-25",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 287,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-26",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 288,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-26",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 289,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-27",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SM",
+      "source_row": 290,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-27",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 291,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-28",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "SM",
+      "source_row": 292,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-28",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 293,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-29",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 294,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-29",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 295,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-30",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 296,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-30",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 297,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-31",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 298,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-08-31",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 299,
+      "source_section": 1
+    },
+    {
+      "check_date": "2026-09-01",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 4,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-01",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MW",
+      "source_row": 5,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-02",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 6,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-02",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 7,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-03",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 8,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-03",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "MCS",
+      "source_row": 9,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-04",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 10,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-04",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 11,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-05",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 12,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-05",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JS",
+      "source_row": 13,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-06",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 14,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-06",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 15,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-07",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 16,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-07",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "NB",
+      "source_row": 17,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-08",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 18,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-08",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 19,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-09",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "LT",
+      "source_row": 20,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-09",
+      "shift": "night",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JH",
+      "source_row": 21,
+      "source_section": 2
+    },
+    {
+      "check_date": "2026-09-10",
+      "shift": "day",
+      "national_level": "SEVERE",
+      "ni_level": "SUBSTANTIAL",
+      "checker_initials": "JM",
+      "source_row": 22,
+      "source_section": 2
+    }
+  ]
+}

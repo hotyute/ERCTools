@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly -a files=(src/AccountPreferencesRepository.php src/bootstrap.php public/assets/app.css public/assets/account.js views/layout.php views/observer-layout.php views/account.php public/index.php)
+readonly -a modes=(0640 0640 0644 0644 0640 0640 0640 0640)
+readonly -a previous_hashes=(
+    absent
+    9ef3488c641da945d1909944c7c0567ec90473b0c77be452b267af3996e36249
+    bbbe79b5c72b605384282fa8fff5dd3e9448b635a9436adce00ef919f0295413
+    cfbf190af3210c07072ee11569fa99569651f90cbb2e6ce30821b4dd601a1f6f
+    5036e1541f8a46fd0af3fd2af57b01df33fa792a6636ffa7da4add19848d833c
+    e0ae06c0eaa2d904fd549685823dd91d8ab531352eb6d2fd9dd69ba6c8cd9bcd
+    3021f9b9de45f4f70e29e1e84ef5f662cac95187eda7dac11e4a63946002eda1
+    57744b60ff96bec9d097e5796234a1229df9f0bb1995ce6615fd448ab1665ad1
+)
+readonly -a expected_hashes=(
+    556981b9bf9105654f7a354451fbf7576f2b1d0c09315d4ab5fb72a8385d7370
+    5cdfc03f1c55daf78cc3b40a49bbbc53e4ed7892fbcdbc62843da9bcb172e39f
+    c188ca07022eb167a5c09fbdac809bdcdcb29603db4a86f10fa21381a5ef4be6
+    6b9620a4df271a1d5cba834580c4d7baaa4bcde96954f210c8ae1d09de772a44
+    8850bed0fb040b7cefecdcf0e9257bd197c5899889f2f99b75d65ecfcc018c64
+    61c13cf53c272fa0a9eadb1cb2fa0e702307bdbfe70a195bc1fc35f53cc7c180
+    ad2587d008dad98bd3c700a2cbc76112f94dcffbba9d10d2b7aba80919e253d1
+    034261c2e48c2977f04632f530f8f43c635fef0383c5d1e57ae04fcac07a5eec
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+declare -a had_file=()
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/appraisal-font-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    if [[ -e "$target/$file" || -L "$target/$file" ]]; then
+        [[ -f "$target/$file" && ! -L "$target/$file" ]] || exit 65
+        had_file[$index]=1
+        current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+        [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+        [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    else
+        [[ "${previous_hashes[$index]}" == absent ]] || exit 65
+        had_file[$index]=0
+    fi
+    already_live=0
+done
+if [[ "$already_live" == 1 ]]; then echo 'Tahoma and the personal appraisal font preference are already live.'; exit 0; fi
+for file in "${files[@]}"; do
+    if [[ "$file" == *.php ]]; then php -l "$upload/appraisal-font-${file##*/}"; fi
+done
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/appraisal-font-20261028-XXXXXX)
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            file=${files[$index]}
+            if [[ "${had_file[$index]}" == 1 ]]; then
+                install -o root -g www-data -m "${modes[$index]}" "$backup/$file" "${staged[$index]}"
+                mv -T "${staged[$index]}" "$target/$file"
+            elif [[ -f "$target/$file" && ! -L "$target/$file" && $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]; then
+                install -d -m 0700 "$backup/new-files/${file%/*}"
+                mv -T "$target/$file" "$backup/new-files/$file"
+            fi
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Appraisal font deployment failed; original files retained/restored. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    if [[ "${had_file[$index]}" == 1 ]]; then cp -a "$target/$file" "$backup/$file"; fi
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-appraisal-font-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/appraisal-font-${file##*/}" "${staged[$index]}"
+    [[ $(sha256sum "${staged[$index]}" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+done
+changed=1
+# Install the preference class before bootstrap, and expose routes last.
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nTahoma default and the personal Original Formal Style preference deployed. No appraisal records or existing preferences changed.\nBackup: %s\n' "$backup"

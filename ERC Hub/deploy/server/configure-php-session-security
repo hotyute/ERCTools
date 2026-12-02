@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 027
+
+readonly SOURCE="/home/sam/.erc-hub-upload/php-session-security.ini"
+readonly BACKUP_ROOT="/var/backups/erc-hub/configuration"
+readonly PHP_ROOT="/etc/php/8.5"
+readonly SETTING="session.upload_progress.enabled"
+
+if [[ "$EUID" -ne 0 ]]; then
+    echo "Run this configuration helper as root." >&2
+    exit 77
+fi
+if [[ ! -f "$SOURCE" || -L "$SOURCE" || "$(stat -c '%U' "$SOURCE")" != sam ]]; then
+    echo "The uploaded security configuration is missing or unsafe." >&2
+    exit 65
+fi
+if [[ "$(grep -Ev '^[[:space:]]*(;|$)' "$SOURCE")" != 'session.upload_progress.enabled = Off' ]]; then
+    echo "The uploaded file contains unexpected PHP settings." >&2
+    exit 65
+fi
+for sapi in cli fpm; do
+    directory="$PHP_ROOT/$sapi/conf.d"
+    target="$directory/99-erc-session-security.ini"
+    if [[ ! -d "$directory" || -L "$directory" || -L "$target" ]]; then
+        echo "Unexpected PHP configuration path: $target" >&2
+        exit 65
+    fi
+done
+
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 20 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -m 0750 "$BACKUP_ROOT"
+backup_dir="$(mktemp -d "$BACKUP_ROOT/php-session-security-$(date -u +%Y%m%d-%H%M%S).XXXXXX")"
+readonly backup_dir
+for sapi in cli fpm; do
+    target="$PHP_ROOT/$sapi/conf.d/99-erc-session-security.ini"
+    if [[ -e "$target" ]]; then
+        cp -a -- "$target" "$backup_dir/$sapi.ini"
+    else
+        touch "$backup_dir/$sapi.absent"
+    fi
+done
+
+rollback() {
+    status=$?
+    trap - ERR
+    for sapi in cli fpm; do
+        target="$PHP_ROOT/$sapi/conf.d/99-erc-session-security.ini"
+        if [[ -f "$backup_dir/$sapi.absent" ]]; then
+            rm -f -- "$target"
+        else
+            cp -a -- "$backup_dir/$sapi.ini" "$target" || true
+        fi
+    done
+    php-fpm8.5 -t >/dev/null 2>&1 && systemctl restart php8.5-fpm.service || true
+    echo "Security setting failed; previous configuration restored. Backup: $backup_dir" >&2
+    exit "$status"
+}
+trap rollback ERR
+
+for sapi in cli fpm; do
+    install -o root -g root -m 0644 "$SOURCE" "$PHP_ROOT/$sapi/conf.d/99-erc-session-security.ini"
+done
+php -r '$value = ini_get("session.upload_progress.enabled"); if ($value === false || filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) !== false) { fwrite(STDERR, "CLI security setting not active\n"); exit(1); }'
+php-fpm8.5 -i | awk '/^session.upload_progress.enabled =>/ { found=1; if ($3 != "Off" || $5 != "Off") exit 1 } END { if (!found) exit 1 }'
+php-fpm8.5 -t
+systemctl restart php8.5-fpm.service
+systemctl is-active --quiet php8.5-fpm.service
+curl --fail --silent --show-error --max-time 20 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+trap - ERR
+echo "Session upload progress disabled for PHP 8.5 CLI and FPM; all FPM workers restarted."
+echo "ERC Hub health check passed. Configuration backup: $backup_dir"
+echo "Keep vendor security packages up to date; this setting is not a substitute for patching."

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]]
+readonly upload=/home/sam/.erc-hub-upload/sentryp-trip-data-1793964727
+readonly target=/var/www/erc
+readonly -a files=(database/migrations/20261106_sentryp_trip_data.sql database/imports/sentryp-trip-data-lmt-2026.json src/SenTrypTripDataRepository.php views/sentryp-trip-data.php public/assets/sentryp-trip-data.css public/assets/sentryp-trip-data.js src/ObserverAccess.php src/PermissionRepository.php src/SiteEditorRepository.php src/HubSearchRepository.php src/LiveUpdateRepository.php views/layout.php src/bootstrap.php public/index.php)
+readonly -a previous=(absent absent absent absent absent absent 7b3f515a49111ecc9a162ceba9f1333e8b45ad29e8b5f24468a50f75a3dfe32b 34ff1d9d875576d801ce1c23968a5831d874b07d18e7d23cbfcd9c1e236f59b5 e24935fb4a9121ca800794fea36dd9b409ba881d2ee5db2af24b96be2208c8e5 77feba256ec4caaecd77c0c7a89318d2058c03af40d9c47f4383747856ae7a10 0a64404e29b8512e3b564ce1ffc5d57955106d4863002e59bef3f2dcc94ce2dd 940eada0ce31c448f0c2bfa696e6e1da8002191f079eaf3b263cd61cd233e29b 1a21656ab330ab2837f9c9c5adc3b721588aca07392214e2b028de1d75a147af 13f12d826c85dbf808e7e7285aee75b89ff1c77cc0a7768aec9a62f08587ef99)
+readonly -a expected=(4e77614273019cfd8cfd1505188f0cfce78db5b4d52be3d04c808cd6c48f7e8d 195c2c3390fc52efac2255abb809ba1e57f109c64480e7a4df7ff3abb7bf6d54 b78a3a76e041272d45e459d2010931b9c4fcd2834ff7cbd866c90d42fafe33c3 94cf0e73c00622ec3b6f860ebf9aa12031c5b4e46b0d6d68bcfbdc51cae767cb 592e3acc7307db8c1f4a96a2cc98122c9c1c0325f4d66ea2fdf31061afab2ab1 9c234eb7d3f18fc9c9a79f0d3b7087fd31e73b162df3b23a85e809b8e2822a42 607aac60a9b37723146efbb5677322ea3bba658f90b2876b146ef5a912bd9e8e af3c74b657645ed6fb6a76d2df2574638989a484f771b501ea0e7e64bb64ae0e 1ba3b8df44de0a561973dae0acea04c5b0516d0f5d1c393cb45c78714cdacbf9 4d33082f5c131b74ba4760c68f117e03dcc8b51b35d4365251c04cc970c9ba5f 83cececf9dff2202850f07a717f1cd6e3975af80cb185fef9b5c1dd915d1145f 100682d4d928d01d3e6e43d9407b7996a2f06a1013af915fcae23c89bba11926 3eb21e20d9bdab78e9058a78ac539e46bd083196262d6ae65a1e93f81659f72a bf7ac5974005740672cf580545f512447d97d2844b6d7da65c5ad4b62ef2d144)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9
+file_hash() { sha256sum -- "$1" | cut -d ' ' -f 1; }
+origin() { curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/$1"; }
+for i in "${!files[@]}"; do
+    file=${files[i]}
+    src=$upload/${file##*/}
+    live=$target/$file
+    [[ -f "$src" && ! -L "$src" && $(stat -c %U -- "$src") == sam ]]
+    [[ $(file_hash "$src") == "${expected[i]}" ]]
+    if [[ "${previous[i]}" == absent ]]; then
+        [[ ! -e "$live" && ! -L "$live" ]]
+    else
+        [[ -f "$live" && ! -L "$live" && $(file_hash "$live") == "${previous[i]}" ]]
+    fi
+    if [[ "$file" == *.php ]]; then php -l "$src"; fi
+done
+[[ -f "$upload/verify-sentryp-trip-data.php" && ! -L "$upload/verify-sentryp-trip-data.php" && $(stat -c %U -- "$upload/verify-sentryp-trip-data.php") == sam && $(file_hash "$upload/verify-sentryp-trip-data.php") == 6b65ea20117c3f16c5a62c3a89a66f7bfe7acc61bf6c4d5b9a345e9053922c37 ]]
+[[ -f "$upload/apply-schema.php" && ! -L "$upload/apply-schema.php" && $(stat -c %U -- "$upload/apply-schema.php") == sam && $(file_hash "$upload/apply-schema.php") == dafab232b1793afd4c9fa1853355c836d263da35220b9811b068225f709f7538 ]]
+[[ -f "$upload/Database.php" && ! -L "$upload/Database.php" && $(stat -c %U -- "$upload/Database.php") == sam && $(file_hash "$upload/Database.php") == 49faaa9cf19ef0f134f38d92b53c4e9a8f8057f0d44f55582c9ae91b68762d79 ]]
+php "$upload/verify-sentryp-trip-data.php" "$upload" /etc/erc-hub/config.php "$upload/sentryp-trip-data-lmt-2026.json" "$upload/20261106_sentryp_trip_data.sql" --preflight "/home/sam/Desktop/ERC Files/server/server_config.json"
+php-fpm8.5 -t
+origin health >/dev/null
+install -d -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/sentryp-trip-data-XXXXXX)
+declare -a staged=() modes=()
+changed=0
+rollback() {
+    local status=$?
+    trap - ERR
+    set +e
+    for i in "${!files[@]}"; do
+        local file=${files[i]}
+        if (( changed )); then
+            if [[ "${previous[i]}" == absent ]]; then
+                rm -f -- "$target/$file"
+            else
+                cp -a -- "$backup/$file" "${staged[i]}"
+                mv -T -- "${staged[i]}" "$target/$file"
+            fi
+        elif [[ -n "${staged[i]:-}" ]]; then
+            rm -f -- "${staged[i]}"
+        fi
+    done
+    if (( changed )); then systemctl reload php8.5-fpm.service; fi
+    printf 'SenTryp Trip Data deployment failed. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for i in "${!files[@]}"; do
+    file=${files[i]}
+    live=$target/$file
+    if [[ "${previous[i]}" != absent ]]; then
+        install -d -m 0700 "$backup/${file%/*}"
+        cp -a -- "$live" "$backup/$file"
+    fi
+    if [[ "$file" == public/assets/* ]]; then modes[i]=0644; else modes[i]=0640; fi
+    staged[i]=$(mktemp "$target/${file%/*}/.${file##*/}-trip-data-XXXXXX")
+    install -o root -g www-data -m "${modes[i]}" "$upload/${file##*/}" "${staged[i]}"
+    [[ $(file_hash "${staged[i]}") == "${expected[i]}" ]]
+done
+php "$upload/apply-schema.php" "/home/sam/Desktop/ERC Files/server/server_config.json" "$upload/20261106_sentryp_trip_data.sql" "$backup/database.sql"
+chmod 0600 "$backup/database.sql"
+changed=1
+for i in "${!files[@]}"; do
+    mv -T -- "${staged[i]}" "$target/${files[i]}"
+done
+php "$upload/verify-sentryp-trip-data.php" "$target/src" /etc/erc-hub/config.php "$target/database/imports/sentryp-trip-data-lmt-2026.json" "$target/database/migrations/20261106_sentryp_trip_data.sql" --installed
+systemctl reload php8.5-fpm.service
+for i in "${!files[@]}"; do
+    file=${files[i]}
+    [[ $(file_hash "$target/$file") == "${expected[i]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served=$(origin "${file#public/}?v=$version" | sha256sum | cut -d ' ' -f 1)
+        [[ "$served" == "${expected[i]}" ]]
+    fi
+done
+origin health
+trap - ERR
+printf '\nSenTryp Trip Data files and served assets verified. Backup: %s\n' "$backup"

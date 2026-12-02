@@ -1,0 +1,2 @@
+ALTER TABLE hub_dossier_entries
+    ADD COLUMN IF NOT EXISTS is_tab TINYINT(1) NOT NULL DEFAULT 1 AFTER parent_id;

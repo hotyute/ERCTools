@@ -1,0 +1,4 @@
+c73cc30a1b114921ed740ee352cc6dc4033beecb0b204e73d916c77beb377fc6  src/RotaRepository.php
+f82772f8a8e2242c21dd81765b54f52b56902f23a92db57c58821e84b028cd90  src/DailyTaskRepository.php
+1f0fd30937765ae3872ef4827621544c47dde7c93347a02ca9521eba1a0bb16d  views/daily-tasks.php
+980d203192460e3cb9987c10bec087c33deb03c21895ca029055b42c5410cf8c  public/assets/daily-tasks.js

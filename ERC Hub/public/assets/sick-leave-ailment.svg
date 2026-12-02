@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="180" viewBox="0 0 960 180" preserveAspectRatio="xMaxYMid slice">
+  <defs>
+    <radialGradient id="wash">
+      <stop stop-color="#ddd2eb" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#ddd2eb" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fade">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".2" stop-color="#fff" stop-opacity=".18"/>
+      <stop offset=".48" stop-color="#fff"/>
+      <stop offset=".84" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".38"/>
+    </linearGradient>
+    <mask id="art-fade"><path fill="url(#fade)" d="M0 0h960v180H0z"/></mask>
+    <g id="virus" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle r="22" fill="currentColor" fill-opacity=".18"/>
+      <path fill="none" d="M0-22v-10M15.6-15.6l7-7M22 0h10M15.6 15.6l7 7M0 22v10M-15.6 15.6l-7 7M-22 0h-10M-15.6-15.6l-7-7"/>
+      <g fill="currentColor" fill-opacity=".3">
+        <circle cy="-34" r="2.8"/><circle cx="24" cy="-24" r="2.8"/>
+        <circle cx="34" r="2.8"/><circle cx="24" cy="24" r="2.8"/>
+        <circle cy="34" r="2.8"/><circle cx="-24" cy="24" r="2.8"/>
+        <circle cx="-34" r="2.8"/><circle cx="-24" cy="-24" r="2.8"/>
+      </g>
+      <g fill="currentColor" fill-opacity=".52" stroke="none">
+        <circle cx="-8" cy="-7" r="3"/><circle cx="8" cy="-3" r="4"/><circle cx="-2" cy="10" r="3.5"/>
+      </g>
+      <path fill="none" stroke-opacity=".45" d="M-13 2c0 5 2 9 7 11M1-14c4 0 7 2 9 5"/>
+    </g>
+    <g id="amoeba" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path fill="currentColor" fill-opacity=".2" d="M-30-11c-9-10-3-23 8-20 7 2 5 12 13 11 10-2 11-17 22-14 13 4 1 18 7 25 6 7 22-3 25 8 3 12-15 10-18 18-3 8 7 17-2 22-11 6-15-11-25-9-11 2-12 18-22 13-12-7 2-18-4-26-5-7-22-2-23-13-1-9 14-9 19-15Z"/>
+      <ellipse cx="1" cy="2" rx="8" ry="7" fill="currentColor" fill-opacity=".28"/>
+      <ellipse cx="1" cy="2" rx="3" ry="2.5" fill="currentColor" fill-opacity=".4" stroke="none"/>
+      <g fill="none" stroke-opacity=".65"><circle cx="-16" cy="-9" r="3"/><circle cx="16" cy="13" r="4"/><circle cx="7" cy="-17" r="2.5"/></g>
+    </g>
+    <g id="bacterium" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="-27" y="-12" width="54" height="24" rx="12" fill="currentColor" fill-opacity=".2"/>
+      <path fill="none" d="M-27 0c-6-7-12 6-18-1s-11-4-15 0M-16-12l-2-5M0-12v-5M16-12l2-5M-16 12l-2 5M0 12v5M16 12l2 5"/>
+      <path fill="none" stroke-opacity=".65" d="m-14 1 6-4 7 6 7-6 7 5"/>
+      <circle cx="19" cy="-1" r="1.7" fill="currentColor" stroke="none"/>
+    </g>
+  </defs>
+  <g mask="url(#art-fade)">
+    <ellipse cx="620" cy="94" rx="320" ry="132" fill="url(#wash)"/>
+    <g color="#aa92bc">
+      <use href="#virus" transform="translate(410 24) rotate(16) scale(1.1)" opacity=".58"/>
+      <use href="#virus" transform="translate(634 112) rotate(-12) scale(1.65)" opacity=".7"/>
+      <use href="#amoeba" transform="translate(875 105) rotate(15) scale(1.1)" opacity=".58"/>
+    </g>
+    <g color="#92aaa4">
+      <use href="#amoeba" transform="translate(303 100) rotate(-18) scale(1.2)" opacity=".7"/>
+      <use href="#bacterium" transform="translate(506 69) rotate(-24) scale(1.15)" opacity=".6"/>
+      <use href="#bacterium" transform="translate(781 37) rotate(20) scale(1.4)" opacity=".68"/>
+    </g>
+    <g fill="#aabbb6" fill-opacity=".4">
+      <circle cx="465" cy="134" r="4"/><circle cx="496" cy="61" r="2.8"/>
+      <circle cx="686" cy="48" r="4"/><circle cx="708" cy="139" r="3"/>
+      <circle cx="849" cy="90" r="3.5"/>
+    </g>
+  </g>
+</svg>

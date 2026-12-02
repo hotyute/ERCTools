@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $(id -u) == 0 ]] || exit 77
+readonly source=/home/sam/.erc-hub-upload/erc-hub-phpmyadmin-php85.conf
+readonly target=/etc/nginx/snippets/erc-hub-phpmyadmin.conf
+readonly previous_hash=3121ba3a7c4c4532c8d4087f216929d2c8b17781bb4767983a69919a126d90c3
+readonly expected_hash=dc741c5209285ba0ff338ee2f0a47a991954ad5ecb34ac0e11a81d0e9bb171eb
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+[[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+[[ -f "$target" && ! -L "$target" && -S /run/php/php8.5-fpm.sock ]] || exit 65
+[[ $(sha256sum "$source" | awk '{print $1}') == "$expected_hash" ]] || exit 65
+current_hash=$(sha256sum "$target" | awk '{print $1}')
+[[ "$current_hash" == "$previous_hash" || "$current_hash" == "$expected_hash" ]] || {
+    echo 'phpMyAdmin routing has changed; refusing to overwrite it.' >&2
+    exit 65
+}
+nginx -t
+systemctl is-active nginx.service php8.5-fpm.service
+if [[ "$current_hash" != "$expected_hash" ]]; then
+    install -d -m 0700 /var/backups/erc-hub/nginx
+    backup=$(mktemp -d /var/backups/erc-hub/nginx/phpmyadmin-php85-XXXXXX)
+    cp -a "$target" "$backup/erc-hub-phpmyadmin.conf"
+    staged=$(mktemp /etc/nginx/snippets/.erc-hub-phpmyadmin-php85-XXXXXX)
+    rollback() {
+        status=$?
+        trap - ERR
+        install -o root -g root -m 0644 "$backup/erc-hub-phpmyadmin.conf" "$staged"
+        mv -T "$staged" "$target"
+        nginx -t && systemctl reload nginx.service || true
+        printf 'phpMyAdmin repair failed; original routing restored. Backup: %s\n' "$backup" >&2
+        exit "$status"
+    }
+    trap rollback ERR
+    install -o root -g root -m 0644 "$source" "$staged"
+    mv -T "$staged" "$target"
+    nginx -t
+    systemctl reload nginx.service
+fi
+status=000
+for attempt in {1..10}; do
+    status=$(curl --silent --show-error --max-time 10 --noproxy '*' -o /dev/null -w '%{http_code}' http://127.0.0.1/phpmyadmin/)
+    [[ "$status" == 200 ]] && break
+    sleep 0.2
+done
+[[ "$status" == 200 ]]
+login_page=$(curl --fail --silent --show-error --max-time 15 --noproxy '*' http://127.0.0.1/phpmyadmin/)
+[[ "$login_page" == *phpMyAdmin* && "$login_page" == *pma_username* ]]
+echo 'Loopback phpMyAdmin: HTTP 200, login form present.'
+for domain in erchub.co.uk www.erchub.co.uk; do
+    status=$(curl --silent --show-error --max-time 15 --noproxy '*' --resolve "$domain:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$domain/phpmyadmin/")
+    [[ "$status" == 404 ]]
+    printf '%s: phpMyAdmin remains blocked (HTTP %s).\n' "$domain" "$status"
+done
+curl --fail --silent --show-error --max-time 15 --noproxy '*' --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nphpMyAdmin PHP 8.5 connection repaired.\nBackup: %s\n' "${backup:-unchanged; already repaired}"

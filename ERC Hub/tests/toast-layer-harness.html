@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Toast layer smoke test</title>
+  <link rel="stylesheet" href="../public/assets/app.css">
+</head>
+<body>
+  <main class="panel" style="margin:16px;padding:16px">
+    <h1>System messages</h1>
+    <p>Check compact messages, wrapping and popup layering.</p>
+    <button type="button" data-sample="short">Show saved message</button>
+    <button type="button" data-sample="error">Show validation message</button>
+    <button type="button" data-sample="long">Show long message</button>
+    <button type="button" data-sample="empty">Show title only</button>
+    <button type="button" data-sample="stack">Show several messages</button>
+    <button type="button" data-sample="popup">Show message over popup</button>
+    <button type="button" data-run-layout>Run layout checks</button>
+    <pre id="layout-results" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+  </main>
+  <div class="toast-stack" data-toast-stack></div>
+  <dialog class="overlay-dialog" id="first-dialog"><p>First popup</p></dialog>
+  <dialog class="overlay-dialog" id="second-dialog"><p>Second popup</p></dialog>
+  <pre id="results">Waiting for the test…</pre>
+  <script>
+    if (new URLSearchParams(location.search).has('fallback')) {
+      const fixtureStack = document.querySelector('[data-toast-stack]');
+      fixtureStack.showPopover = undefined;
+      fixtureStack.hidePopover = undefined;
+    }
+  </script>
+  <script src="../public/assets/app.js"></script>
+  <script>
+    const first = document.querySelector('#first-dialog');
+    const second = document.querySelector('#second-dialog');
+    const stack = document.querySelector('[data-toast-stack]');
+    const results = [];
+    function check(label, expectedParent) {
+      const item = stack.querySelector('.toast');
+      const bounds = item.getBoundingClientRect();
+      const hit = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+      const pass = stack.parentElement === expectedParent && hit?.closest('.toast') === item;
+      results.push(`${pass ? 'PASS' : 'FAIL'} ${label}`);
+    }
+    ERCHub.showDialog(first);
+    ERCHub.toast('Test toast', 'Should be above the popup', 'error', 0);
+    check('Toast over first popup', first);
+    ERCHub.showDialog(second);
+    check('Toast over nested popup', second);
+    ERCHub.closeDialog(second);
+    check('Toast returns over first popup', first);
+    ERCHub.closeDialog(first);
+    check('Toast remains visible after closing popups', document.body);
+    first.showModal();
+    window.setTimeout(() => {
+      check('Direct popup open is detected', first);
+      first.close();
+      window.setTimeout(() => {
+        check('Direct popup close is detected', document.body);
+        document.querySelector('#results').textContent = results.join('\n');
+        document.body.dataset.testResult = results.every((line) => line.startsWith('PASS')) ? 'pass' : 'fail';
+      }, 0);
+    }, 0);
+
+    const examples = {
+      short: ['Changes saved', 'Your update has been saved.'],
+      error: ['Could not send request', 'This request needs 45 days, but only 25 are currently available.', 'error'],
+      long: ['Attachment could not be uploaded', `Please try again with a smaller file. ${'LongAttachmentFilename'.repeat(12)}.pdf`, 'error'],
+      empty: ['Changes saved', ''],
+    };
+    const reset = () => {
+      if (second.open) ERCHub.closeDialog(second);
+      if (first.open) ERCHub.closeDialog(first);
+      stack.replaceChildren();
+    };
+    const sample = (kind) => {
+      reset();
+      if (kind === 'popup') {
+        ERCHub.showDialog(first);
+        ERCHub.toast(...examples.error, 0);
+      } else if (kind === 'stack') {
+        for (let i = 0; i < 6; i++) ERCHub.toast(`Update ${i + 1}`, 'Your changes have been saved.', 'success', 0);
+      } else {
+        const [title, message, type = 'success'] = examples[kind];
+        ERCHub.toast(title, message, type, 0);
+      }
+    };
+    document.querySelectorAll('[data-sample]').forEach(button => button.addEventListener('click', () => sample(button.dataset.sample)));
+    document.querySelector('[data-run-layout]').addEventListener('click', async () => {
+      delete document.body.dataset.layoutResult;
+      document.querySelector('#layout-results').textContent = 'Checking toast layouts…';
+      const mobile = matchMedia('(max-width:620px)').matches;
+      const checks = [];
+      for (const kind of ['short', 'error', 'long', 'empty', 'popup', 'stack']) {
+        sample(kind);
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const toast = stack.querySelector('.toast');
+        const box = toast.getBoundingClientRect();
+        const stackBox = stack.getBoundingClientRect();
+        const dismiss = toast.querySelector('button').getBoundingClientRect();
+        const copy = toast.querySelector('span');
+        const maxWidth = mobile ? Math.min(340, innerWidth - 24) : Math.min(360, innerWidth - 28);
+        const fits = box.width <= maxWidth + 1 && box.left >= 0 && box.right <= innerWidth;
+        const wraps = toast.scrollWidth <= toast.clientWidth && copy.scrollWidth <= copy.clientWidth;
+        const compact = !mobile || (kind === 'short' || kind === 'empty' ? box.height <= 66 : true);
+        const reachable = !mobile || (dismiss.width >= 30 && dismiss.height >= 30);
+        const bounded = !mobile || (kind !== 'stack' || stackBox.height <= innerHeight * .45 + 1);
+        const hit = document.elementFromPoint(box.left + 5, box.top + 5);
+        const abovePopup = kind !== 'popup' || hit?.closest('.toast') === toast;
+        const readable = kind !== 'long' || (copy.textContent.includes(examples.long[1])
+          && (!mobile || (box.height <= 176 && getComputedStyle(copy).overflowY === 'auto')));
+        checks.push({kind, pass: fits && wraps && compact && reachable && bounded && abovePopup && readable,
+          width: Math.round(box.width), height: Math.round(box.height), stackHeight: Math.round(stackBox.height),
+          fits, wraps, compact, reachable, bounded, abovePopup, readable});
+      }
+      reset();
+      const [title, message, type] = examples.error;
+      ERCHub.toast(title, message, type, 0);
+      document.querySelector('#layout-results').textContent = JSON.stringify({viewport: [innerWidth, innerHeight],
+        pass: checks.every(check => check.pass), checks}, null, 2);
+      document.body.dataset.layoutResult = checks.every(check => check.pass) ? 'pass' : 'fail';
+    });
+  </script>
+</body>
+</html>

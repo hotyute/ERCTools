@@ -1,0 +1,9 @@
+dropdown.tar: OK
+dropdown-base.sha256: OK
+views/daily-tasks.php: OK
+public/assets/daily-tasks.js: OK
+public/assets/daily-tasks.css: OK
+Daily Tasks passed: Powers, Rota occupants, checklists, recurrence, multi-shift assignments and Calendar.
+Daily Tasks passed: Powers, Rota occupants, checklists, recurrence, multi-shift assignments and Calendar.
+{"ok":true,"service":"erc-hub"}
+Daily Tasks shift dropdown published. Backup: /var/backups/erc-hub/patches/daily-tasks-shift-dropdown-20261110-tsGbWU

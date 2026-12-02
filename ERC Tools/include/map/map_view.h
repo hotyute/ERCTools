@@ -6,6 +6,9 @@
 #pragma once
 #include "core/common.h"
 #include "core/models.h"
+#include "map/all_incidents_overlay.h"
+#include "map/map_colour_profiles.h"
+#include "map/road_depictions_overlay.h"
 
 struct MapOverlayPositions
 {
@@ -31,6 +34,10 @@ struct MapOverlayPositions
     bool notificationHistoryCollapsed = false;
     bool usersCollapsed = false;
     bool responderChatCollapsed = false;
+    float allIncidentsX = 0.0f;
+    float allIncidentsY = 0.0f;
+    float roadDepictionsX = 0.0f;
+    float roadDepictionsY = 0.0f;
 };
 
 class MapView
@@ -66,6 +73,9 @@ public:
     using IrelandVisibilityCallback = std::function<void(bool visible)>;
     using OverlayPositionsChangedCallback = std::function<void(const MapOverlayPositions& positions)>;
     using RoadIncidentFilterCallback = std::function<void(const std::wstring& searchText, int severityIndex)>;
+    using AllIncidentsSelectCallback = std::function<void(AllIncidentsTab tab, const std::wstring& id)>;
+    using AllIncidentsRefreshCallback = std::function<void(AllIncidentsTab tab)>;
+    using RoadDepictionsCallback = std::function<void(RoadDepictionsOverlay::Action action, const std::wstring& text)>;
 
     MapView();
     ~MapView();
@@ -104,6 +114,14 @@ public:
     void SetIrelandVisibilityCallback(IrelandVisibilityCallback cb);
     void SetOverlayPositionsChangedCallback(OverlayPositionsChangedCallback cb);
     void SetRoadIncidentFilterCallback(RoadIncidentFilterCallback cb);
+    void SetAllIncidentsCallbacks(AllIncidentsSelectCallback select, AllIncidentsRefreshCallback refresh);
+    void ShowAllIncidents();
+    bool AllIncidentsVisible() const;
+    void SetAllIncidentsRows(AllIncidentsTab tab, std::vector<AllIncidentsRow> rows);
+    void SetRoadDepictionsCallback(RoadDepictionsCallback callback);
+    void ShowRoadDepictions();
+    void SetRoadDepictionChoices(std::vector<RoadDepictionChoice> choices);
+    void ClearRoadDepictionsInput();
     void SetChatClearEnabled(bool enabled);
     void SetAlerts(const std::vector<TrafficAlert>& alerts);
     void SetIncidentOverlayVisible(bool visible);
@@ -114,7 +132,7 @@ public:
     void SetChatMessages(const std::vector<ChatMessage>& messages);
     void SetPrivateMessages(const std::vector<PrivateMessage>& messages);
     void SetPrivateMessageUnreadCounts(const std::unordered_map<std::wstring, size_t>& unreadCounts);
-    void SetOnlineUsers(const std::vector<OnlineUser>& users);
+    void SetOnlineUsers(const std::vector<OnlineUser>& users, bool stale);
     void OpenPrivateChat(const OnlineUser& user);
     void SetUsersVisible(bool visible);
     void SetNotificationPolygons(const std::vector<GeoPolygon>& polygons);
@@ -131,6 +149,7 @@ public:
     void SetWeatherWarningPolygonsVisible(bool visible);
     void SetFloods(const std::vector<FloodEvent>& floods);
     void SetFloodOverlayVisible(bool visible);
+    void SetColourPalette(const MapColourPalette& palette);
     void SetAreaLabelsVisible(bool visible);
     void SetRoadDepictionsVisible(bool visible);
     bool LoadRoadDepictionsFromFile(
@@ -154,8 +173,8 @@ public:
     void SetNotificationHistory(const std::vector<AppNotification>& notifications);
     void SetNotificationHistoryVisible(bool visible);
     void SetSelectedId(const std::wstring& id);
-    void CenterOnAlert(const std::wstring& id);
-    void FitToPoints(const std::vector<GeoPoint>& points, int singlePointZoom = 8);
+    void CenterOnAlert(const std::wstring& id, bool besideAllIncidents = false);
+    void FitToPoints(const std::vector<GeoPoint>& points, int singlePointZoom = 8, bool besideAllIncidents = false);
     void FitToAlerts();
     bool LoadUkBoundaryFromFile(const std::filesystem::path& path, std::wstring* errorOut = nullptr);
     bool LoadWorldBoundaryFromFile(const std::filesystem::path& path, std::wstring* errorOut = nullptr);

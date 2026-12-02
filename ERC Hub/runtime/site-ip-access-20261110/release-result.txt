@@ -1,0 +1,9 @@
+ip-access.tar: OK
+ip-access-base.sha256: OK
+src/bootstrap.php: OK
+public/index.php: OK
+views/site-admin.php: OK
+IP Access passed: IPv4, IPv6, ranges, deny precedence, lockout protection, revision checks and fail-closed reads.
+Nginx IP Access passed: sign-in, assets, API, forged headers, live policy reloads, server probes and invalid-policy handling.
+{"ok":true,"service":"erc-hub"}
+IP Access published in Allow All mode. Backup: /var/backups/erc-hub/patches/site-ip-access-20261110-AyA1Jg

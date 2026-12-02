@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $(id -u) == 0 ]] || exit 1
+package_version=$(dpkg-query -W -f='${Version}' php8.5-common)
+dpkg --compare-versions "$package_version" ge 8.5.4-0ubuntu1.5
+test "$(dpkg-query -W -f='${db:Status-Status}' php8.5-fpm)" = installed
+test -f /etc/php/8.5/fpm/pool.d/erc-hub.conf
+php-fpm8.5 -t
+install -d -m 0750 /var/backups/erc-hub/configuration
+backup=$(mktemp -d /var/backups/erc-hub/configuration/php85-migration-XXXXXX)
+chmod 0700 "$backup"
+cp -a /etc/php/8.5/fpm/pool.d "$backup/pool.d"
+install -d -m 0700 "$backup/nginx-sites" "$backup/helpers"
+declare -a nginx_files=() helper_files=() legacy_aliases=()
+for enabled in /etc/nginx/sites-enabled/*; do
+    target=$(readlink -f "$enabled")
+    [[ "$target" == /etc/nginx/sites-available/* && -f "$target" && ! -L "$target" ]] || { echo "Unexpected Nginx site: $enabled" >&2; exit 1; }
+    if grep -q 'php8\.4-fpm' "$target"; then
+        nginx_files+=("$target")
+        cp -a "$target" "$backup/nginx-sites/$(basename "$target")"
+    fi
+done
+for target in /usr/local/sbin/publish-erc-hub /var/www/erc/deploy/server/publish-erc-hub /var/www/erc/deploy/server/configure-message-image-uploads /var/www/erc/deploy/server/configure-php-session-security; do
+    if [[ -f "$target" && ! -L "$target" ]]; then
+        helper_files+=("$target")
+        # Encode the full path so similarly named installed/release helpers do
+        # not overwrite one another in the recovery archive.
+        cp -a "$target" "$backup/helpers/${target//\//_}"
+    fi
+done
+rollback() {
+    status=$?
+    trap - ERR
+    echo 'PHP cutover failed; restoring the prior 8.5 socket configuration.' >&2
+    cp -a "$backup/pool.d/." /etc/php/8.5/fpm/pool.d/
+    for target in "${nginx_files[@]}"; do cp -a "$backup/nginx-sites/$(basename "$target")" "$target"; done
+    for target in "${helper_files[@]}"; do cp -a "$backup/helpers/${target//\//_}" "$target"; done
+    for target in "${legacy_aliases[@]}"; do
+        if [[ -L "$target" && "$(readlink "$target")" == "${target/php8.4/php8.5}" ]]; then rm -- "$target"; fi
+    done
+    php-fpm8.5 -t && systemctl restart php8.5-fpm.service || true
+    nginx -t && systemctl reload nginx.service || true
+    echo "Recovery configuration: $backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for pool in www erc-hub ag-campus; do
+    sed -i -e 's/php8\.4/php8.5/g' -e 's@/etc/php/8\.4@/etc/php/8.5@g' "/etc/php/8.5/fpm/pool.d/$pool.conf"
+done
+for target in "${nginx_files[@]}"; do sed -i 's@/run/php/php8\.4-fpm@/run/php/php8.5-fpm@g' "$target"; done
+for target in "${helper_files[@]}"; do
+    sed -i -e 's/php8\.4/php8.5/g' -e 's/php-fpm8\.4/php-fpm8.5/g' -e 's@/etc/php/8\.4@/etc/php/8.5@g' -e 's/PHP 8\.4/PHP 8.5/g' "$target"
+    bash -n "$target"
+done
+if [[ ! -e /var/log/php8.5-fpm-erc-hub.log ]]; then
+    install -o www-data -g www-data -m 0640 /dev/null /var/log/php8.5-fpm-erc-hub.log
+fi
+php-fpm8.5 -t
+nginx -t
+systemctl enable php8.5-fpm.service >/dev/null
+systemctl restart php8.5-fpm.service
+# Old Nginx workers may still serve existing HTTP/2 connections while the
+# graceful reload drains them. Bridge their old socket names to the new PHP
+# process until reboot; these aliases do not run or retain PHP 8.4.
+for pool in '' '-erc-hub' '-ag-campus'; do
+    target="/run/php/php8.4-fpm$pool.sock"
+    destination="/run/php/php8.5-fpm$pool.sock"
+    test -S "$destination"
+    test ! -e "$target"
+    test ! -L "$target"
+    ln -s "$destination" "$target"
+    legacy_aliases+=("$target")
+done
+systemctl reload nginx.service
+systemctl is-active --quiet php8.5-fpm.service
+curl --fail --silent --show-error --retry 3 --retry-delay 1 --retry-all-errors --max-time 20 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+php8.5 -r 'if (filter_var(ini_get("session.upload_progress.enabled"), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) !== false) exit(1);'
+php-fpm8.5 -i | awk '/^session.upload_progress.enabled =>/ { found=1; if ($3 != "Off" || $5 != "Off") exit 1 } END { if (!found) exit 1 }'
+trap - ERR
+echo
+echo "PHP 8.5 socket cutover completed. Patched package: $package_version"
+echo "Configuration recovery backup: $backup"

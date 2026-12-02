@@ -448,6 +448,8 @@ static std::optional<std::wstring> NormalizePosition(const std::wstring& value)
         return L"Manager";
     if (lower == L"erc")
         return L"ERC";
+    if (lower == L"observer")
+        return L"Observer";
     return std::nullopt;
 }
 
@@ -479,7 +481,7 @@ static void ShowUsage()
         << L"  --username <value>       Unique login username.\n"
         << L"  --display-name <value>   Name shown in ERC Tools.\n"
         << L"  --password <value>       Initial password. If omitted, you will be prompted.\n"
-        << L"  --position <value>       Administrator, Supervisor, Manager, or ERC.\n"
+        << L"  --position <value>       Administrator, Supervisor, Manager, ERC, or Observer.\n"
         << L"  --pod <value>            Pod 1 through Pod 10.\n"
         << L"  --inactive               Create/update as disabled.\n"
         << L"  --update-existing        Update the account if username already exists.\n";
@@ -564,7 +566,7 @@ static bool CompleteInteractiveInput(AccountInput& input)
         Trim(input.displayName).empty() ||
         input.password.empty() ||
         !NormalizePosition(input.position).has_value() ||
-        !NormalizePod(input.pod).has_value();
+        (NormalizePosition(input.position) != L"Observer" && !NormalizePod(input.pod).has_value());
 
     if (needsPrompt)
         std::wcout << L"Create ERC Tools account\n\n";
@@ -582,18 +584,20 @@ static bool CompleteInteractiveInput(AccountInput& input)
 
     while (true) {
         std::wstring value = input.position.empty()
-            ? PromptLine(L"Position (Administrator, Supervisor, Manager, ERC)")
+            ? PromptLine(L"Position (Administrator, Supervisor, Manager, ERC, Observer)")
             : input.position;
         auto normalized = NormalizePosition(value);
         if (normalized) {
             input.position = *normalized;
             break;
         }
-        std::wcout << L"Please enter Administrator, Supervisor, Manager, or ERC.\n";
+        std::wcout << L"Please enter Administrator, Supervisor, Manager, ERC, or Observer.\n";
         input.position.clear();
     }
 
-    while (true) {
+    if (input.position == L"Observer")
+        input.pod = L"Pod 1"; // Required by the legacy account column; Observer sessions never reserve it.
+    while (input.position != L"Observer") {
         std::wstring value = input.pod.empty()
             ? PromptLine(L"Pod (Pod 1 - Pod 10)")
             : input.pod;

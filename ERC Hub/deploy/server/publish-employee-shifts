@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly admin_config='/home/sam/Desktop/ERC Files/server/server_config.json'
+readonly -a files=(src/EmployeeShiftRepository.php src/EmployeeShiftRoutes.php src/LeaveRepository.php src/PermissionRepository.php src/bootstrap.php public/index.php views/admin.php views/admin-employee-shifts.php views/layout.php views/leave.php public/assets/leave.js public/assets/employee-shifts.js public/assets/employee-shifts.css database/migrations/20261030-employee-shifts.sql)
+readonly -a previous_hashes=(absent absent 2183a735bd58d297bbd82b2fee5f22e959044843862f49f15e76e218221d8090 07f04dc97dfb839fef4bd801ff53236cd3a492e0967f2480e3b9498a3bcab4e5 27da4af7a978e5aa88188c3d77cfc084076dfa82debff5a6f9896016f0fe6e46 983d90d92b4eda2e841ab6109ffeb8efc32fa5ac95a3fac825d77eb9c17a3350 aef2ea89c2e10670a1a1a2dc7d606304cc400ff5a42ab1c9f0e8874ec5e68f32 absent e3707c94a268c8505ac936d4fc4901e48dab3e26f2db5d9059a1bf529aa7dcc6 6f525d448e078323df919cce445c94b3304ec8cc7cd90ca6eb904e7cf6445b4e 76076dd07f846cf1cf6251f2fe334c3be82418b319910bc1be1c7357c9bbf75e absent absent absent)
+readonly -a expected_hashes=(2a0d5a2a9ed5f74b3826983b3a89693421e161063d68c6a44c86aadb4a6511d6 6215e325d2f0f2b07dac011e13e2b43e8db1191308f82521b11c93fb4f03c8ee 6ee15fcc2250f4aa3b84de521a0f5bc45ce773cb6078acc3b1de7296c9436eab c297a24ecd14c405123fca31ff4fbf81ddbee8d1d83886c5b9e7e751f4efdefc c9612b33956c514fb087adca042863b422c0ea66027bd0488f6d969a0693098f 1223b4d757971f2b8c8904a757f4f6e6dc83a2bc105bf6299c98761942e4d49e f75f327f134440af1cdf508a63bb7db0bbda10f6030e740bc00468609092abed fcc470e839a4af8529b17d6f4dd91d246bd1336635f32a024044056106836104 26d66486a4ceae2300c1e1bdad4f83c73e2241c3ff03b5733e7616f44828eba1 6f81d09d4cebe03c50fd4030be4347902842e4caede5d0b1bcbbda4420e59de1 8a64748e0bfee3497fcaa834fad6fd5929796bd94c08d581972724ed615cd0ff 77a7e634cd80f2d58c845285b7efe21202d55454abf07d7a61f631a99f2e56e9 823bacf6348f10ceb1d297f33000d964225872518e65ed9fd5eb67b818fcf700 7880cc1afba10c31c2eb98fda81e8ee7e803b2de658ba74a9c4f08aff1fe1a5f)
+readonly -a helpers=(apply-schema.php test-employee-shifts-mysql.php set-sam-office-shift.php)
+readonly -a helper_hashes=(dafab232b1793afd4c9fa1853355c836d263da35220b9811b068225f709f7538 0b0db5914ca11a64f69670c8de3f6c09a7f431a41e2b7426a762aaa8bad97d5b 808eb25a003101c73b1c8a701f427d96d31ede5c6219243e6209c16ed03e1535)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+declare -a existed=() staged=()
+for index in "${!files[@]}"; do
+    file=${files[$index]}; source=$upload/shifts-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || { echo "Upload checksum mismatch: $file" >&2; exit 65; }
+    [[ ! -L "$target/$file" ]] || exit 65
+    if [[ -f "$target/$file" ]]; then
+        existed[$index]=1; current=$(sha256sum "$target/$file" | awk '{print $1}')
+        [[ "$current" == "${expected_hashes[$index]}" ]] && continue
+        [[ "$current" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    else
+        existed[$index]=0
+        [[ ! -e "$target/$file" && "${previous_hashes[$index]}" == absent ]] || exit 65
+    fi
+    already_live=0
+done
+for index in "${!helpers[@]}"; do
+    source=$upload/shifts-${helpers[$index]}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${helper_hashes[$index]}" ]] || exit 65
+done
+if [[ "$already_live" == 1 ]]; then echo 'Employee Shifts is already live.'; exit 0; fi
+for file in "${files[@]}"; do if [[ "$file" == *.php ]]; then php -l "$upload/shifts-${file##*/}"; fi; done
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/employee-shifts-20261030-XXXXXX)
+install -d -o root -g root -m 0700 "$backup/check/src"
+cp -a "$target/src/." "$backup/check/src/"
+for file in "${files[@]}"; do
+    if [[ "$file" == src/* ]]; then install -m 0640 "$upload/shifts-${file##*/}" "$backup/check/$file"; fi
+done
+bootstrap_output=$(ERC_HUB_CONFIG="$backup/check/absent-config.php" php "$backup/check/src/bootstrap.php")
+[[ "$bootstrap_output" == 'ERC Hub is not configured.' ]] || { echo 'Application startup preflight failed.' >&2; exit 65; }
+php "$upload/shifts-test-employee-shifts-mysql.php" "$backup/check" "$admin_config" "$upload/shifts-20261030-employee-shifts.sql"
+# The migration only creates three new tables. Existing leave and Rota records
+# are retained. Employee shifts are not inferred or assigned in bulk.
+php "$upload/shifts-apply-schema.php" "$admin_config" "$upload/shifts-20261030-employee-shifts.sql" "$backup/database.sql"
+changed=0
+rollback() {
+    status=$?; trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            file=${files[$index]}; mode=0640; [[ "$file" == public/assets/* ]] && mode=0644
+            if [[ "${existed[$index]}" == 1 ]]; then install -o root -g www-data -m "$mode" "$backup/$file" "${staged[$index]}"; mv -T "${staged[$index]}" "$target/$file";
+            else rm -f -- "$target/$file"; fi
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Employee Shifts release failed. Source files restored; additive tables retained. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}; mode=0640; [[ "$file" == public/assets/* ]] && mode=0644
+    install -d -o root -g root -m 0700 "$backup/$(dirname "$file")"
+    if [[ "${existed[$index]}" == 1 ]]; then cp -a "$target/$file" "$backup/$file"; fi
+    if [[ ! -d "$target/$(dirname "$file")" ]]; then install -d -o root -g www-data -m 0750 "$target/$(dirname "$file")"; fi
+    staged[$index]=$(mktemp "$target/$(dirname "$file")/.shifts-release-XXXXXX")
+    install -o root -g www-data -m "$mode" "$upload/shifts-${file##*/}" "${staged[$index]}"
+done
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+php-fpm8.5 -t
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/assets/${file##*/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served" == "${expected_hashes[$index]}" ]]
+    fi
+done
+curl --fail --silent --show-error --max-time 20 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nAdmin Employee Shifts deployed. Existing employee assignments and leave history retained.\nBackup: %s\n' "$backup"

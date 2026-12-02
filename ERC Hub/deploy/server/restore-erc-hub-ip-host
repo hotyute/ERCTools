@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+nginx_config_source=${1:-}
+publisher_source=${2:-}
+if [[ -z "$nginx_config_source" || ! -f "$nginx_config_source" || -z "$publisher_source" || ! -f "$publisher_source" ]]; then
+    echo 'Usage: restore-erc-hub-ip-host NGINX_CONFIG PUBLISHER_SCRIPT' >&2
+    exit 64
+fi
+
+nginx_config=/etc/nginx/sites-available/ip-reports
+enabled_config=/etc/nginx/sites-enabled/ip-reports
+backup_root=/var/backups/erc-hub/nginx
+timestamp=$(date -u +%Y%m%d-%H%M%S)
+
+install -d -m 750 "$backup_root"
+if [[ -f "$nginx_config" ]]; then
+    cp -a "$nginx_config" "$backup_root/ip-reports.$timestamp.conf"
+fi
+if [[ -f /usr/local/sbin/publish-erc-hub ]]; then
+    cp -a /usr/local/sbin/publish-erc-hub "$backup_root/publish-erc-hub.$timestamp"
+fi
+
+install -o root -g root -m 644 "$nginx_config_source" "$nginx_config"
+install -o root -g root -m 755 "$publisher_source" /usr/local/sbin/publish-erc-hub
+ln -sfn "$nginx_config" "$enabled_config"
+
+nginx -t
+systemctl reload nginx
+
+curl --fail --silent --show-error --max-time 15 --resolve 'www.erchub.co.uk:443:127.0.0.1' https://www.erchub.co.uk/health >/dev/null
+if curl --silent --max-time 5 -H 'Host: 213.254.181.35' http://127.0.0.1/health >/dev/null 2>&1; then
+    echo 'Raw-IP HTTP access is still serving a response.' >&2
+    exit 1
+fi
+if curl --insecure --silent --max-time 5 --resolve '213.254.181.35:443:127.0.0.1' https://213.254.181.35/health >/dev/null 2>&1; then
+    echo 'Raw-IP HTTPS access is still serving a response.' >&2
+    exit 1
+fi
+
+echo 'ERC Hub raw-IP and unknown-host access is blocked.'

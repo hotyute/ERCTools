@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc/public/assets
+readonly -a assets=(app.css)
+readonly -a previous_hashes=(
+    9c228294b9c9df827f79ea1b384c115771dd61ea6a735acf1c7896cc163ed9b2
+)
+readonly -a expected_hashes=(
+    e4347a6d8d159a46755dcaf5ae8c7a21d8156293f8ba3995f5398c337a1b0568
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+for index in "${!assets[@]}"; do
+    asset=${assets[$index]}
+    source=$upload/rota-centred-$asset
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ -f "$target/$asset" && ! -L "$target/$asset" ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    current_hash=$(sha256sum "$target/$asset" | awk '{print $1}')
+    if [[ "$current_hash" == "${expected_hashes[$index]}" ]]; then continue; fi
+    [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $asset has changed; refusing to overwrite it." >&2; exit 65; }
+    already_live=0
+done
+if [[ "$already_live" == 1 ]]; then
+    echo 'The checked compact Observer messaging controls are already live.'
+    exit 0
+fi
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/assets
+backup=$(mktemp -d /var/backups/erc-hub/assets/observer-message-compact-20261025-XXXXXX)
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!assets[@]}"; do
+            install -o root -g www-data -m 0644 "$backup/${assets[$index]}" "${staged[$index]}"
+            mv -T "${staged[$index]}" "$target/${assets[$index]}"
+        done
+    fi
+    echo "Asset deployment failed; original asset retained/restored. Backup: $backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!assets[@]}"; do
+    asset=${assets[$index]}
+    cp -a "$target/$asset" "$backup/$asset"
+    staged[$index]=$(mktemp "$target/.$asset-observer-messages-XXXXXX")
+    install -o root -g www-data -m 0644 "$upload/rota-centred-$asset" "${staged[$index]}"
+done
+changed=1
+for index in "${!assets[@]}"; do mv -T "${staged[$index]}" "$target/${assets[$index]}"; done
+for index in "${!assets[@]}"; do
+    asset=${assets[$index]}
+    version=$(stat -c '%Y-%s' "$target/$asset")
+    served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/assets/$asset?v=$version" | sha256sum | awk '{print $1}')
+    [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    printf '%s deployed: %s (SHA-256 %s)\n' "$asset" "$version" "$served_hash"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nCompact Observer messaging permission controls deployed.\nBackup: %s\n' "$backup"

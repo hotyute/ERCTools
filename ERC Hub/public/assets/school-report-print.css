@@ -1,0 +1,162 @@
+.school-report-prose > p { margin: 0; }
+.school-report-prose > p + p, .school-report-updates article > p + p { margin-top: .8em; }
+
+@media screen {
+  .school-report-print-only { display: none; }
+}
+
+@page incident-report {
+  size: A4 portrait;
+  margin: 14mm 15mm 16mm;
+
+  @bottom-left {
+    content: "AG LOCKDOWN  /  INCIDENT REPORTS";
+    font: 8pt Tahoma, Arial, sans-serif;
+    color: #526777;
+  }
+
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font: 8pt Tahoma, Arial, sans-serif;
+    color: #526777;
+  }
+}
+
+@media print {
+  body:has(.school-report-detail-page) .observer-readonly-banner,
+  .school-report-detail-page :is(.school-report-document-bar, .school-report-history, .screen-only) {
+    display: none !important;
+  }
+
+  .school-report-detail-page {
+    --school-report-value-fill: #eff4f5;
+    page: incident-report;
+    max-width: none;
+    padding: 0 !important;
+    color: #152a3e;
+    font: 10pt/1.45 Tahoma, Arial, sans-serif;
+    overflow-wrap: anywhere;
+  }
+
+  .school-report-detail-page .school-report-document {
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: #fff;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .school-report-batch-page > .school-report-document + .school-report-document { break-before: page; }
+
+  .school-report-detail-page .school-report-document-head {
+    position: relative;
+    display: grid;
+    grid-template-columns: 23mm minmax(0, 1fr);
+    align-items: start;
+    gap: 4mm;
+    padding: 3.5mm 0;
+    border-top: 2.5pt solid #168b7a;
+    border-bottom: .7pt solid #aab9c2;
+    break-inside: avoid-page;
+    break-after: avoid-page;
+  }
+
+  .school-report-print-logo { display: block; width: 23mm; height: auto; }
+  .school-report-detail-page .eyebrow {
+    color: #256457;
+    font: bold 7.5pt/1.2 Tahoma, Arial, sans-serif;
+    letter-spacing: .08em;
+  }
+  .school-report-detail-page .school-report-document-heading > .eyebrow { display: block; min-height: 5mm; padding-right: 28mm; }
+  .school-report-detail-page .school-report-document-head h1 { margin: 1.5mm 0 1mm; font: bold 19pt/1.14 Tahoma, Arial, sans-serif; }
+  .school-report-detail-page .school-report-document-head p { color: #526777; font-size: 9pt; }
+  .school-report-detail-page .school-report-status {
+    position: absolute;
+    top: 3.5mm;
+    right: 0;
+    padding: 1mm 2mm;
+    border: .6pt solid #8ba79f;
+    border-radius: 2mm;
+    color: #23564c;
+    background: none;
+    font-size: 7.5pt;
+  }
+
+  .school-report-detail-page .school-report-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 4mm;
+    margin: 3mm 0 0;
+    break-inside: avoid-page;
+  }
+  .school-report-detail-page .school-report-impact { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; }
+  .school-report-detail-page .school-report-facts > div {
+    min-width: 0;
+    min-height: 0;
+    padding: 1.3mm 0;
+    background: none;
+    border: 0;
+    border-bottom: .5pt solid #d9e2e7;
+    border-radius: 0;
+  }
+  .school-report-detail-page .school-report-facts dt { font-size: 7.5pt; color: #526777; }
+  .school-report-detail-page .school-report-facts dd { margin-top: .5mm; font-size: 9pt; color: #152a3e; }
+  .school-report-detail-page .school-report-lockdown-value {
+    display: inline-block;
+    max-width: 100%;
+    padding: .3mm 1.5mm;
+    border-radius: 1.5mm;
+    background: var(--school-report-value-fill);
+    font-size: 11pt;
+    line-height: 1.2;
+  }
+
+  .school-report-detail-page .school-report-document-section { margin-top: 3.2mm; padding-top: 2mm; border-top: .6pt solid #aab9c2; }
+  .school-report-detail-page .school-report-document-section > header { break-inside: avoid-page; break-after: avoid-page; }
+  .school-report-detail-page .school-report-document-section > header > h2 { display: none; }
+  .school-report-detail-page .school-report-document-section > header > .eyebrow { display: block; margin: 0 0 1.8mm; font-size: 10pt; }
+  .school-report-print-keep { break-inside: avoid-page; }
+  .school-report-detail-page .school-report-tag-list { gap: 1.5mm; }
+  .school-report-detail-page .school-report-tag {
+    max-width: 100%;
+    padding: 1mm 2.5mm;
+    color: #152a3e;
+    background: var(--school-report-value-fill);
+    font-size: 13.5pt;
+    line-height: 1.05;
+    break-inside: avoid-page;
+  }
+  .school-report-detail-page .school-report-classification-note { margin: 1.2mm 0 0; color: #526777; font-size: 8.5pt; }
+
+  .school-report-detail-page :is(.school-report-school-list, .school-report-updates) { display: block; }
+  .school-report-detail-page :is(.school-report-school-list, .school-report-updates) > article {
+    display: block;
+    margin: 0 0 1mm;
+    padding: 1.6mm 0;
+    border: 0;
+    border-bottom: .5pt solid #d9e2e7;
+    border-radius: 0;
+    background: none;
+  }
+  .school-report-detail-page .school-report-school-list > article { position: relative; padding-left: 8mm; break-inside: avoid-page; }
+  .school-report-detail-page .school-report-school-list > article > span {
+    position: absolute;
+    top: 1.6mm;
+    left: 0;
+    width: 5mm;
+    height: 5mm;
+    color: #256457;
+    background: #eff4f5;
+    font-size: 8pt;
+  }
+  .school-report-detail-page .school-report-school-list h3 { font-size: 10pt; }
+  .school-report-detail-page .school-report-school-list p { font-size: 9pt; color: #42576a; }
+  .school-report-detail-page .school-report-prose { padding: 0; border: 0; background: none; font: inherit; }
+  .school-report-detail-page .school-report-updates time { display: block; color: #256457; font-size: 9pt; break-after: avoid-page; }
+  .school-report-detail-page .school-report-updates p { margin: 1mm 0 0; font: inherit; }
+  .school-report-detail-page .school-report-updates article > p + p { margin-top: .8em; }
+  .school-report-detail-page :is(.school-report-prose, .school-report-updates) p { orphans: 3; widows: 3; }
+}

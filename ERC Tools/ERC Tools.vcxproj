@@ -28,7 +28,9 @@
     <ClCompile Include="src\net\http.cpp" />
     <ClCompile Include="src\ui\windows\login_dialog.cpp" />
     <ClCompile Include="src\ui\windows\main_window.cpp" />
+    <ClCompile Include="src\map\all_incidents_overlay.cpp" />
     <ClCompile Include="src\map\map_overlay_ui.cpp" />
+    <ClCompile Include="src\map\road_depictions_overlay.cpp" />
     <ClCompile Include="src\map\map_view.cpp" />
     <ClCompile Include="src\data\parsers\parsing.cpp" />
     <ClCompile Include="src\data\places\populated_places.cpp" />
@@ -37,12 +39,14 @@
     <ClCompile Include="src\data\time_filters.cpp" />
     <ClCompile Include="src\data\parsers\traffic_scotland.cpp" />
     <ClCompile Include="src\core\util.cpp" />
+    <ClCompile Include="src\core\user_settings.cpp" />
     <ClCompile Include="src\data\parsers\weather_data.cpp" />
     <ClCompile Include="src\data\weather\weather_intensity.cpp" />
     <ClCompile Include="src\ui\windows\win32_ui_helpers.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\app\app_state.h" />
+    <ClInclude Include="include\app\resource_ids.h" />
     <ClInclude Include="include\net\auth_session.h" />
     <ClInclude Include="include\net\binary_protocol.h" />
     <ClInclude Include="include\net\client_update.h" />
@@ -52,7 +56,10 @@
     <ClInclude Include="include\net\http.h" />
     <ClInclude Include="include\ui\windows\login_dialog.h" />
     <ClInclude Include="include\ui\windows\main_window.h" />
+    <ClInclude Include="include\map\all_incidents_overlay.h" />
+    <ClInclude Include="include\map\map_colour_profiles.h" />
     <ClInclude Include="include\map\map_overlay_ui.h" />
+    <ClInclude Include="include\map\road_depictions_overlay.h" />
     <ClInclude Include="include\map\map_view.h" />
     <ClInclude Include="include\core\models.h" />
     <ClInclude Include="include\data\parsers\parsing.h" />
@@ -62,17 +69,20 @@
     <ClInclude Include="include\data\time_filters.h" />
     <ClInclude Include="include\data\parsers\traffic_scotland.h" />
     <ClInclude Include="include\core\util.h" />
+    <ClInclude Include="include\core\user_settings.h" />
     <ClInclude Include="include\data\parsers\weather_data.h" />
     <ClInclude Include="include\data\weather\weather_intensity.h" />
     <ClInclude Include="include\ui\windows\win32_ui_helpers.h" />
   </ItemGroup>
   <ItemGroup>
     <Manifest Include="app.manifest" />
+    <ResourceCompile Include="app.rc" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
+    <Image Include="assets\ag-lockdown.ico" />
     <Content Include="assets\sounds\message.wav" />
     <Content Include="assets\sounds\notification.wav" />
     <Content Include="assets\sounds\private_message.wav" />

@@ -1,0 +1,2557 @@
+{
+  "source": "ERC READING LIST.xlsx",
+  "notes": "Dates are historical reading records. Blank matrix cells are assigned but unread. Five TBC certificates have no link and start inactive.",
+  "items": [
+    {
+      "key": "erc-reading-list:links:5",
+      "category": "General",
+      "title": "First Aid",
+      "url": null,
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": false,
+      "assignments": []
+    },
+    {
+      "key": "erc-reading-list:links:6",
+      "category": "General",
+      "title": "Manual Handling",
+      "url": null,
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": false,
+      "assignments": []
+    },
+    {
+      "key": "erc-reading-list:links:7",
+      "category": "General",
+      "title": "H&S",
+      "url": null,
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": false,
+      "assignments": []
+    },
+    {
+      "key": "erc-reading-list:links:8",
+      "category": "General",
+      "title": "Fire",
+      "url": null,
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": false,
+      "assignments": []
+    },
+    {
+      "key": "erc-reading-list:links:9",
+      "category": "General",
+      "title": "CCTV Operator",
+      "url": null,
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": false,
+      "assignments": []
+    },
+    {
+      "key": "erc-reading-list:links:10",
+      "category": "General",
+      "title": "ACT Awareness (Blue)",
+      "url": "https://www.protectuk.police.uk/group/84",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2023-07-20"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-04-27"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-09-02"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-03-24"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2025-11-13"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-12"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-18"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-17"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-15"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:11",
+      "category": "General",
+      "title": "ACT Security (Red)",
+      "url": "https://www.protectuk.police.uk/group/90?type=catalog",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2023-07-20"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-04-27"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-09-02"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-03-24"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2025-11-15"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-17"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-18"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-18"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-15"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:12",
+      "category": "General",
+      "title": "ACT Education (Green)",
+      "url": "https://www.protectuk.police.uk/group/99?type=catalog",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2024-05-01"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-04-27"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-09-02"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-03-24"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2025-11-16"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-18"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-18"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-16"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:13",
+      "category": "General",
+      "title": "School Shooting Video",
+      "url": "https://www.youtube.com/watch?v=LtxiokrYpxw",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-01-12"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-07-03"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-08"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-03-01"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-07-03"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-18"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-19"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-13"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-15"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:14",
+      "category": "General",
+      "title": "Martyn's Law PR Awareness",
+      "url": "https://www.bbc.co.uk/news/uk-england-manchester-56200707",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 10,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-12-30"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-03-28"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-22"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-16"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-02-16"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-04"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-13"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:15",
+      "category": "General",
+      "title": "Martyns Law Fact Sheet",
+      "url": "https://homeofficemedia.blog.gov.uk/2025/04/03/martyns-law-factsheet/",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 10,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-12-30"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-03-28"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-22"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-16"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-02-16"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-04"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-13"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:16",
+      "category": "General",
+      "title": "Protection Of Premisis Act 2025",
+      "url": "https://www.gov.uk/government/publications/terrorism-protection-of-premises-act-2025-factsheets/terrorism-protection-of-premises-act-2025-overarching-factsheet",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 10,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-12-30"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-03-28"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-22"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-16"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-02-16"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-04"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-13"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:17",
+      "category": "General",
+      "title": "To Protect Model",
+      "url": "https://www.aucso.org/wp-content/uploads/2026/04/AUCSO-TO-PROTECT-Model-2026.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 10,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-04-27"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-13"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-16"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-04-20"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-20"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-13"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:18",
+      "category": "General",
+      "title": "Martins Law In Education",
+      "url": "https://www.gov.uk/government/publications/martyns-law-for-education-settings/how-martyns-law-will-affect-education-settings",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 10,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-12-30"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-03-28"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-22"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-15"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-04"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-13"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:21",
+      "category": "Terrorism & Security",
+      "title": "MTA 1 - Making Your Organisation Ready",
+      "url": "https://www.npsa.gov.uk/resources/mta-making-your-organisation-ready-0",
+      "edition": "3.0",
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-09-03"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-04-29"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2025-12-08"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-08-30"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-09-20"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-16"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-20"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-23"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-20"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:22",
+      "category": "Terrorism & Security",
+      "title": "MTA 2 - Supplementary Guidance Announcements",
+      "url": "https://www.npsa.gov.uk/resources/mta-supplementary-guidance-announcements-0",
+      "edition": "3.0",
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-09-18"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-05-02"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2025-12-08"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-08-30"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-09-20"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-16"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-20"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-23"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-20"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:23",
+      "category": "Terrorism & Security",
+      "title": "MTA 3 - Active Delay Systems",
+      "url": "https://www.npsa.gov.uk/resources/mta-supplementary-guidance-active-delay-systems",
+      "edition": "2.0",
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-09-25"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-05-02"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2025-12-08"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-08-30"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2025-11-20"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-23"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-28"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-23"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:24",
+      "category": "Terrorism & Security",
+      "title": "MTA 4 - Working With Police & Other Emergency Services",
+      "url": "https://www.npsa.gov.uk/resources/mta-supplementary-guidance-working-police-and-other-emergency-services",
+      "edition": "3.0",
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-09-24"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-05-02"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-14"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2025-12-12"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2025-11-20"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-23"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-28"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-24"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:25",
+      "category": "Terrorism & Security",
+      "title": "MTA 5 - Testing & Exercising",
+      "url": "https://www.npsa.gov.uk/resources/mta-supplementary-guidance-testing-and-exercising",
+      "edition": "3.0",
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-01-15"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-05-02"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-14"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-09-01"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2025-11-20"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-23"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-28"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-23"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:26",
+      "category": "Terrorism & Security",
+      "title": "MTA 6 - Preparing Personnel",
+      "url": "https://www.npsa.gov.uk/resources/mta-supplementary-guidance-preparing-personnel-0",
+      "edition": "3.0",
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2024-08-04"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-05-02"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-14"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-09-01"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-09-20"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-23"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-28"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-23"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:27",
+      "category": "Terrorism & Security",
+      "title": "MTA 7 - Physical Barriers To Delay & Discourage Attackers",
+      "url": "https://www.npsa.gov.uk/resources/mta-supplementary-guidance-physical-barriers-delay-and-discourage-attackers",
+      "edition": "2.0",
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-01-29"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-05-02"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-14"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-09-06"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-09-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-25"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-29"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-29"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-27"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:28",
+      "category": "Terrorism & Security",
+      "title": "MTA 8 - Lockdown Guidance",
+      "url": "https://www.npsa.gov.uk/resources/mta-supplementary-guidance-lockdown-0",
+      "edition": null,
+      "source_date": "2026-07-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-01-15"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-06-02"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-14"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-09-06"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-09-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-25"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-29"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-29"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-27"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:29",
+      "category": "Terrorism & Security",
+      "title": "Countering Terrorism Strategy",
+      "url": "https://assets.publishing.service.gov.uk/media/650b1b8d52e73c000d54dc82/CONTEST_2023_English_updated.pdf",
+      "edition": null,
+      "source_date": "2026-07-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-01-29"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-05-05"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-15"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-09-08"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-09-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-25"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-29"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-29"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-28"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:30",
+      "category": "Terrorism & Security",
+      "title": "Global Terrorist Threat Assessment 2026",
+      "url": "https://csis-website-prod.s3.amazonaws.com/s3fs-public/2026-05/260522_Palmer_Threat_Assessment.pdf?VersionId=tvYsJG7fkJ.KYpKVJjrDAe5d9z_JpkgJ",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-09-18"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": null
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-09-02"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-08-30"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-08-30"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-09-01"
+        },
+        {
+          "staff": "Mick",
+          "read_on": null
+        },
+        {
+          "staff": "Samuel",
+          "read_on": null
+        },
+        {
+          "staff": "Marlon",
+          "read_on": null
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:31",
+      "category": "Terrorism & Security",
+      "title": "Protective Security For Education Settings",
+      "url": "https://www.gov.uk/government/publications/protective-security-and-preparedness-for-education-settings",
+      "edition": null,
+      "source_date": "2026-04-25",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-09-25"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": null
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-09-03"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-09-01"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-09-01"
+        },
+        {
+          "staff": "Mick",
+          "read_on": null
+        },
+        {
+          "staff": "Samuel",
+          "read_on": null
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-26"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:32",
+      "category": "Terrorism & Security",
+      "title": "Responding To Terrorist Incidents - Developing Effective Command & Control",
+      "url": "https://www.npsa.gov.uk/system/files/documents/responding-to-terrorist-incident-effective-command-and-control-npsa-march-23.pdf",
+      "edition": "4.0",
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-09-24"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": null
+        },
+        {
+          "staff": "Jon",
+          "read_on": null
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-09-20"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-09-02"
+        },
+        {
+          "staff": "Mick",
+          "read_on": null
+        },
+        {
+          "staff": "Samuel",
+          "read_on": null
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-26"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:33",
+      "category": "Terrorism & Security",
+      "title": "Universities",
+      "url": "https://assets.poolre.co.uk/sitefiles/2024/05/Education-Threats-to-Universities-C2.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-02-12"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-04"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-03-13"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-03-22"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2025-12-11"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-06"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-06-19"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-09-08"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:34",
+      "category": "Terrorism & Security",
+      "title": "Schools",
+      "url": "https://assets.poolre.co.uk/sitefiles/2024/05/Education-Threats-to-Schools-C2.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-02-12"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-04"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-03-13"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-03-22"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2025-12-11"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-06"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-06-15"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-09-08"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:35",
+      "category": "Terrorism & Security",
+      "title": "Recognising Terrorist Threats",
+      "url": "https://www.npsa.gov.uk/system/files/documents/npsa-threat-recognition-guide.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-03-19"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-06"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-22"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-02-11"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-13"
+        },
+        {
+          "staff": "James",
+          "read_on": "2025-11-20"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-26"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-09-13"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:36",
+      "category": "Terrorism & Security",
+      "title": "Evacuation & Lockdown Guidance",
+      "url": "http://www.npsa.gov.uk/emergency-incident-management/incident-management/evacuation-invacuation-and-lockdown-guidance",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-05-03"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-03"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-22"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-01-27"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-03-28"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-01-16"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-13"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-25"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:37",
+      "category": "Terrorism & Security",
+      "title": "Self Assessment Template",
+      "url": "https://docs.google.com/document/d/1h2U5uT6k_hQz0HdMEXqDhruJEd0JgLU4ULrFgVOl7zM/edit?tab=t.0",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-31"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-12-12"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-19"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-09-22"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-25"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-16"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-04-30"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-25"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:38",
+      "category": "Terrorism & Security",
+      "title": "Crisis Management For Terrorist Incidents",
+      "url": "https://www.npsa.gov.uk/system/files/documents/de/eb/Crisis_Management_for_Terrorist_Related_Events.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-31"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2025-12-12"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-19"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2025-12-12"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-09-22"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-26"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-16"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-06-19"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-26"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:39",
+      "category": "Terrorism & Security",
+      "title": "Responding To Terrorist Incidents - First Aid",
+      "url": "https://www.npsa.gov.uk/system/files/documents/responding-to-terrorist-incidents-developing-effective-command-control-tech-supplement-first-aid-npsa-final.pdf",
+      "edition": "3.0",
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-04-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-26"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-06"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-26"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:40",
+      "category": "Terrorism & Security",
+      "title": "Responding To Terrorist Incidents - Communication Technology",
+      "url": "https://www.npsa.gov.uk/system/files/documents/responding-to-terrorist-incidents-developing-effective-command-control-tech-supplement-communication-technology-preparing-organisations-for-a-terrorist-incident-npsa-final.pdf",
+      "edition": "2.0",
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-04-27"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-03-22"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-30"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-02-03"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-01-16"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-04"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-06"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:41",
+      "category": "Terrorism & Security",
+      "title": "Behavioural Detection",
+      "url": "https://www.npsa.gov.uk/system/files/documents/npsa-behavioural-detection-brochure-2023.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-07-30"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-03-29"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-04-04"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-02-11"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-07-03"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-04"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-20"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-27"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:42",
+      "category": "Terrorism & Security",
+      "title": "Vehicle As A Weapon Detection Guidance",
+      "url": "https://www.npsa.gov.uk/specialised-guidance/hostile-vehicle-mitigation-hvm/vehicle-weapon-vaw-detection-guidance",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-02-23"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-07"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-02-11"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-01-16"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-04"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-20"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-26"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:43",
+      "category": "Terrorism & Security",
+      "title": "Hostile Vehicle Mitigation (HVM)",
+      "url": "https://www.npsa.gov.uk/specialised-guidance/hostile-vehicle-mitigation-hvm",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-07-30"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-08"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-02-11"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-01-16"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-06"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-26"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-26"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:44",
+      "category": "Terrorism & Security",
+      "title": "Terrorist Threats At Venues",
+      "url": "https://www.npsa.gov.uk/emergency-incident-management/marauding-terrorist-attacks-mta/mitigation-terrorist-threats-venues-during-ingress-and-egress-guidance",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-09-18"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-08"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-02-11"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-01-16"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-06"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-26"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-09-13"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:45",
+      "category": "Terrorism & Security",
+      "title": "Incident Management",
+      "url": "https://www.npsa.gov.uk/emergency-incident-management/incident-management",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-09-03"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-13"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-23"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-03-09"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2025-11-24"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-06"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-06-01"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-09-08"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:46",
+      "category": "Terrorism & Security",
+      "title": "Developing A Dispersal Plan",
+      "url": "https://www.npsa.gov.uk/resources/developing-dispersal-plan",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-03-16"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-14"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-03-10"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-03-09"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-06"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-06-01"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": null
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:49",
+      "category": "Reports",
+      "title": "Westminster Bridge Attack",
+      "url": "https://assets.publishing.service.gov.uk/media/5abb6ea1e5274a1aa5933964/IRTL-Westminster_Bridge_Attack_Report_March_2018..pdf",
+      "edition": null,
+      "source_date": "2026-02-18",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-31"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-03"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-19"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-01-31"
+        },
+        {
+          "staff": "James",
+          "read_on": "2025-11-20"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-06-01"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:50",
+      "category": "Reports",
+      "title": "Westminster Bridge Attack Inquiry",
+      "url": "https://www.judiciary.uk/wp-content/uploads/2018/12/Westminster-Terror-Attack-2018-0304.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-31"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-03"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-19"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-01-31"
+        },
+        {
+          "staff": "James",
+          "read_on": "2025-11-20"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-06-01"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:51",
+      "category": "Reports",
+      "title": "Manchester Arena Inquiry Volume 1",
+      "url": "https://www.gov.uk/government/publications/manchester-arena-inquiry-volume-1-security-for-the-arena",
+      "edition": null,
+      "source_date": "2026-06-21",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-12-07"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-03"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-19"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-09-08"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-01-31"
+        },
+        {
+          "staff": "James",
+          "read_on": "2025-11-20"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-01"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:52",
+      "category": "Reports",
+      "title": "Manchester Arena Inquiry Volume 2",
+      "url": "https://www.gov.uk/government/publications/manchester-arena-inquiry-volume-2-emergency-response",
+      "edition": null,
+      "source_date": "2026-11-22",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-12-07"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-03"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-19"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-09-10"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-01-31"
+        },
+        {
+          "staff": "James",
+          "read_on": "2025-11-20"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-01"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:53",
+      "category": "Reports",
+      "title": "Manchester Arena Inquiry Volume 3",
+      "url": "https://www.gov.uk/government/publications/manchester-arena-inquiry-volume-3-radicalisation-and-preventability",
+      "edition": null,
+      "source_date": "2026-03-23",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2025-12-07"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-03"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-21"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2025-12-12"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-01-31"
+        },
+        {
+          "staff": "James",
+          "read_on": "2025-11-20"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-01"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:54",
+      "category": "Reports",
+      "title": "Update On Manchester Attack",
+      "url": "https://www.counterterrorism.police.uk/manchester-attack-2025/",
+      "edition": null,
+      "source_date": "2026-08-20",
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-01-15"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-03-16"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-22"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2025-12-15"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "James",
+          "read_on": "2025-11-15"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-05"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:57",
+      "category": "Posters",
+      "title": "Priortising Tasks",
+      "url": "https://www.npsa.gov.uk/system/files/documents/a3-poster-responding-to-terrorist-incident-developing-effective-command-and-control-prioritising-task-_npsa-fina.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-26"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-06"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:58",
+      "category": "Posters",
+      "title": "Making Announcements",
+      "url": "https://www.npsa.gov.uk/system/files/documents/a3-poster-responding-to-terrorist-incidents-developing-effective-command-and-control-making-announcements_npsa-final.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-26"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-06"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:59",
+      "category": "Posters",
+      "title": "Contacting The Police",
+      "url": "https://www.npsa.gov.uk/system/files/documents/a3-poster-responding-to-terrorist-incidents-developing-effective-command-and-control-contacting-the-police_npsa-final.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-26"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-06"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:60",
+      "category": "Posters",
+      "title": "Delivery Of First Aid After Attacks",
+      "url": "https://www.npsa.gov.uk/system/files/documents/a3-poster-responding-to-terrrorist-incidents-developing-effective-command-and-control-first-aid-npsa-final.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-04-28"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-26"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-06"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:61",
+      "category": "Posters",
+      "title": "Multi Hazard Threat",
+      "url": "https://www.npsa.gov.uk/system/files/documents/a3-poster-responding-to-terrorist-incidents-developing-effective-command-and-control-multi-hazard-threats_npsa-final.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-04-27"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-04-26"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-04-21"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-06"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:62",
+      "category": "Posters",
+      "title": "Effective Communication During A Terrorst Attack",
+      "url": "https://www.npsa.gov.uk/system/files/documents/a3-poster-responding-to-terrorist-incidents-developing-effective-command-and-control-effective-communications-npsa-final.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-04"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-07"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-02-03"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-03-22"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-01-29"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-11"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:63",
+      "category": "Posters",
+      "title": "Urgent Tasks In Response To A Terrorist Attack",
+      "url": "https://www.npsa.gov.uk/system/files/documents/a3-poster-responding-to-terrorist-incidents-developing-effective-command-and-control-sop-urgent-tasks_npsa-final.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-04"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-01-30"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-02-11"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-03-23"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-01-29"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-30"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-05-11"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-21"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:64",
+      "category": "Posters",
+      "title": "Developing Incident Plans",
+      "url": "https://www.npsa.gov.uk/resources/quick-guide-developing-incident-plans-small-businesses",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": "2026-04-06"
+        },
+        {
+          "staff": "Jon",
+          "read_on": "2026-02-23"
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-03-09"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-04-13"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-02-13"
+        },
+        {
+          "staff": "Mick",
+          "read_on": "2026-03-31"
+        },
+        {
+          "staff": "Samuel",
+          "read_on": "2026-06-01"
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-26"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:65",
+      "category": "Posters",
+      "title": "Sample SOP - CCTV Op",
+      "url": "https://www.npsa.gov.uk/system/files/documents/a3-poster-responding-to-terrorist-incidents-developing-effective-command-and-control-sop-cctv-operator_npsa-final_0.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": null
+        },
+        {
+          "staff": "Jon",
+          "read_on": null
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-09-02"
+        },
+        {
+          "staff": "Mick",
+          "read_on": null
+        },
+        {
+          "staff": "Samuel",
+          "read_on": null
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-26"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:66",
+      "category": "Posters",
+      "title": "Sample SOP - PA Announcer( for schools, we read it so we know there system )",
+      "url": "https://www.npsa.gov.uk/system/files/documents/a3-poster-responding-to-terrorist-incidents-developing-effective-command-and-control-sop-announcer_npsa-final.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": null
+        },
+        {
+          "staff": "Jon",
+          "read_on": null
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-08-31"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-09-02"
+        },
+        {
+          "staff": "Mick",
+          "read_on": null
+        },
+        {
+          "staff": "Samuel",
+          "read_on": null
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-26"
+        }
+      ]
+    },
+    {
+      "key": "erc-reading-list:links:67",
+      "category": "Posters",
+      "title": "Sample SOP - Supervisor/Police Liason",
+      "url": "https://www.npsa.gov.uk/system/files/documents/a3-poster-responding-to-terrorist-incidents-developing-effective-command-and-control-sop-supervisor-police-liaison_npsa-final.pdf",
+      "edition": null,
+      "source_date": null,
+      "renewal_months": 0,
+      "active": true,
+      "assignments": [
+        {
+          "staff": "Leroy",
+          "read_on": "2026-08-26"
+        },
+        {
+          "staff": "Stewart",
+          "read_on": null
+        },
+        {
+          "staff": "Jon",
+          "read_on": null
+        },
+        {
+          "staff": "Jeff",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "Nick",
+          "read_on": "2026-08-29"
+        },
+        {
+          "staff": "James",
+          "read_on": "2026-09-02"
+        },
+        {
+          "staff": "Mick",
+          "read_on": null
+        },
+        {
+          "staff": "Samuel",
+          "read_on": null
+        },
+        {
+          "staff": "Marlon",
+          "read_on": "2026-08-26"
+        }
+      ]
+    }
+  ]
+}

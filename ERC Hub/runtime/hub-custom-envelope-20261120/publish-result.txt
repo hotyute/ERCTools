@@ -1,0 +1,8 @@
+release.tar: OK
+base.sha256: OK
+public/assets/hub-icons.svg: OK
+public/assets/icon-picker.css: OK
+public/assets/icon-picker.js: OK
+Installed envelope is registered and renders in the shared catalogue.
+{"ok":true,"service":"erc-hub"}
+Custom envelope published. Backup: /var/backups/erc-hub/patches/hub-custom-envelope-20261120-fYfpUu

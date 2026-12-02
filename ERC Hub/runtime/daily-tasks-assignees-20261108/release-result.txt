@@ -1,0 +1,11 @@
+assignees.tar: OK
+assignees-base.sha256: OK
+src/RotaRepository.php: OK
+src/DailyTaskRepository.php: OK
+views/daily-tasks.php: OK
+public/assets/daily-tasks.js: OK
+public/assets/daily-tasks.css: OK
+Daily Tasks passed: Powers, effective Rota occupants, checklists, recurrence, assignee selection and Calendar.
+Daily Tasks passed: Powers, effective Rota occupants, checklists, recurrence, assignee selection and Calendar.
+{"ok":true,"service":"erc-hub"}
+Daily Tasks assignee picker published. Backup: /var/backups/erc-hub/patches/daily-tasks-assignees-20261108-GI6LDN

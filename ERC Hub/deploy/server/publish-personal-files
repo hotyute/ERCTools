@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly admin_config='/home/sam/Desktop/ERC Files/server/server_config.json'
+readonly -a files=(src/PersonalFileRepository.php src/PersonalFileRoutes.php views/personal-files.php views/personal-file-print.php public/assets/personal-files.js public/assets/personal-files.css public/assets/personal-file-print.js public/assets/personal-file-print.css database/migrations/20261030-personal-files.sql src/PermissionRepository.php src/SiteEditorRepository.php views/layout.php src/bootstrap.php public/index.php)
+readonly -a previous_hashes=(absent absent absent absent absent 1a91eab7f506208f4963f61a82a3abb1e43ca23c0493ca41a55dd9da57230cdf absent absent absent 999fd674e5d27ab17eac509bbf028e8bce2ec400d84c33d66fc8cf2179477b8b 63a21ddb392adbe7b8701527c869f9350ad1414e27a813672c43bb44c89e109f 8850bed0fb040b7cefecdcf0e9257bd197c5899889f2f99b75d65ecfcc018c64 5cdfc03f1c55daf78cc3b40a49bbbc53e4ed7892fbcdbc62843da9bcb172e39f 6e2a87f3c4e363d09c3105b2f71c2981f2b64522e5ca26b948651157e4feb08c)
+readonly -a expected_hashes=(515c1fa755566513fd84636427cb57acbfdacffd9127fa552f141131ee05d8de 4e2b61e1f6f285bd5f08a6c750fab08ed48730b4129d8e23398a225377e7abb9 e492c02f52bf5e2db1a4cf9aae5e9cc42f4c1fd67c09005fb8e9cc8d1f36167c 6d551136743710d7bdc1c889115a4dd7cd5b2d58ea4245654aceb7f08084e21a 6a7c0e87f3c3b96c43d471a143c0e354c259510abbc7811c96693860d7e5b7ac 45d28bf92155189a2ee9f1a2959e9c3a60a105b252e3eb563873d7d54ee645b2 e21ebacfbee7062cb02eec3032674b169e9b99ce67327945532823754067cfd4 32c7c1002a9c6c4b559ac58a75aad7e87f6b65e7c64146fe746198773e486380 3cf1b5ff6571f9c411428da5ea2c8b34f390a3d7423014fa91aad22d70f62829 07f04dc97dfb839fef4bd801ff53236cd3a492e0967f2480e3b9498a3bcab4e5 a515f75740d6ce7c2616888a39bc9114d8d41a44d2f4f1b2f9b860f375bdaf46 e3707c94a268c8505ac936d4fc4901e48dab3e26f2db5d9059a1bf529aa7dcc6 f63b722e9002710a2f6f85bc5c71263f6627462d329e7958bc44432e4e2c84a9 983d90d92b4eda2e841ab6109ffeb8efc32fa5ac95a3fac825d77eb9c17a3350)
+readonly -a helpers=(apply-schema.php test-personal-files-mysql.php)
+readonly -a helper_hashes=(dafab232b1793afd4c9fa1853355c836d263da35220b9811b068225f709f7538 c61f617ac4ce316b5cbfc7c8fcccf34a026ad00c4ad7a499f80f7416ab28c22a)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+declare -a existed=() staged=()
+for index in "${!files[@]}"; do
+    file=${files[$index]}; source=$upload/pfiles-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || { echo "Upload checksum mismatch: $file" >&2; exit 65; }
+    [[ ! -L "$target/$file" ]] || exit 65
+    if [[ -f "$target/$file" ]]; then
+        existed[$index]=1; current=$(sha256sum "$target/$file" | awk '{print $1}')
+        [[ "$current" == "${expected_hashes[$index]}" ]] && continue
+        [[ "$current" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    else
+        existed[$index]=0
+        [[ ! -e "$target/$file" && "${previous_hashes[$index]}" == absent ]] || exit 65
+    fi
+    already_live=0
+done
+for index in "${!helpers[@]}"; do
+    source=$upload/pfiles-${helpers[$index]}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${helper_hashes[$index]}" ]] || exit 65
+done
+if [[ "$already_live" == 1 ]]; then echo 'Personal Files is already live.'; exit 0; fi
+for file in "${files[@]}"; do if [[ "$file" == *.php ]]; then php -l "$upload/pfiles-${file##*/}"; fi; done
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/personal-files-20261030-XXXXXX)
+install -d -o root -g root -m 0700 "$backup/check/src"
+cp -a "$target/src/." "$backup/check/src/"
+install -m 0640 "$upload/pfiles-PersonalFileRepository.php" "$backup/check/src/PersonalFileRepository.php"
+install -m 0640 "$upload/pfiles-PersonalFileRoutes.php" "$backup/check/src/PersonalFileRoutes.php"
+install -m 0640 "$upload/pfiles-bootstrap.php" "$backup/check/src/bootstrap.php"
+cp -a "$target/src/AttachmentFile.php" "$backup/check/src/AttachmentFile.php"
+bootstrap_output=$(ERC_HUB_CONFIG="$backup/check/absent-config.php" php "$backup/check/src/bootstrap.php")
+[[ "$bootstrap_output" == 'ERC Hub is not configured.' ]] || { echo 'Application startup preflight failed.' >&2; exit 65; }
+php "$upload/pfiles-test-personal-files-mysql.php" "$backup/check" "$admin_config" "$upload/pfiles-20261030-personal-files.sql"
+# The migration only creates the five new tables. Existing personnel/account
+# records are never seeded, renamed or changed by the release.
+php "$upload/pfiles-apply-schema.php" "$admin_config" "$upload/pfiles-20261030-personal-files.sql" "$backup/database.sql"
+[[ ! -L "$target/storage" && ! -L "$target/storage/personal-files" ]] || exit 65
+install -d -o www-data -g www-data -m 0700 "$target/storage/personal-files"
+changed=0
+rollback() {
+    status=$?; trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            file=${files[$index]}; mode=0640; [[ "$file" == public/assets/* ]] && mode=0644
+            if [[ "${existed[$index]}" == 1 ]]; then install -o root -g www-data -m "$mode" "$backup/$file" "${staged[$index]}"; mv -T "${staged[$index]}" "$target/$file";
+            else rm -f -- "$target/$file"; fi
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Personal Files release failed. Source files restored; additive tables retained. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}; mode=0640; [[ "$file" == public/assets/* ]] && mode=0644
+    install -d -o root -g root -m 0700 "$backup/$(dirname "$file")"
+    if [[ "${existed[$index]}" == 1 ]]; then cp -a "$target/$file" "$backup/$file"; fi
+    if [[ ! -d "$target/$(dirname "$file")" ]]; then install -d -o root -g www-data -m 0750 "$target/$(dirname "$file")"; fi
+    staged[$index]=$(mktemp "$target/$(dirname "$file")/.pfiles-release-XXXXXX")
+    install -o root -g www-data -m "$mode" "$upload/pfiles-${file##*/}" "${staged[$index]}"
+done
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+php-fpm8.5 -t
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/assets/${file##*/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served" == "${expected_hashes[$index]}" ]]
+    fi
+done
+curl --fail --silent --show-error --max-time 20 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nAdmin Personal Files deployed. Registry starts empty; no employee records were created.\nBackup: %s\n' "$backup"

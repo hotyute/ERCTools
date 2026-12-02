@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly helper=/home/sam/.erc-hub-upload/remove-upstairs-admin-group.php
+[[ -f "$helper" && ! -L "$helper" && $(stat -c %U "$helper") == sam ]] || exit 65
+[[ $(sha256sum "$helper" | awk '{print $1}') == 3aa428d85784c4eeab1926faf1cdef42dcc51541836a3906587f8f37aa0bd186 ]] || exit 65
+php -l "$helper"
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/upstairs-admin-removal-20261026-XXXXXX)
+php "$helper" --delete 45 8 "$backup"

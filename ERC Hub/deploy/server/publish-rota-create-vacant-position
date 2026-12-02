@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly -a files=(src/RotaRepository.php views/rota.php public/assets/rota.js public/assets/app.css)
+readonly -a modes=(0640 0640 0644 0644)
+readonly -a previous_hashes=(
+    145fd3470320f69ee3b6d4f98a6670c8ba47ebf908304683e55534e9a4e9c57e
+    a1ffd9ab828700a435e1222af0aa38ef2ad6d9acb874f2a81c9ca6ea275344a9
+    44956412662b2343d36299d675665e9a352e96fd9b9df6406915c2ace180e3cf
+    7707b4455abc885924fe7b01aae19485d2a4d5060bdc2368f3292b66085b154e
+)
+readonly -a expected_hashes=(
+    58d4f88dc859ba64286c7b6d03f60ee9bf926ed5e5cd40354ac7507d6c773f22
+    8f08aaf8f562cd0f398633d405c6832949ab943474e55d9a61aa83d07817f776
+    99791c9eee1edd173ed09827658e14d4fa1f3595127c71ad1805d7932b87b935
+    9010090d30377f5edd70bff4d99463fe0c19f1bf6446b2f76d7fb07a581d9359
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/rota-vacancy-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ -f "$target/$file" && ! -L "$target/$file" ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+    [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+    [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    already_live=0
+done
+if [[ "$already_live" == 1 ]]; then echo 'Create Vacant Position is already live.'; exit 0; fi
+php -l "$upload/rota-vacancy-RotaRepository.php"
+php -l "$upload/rota-vacancy-rota.php"
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/rota-create-vacant-position-20261027-XXXXXX)
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            install -o root -g www-data -m "${modes[$index]}" "$backup/${files[$index]}" "${staged[$index]}"
+            mv -T "${staged[$index]}" "$target/${files[$index]}"
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Vacant position deployment failed; original files retained/restored. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    cp -a "$target/$file" "$backup/$file"
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-rota-vacancy-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/rota-vacancy-${file##*/}" "${staged[$index]}"
+    [[ $(sha256sum "${staged[$index]}" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+done
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nCreate Vacant Position deployed. No existing positions, assignments or shifts changed.\nBackup: %s\n' "$backup"

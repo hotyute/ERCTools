@@ -114,6 +114,12 @@
     <ClCompile Include="src\ui\windows\main_window.cpp">
       <Filter>Source Files\ui\windows</Filter>
     </ClCompile>
+    <ClCompile Include="src\map\all_incidents_overlay.cpp">
+      <Filter>Source Files\map</Filter>
+    </ClCompile>
+    <ClCompile Include="src\map\road_depictions_overlay.cpp">
+      <Filter>Source Files\map</Filter>
+    </ClCompile>
     <ClCompile Include="src\map\map_overlay_ui.cpp">
       <Filter>Source Files\map</Filter>
     </ClCompile>
@@ -141,6 +147,9 @@
     <ClCompile Include="src\core\util.cpp">
       <Filter>Source Files\core</Filter>
     </ClCompile>
+    <ClCompile Include="src\core\user_settings.cpp">
+      <Filter>Source Files\core</Filter>
+    </ClCompile>
     <ClCompile Include="src\data\parsers\weather_data.cpp">
       <Filter>Source Files\data\parsers</Filter>
     </ClCompile>
@@ -153,6 +162,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\app\app_state.h">
+      <Filter>Header Files\app</Filter>
+    </ClInclude>
+    <ClInclude Include="include\app\resource_ids.h">
       <Filter>Header Files\app</Filter>
     </ClInclude>
     <ClInclude Include="include\net\auth_session.h">
@@ -181,6 +193,15 @@
     </ClInclude>
     <ClInclude Include="include\ui\windows\main_window.h">
       <Filter>Header Files\ui\windows</Filter>
+    </ClInclude>
+    <ClInclude Include="include\map\all_incidents_overlay.h">
+      <Filter>Header Files\map</Filter>
+    </ClInclude>
+    <ClInclude Include="include\map\map_colour_profiles.h">
+      <Filter>Header Files\map</Filter>
+    </ClInclude>
+    <ClInclude Include="include\map\road_depictions_overlay.h">
+      <Filter>Header Files\map</Filter>
     </ClInclude>
     <ClInclude Include="include\map\map_overlay_ui.h">
       <Filter>Header Files\map</Filter>
@@ -212,6 +233,9 @@
     <ClInclude Include="include\core\util.h">
       <Filter>Header Files\core</Filter>
     </ClInclude>
+    <ClInclude Include="include\core\user_settings.h">
+      <Filter>Header Files\core</Filter>
+    </ClInclude>
     <ClInclude Include="include\data\parsers\weather_data.h">
       <Filter>Header Files\data\parsers</Filter>
     </ClInclude>
@@ -226,6 +250,12 @@
     <Manifest Include="app.manifest">
       <Filter>Resource Files</Filter>
     </Manifest>
+    <ResourceCompile Include="app.rc">
+      <Filter>Resource Files</Filter>
+    </ResourceCompile>
+    <Image Include="assets\ag-lockdown.ico">
+      <Filter>Resource Files</Filter>
+    </Image>
   </ItemGroup>
   <ItemGroup>
     <Content Include="assets\sounds\message.wav">

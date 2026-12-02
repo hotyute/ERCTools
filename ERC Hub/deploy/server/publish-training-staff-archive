@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly admin_config="/home/sam/Desktop/ERC Files/server/server_config.json"
+readonly -a files=(src/TrainingRepository.php src/HubSearchRepository.php public/assets/app.css public/assets/training.js views/admin-training.php database/migrations/20261028-training-staff-archive.sql public/index.php)
+readonly -a modes=(0640 0640 0644 0644 0640 0640 0640)
+readonly -a previous_hashes=(
+    0a36ce70183b78d688a6ca9ee5f470afb10419ead0ec1fa6015f8582ff80a8eb
+    42588818545805e744ff8c0963649748077083400251609723d1da6565ffd58b
+    c188ca07022eb167a5c09fbdac809bdcdcb29603db4a86f10fa21381a5ef4be6
+    ca1f039f80b365a647bfeb0929f988da731a9fa09e9c05b7003a34b3ffd4a79c
+    520126fd95046c9429400548e40cf630357dbaabb302668ecb9bf209c0b2222c
+    absent
+    034261c2e48c2977f04632f530f8f43c635fef0383c5d1e57ae04fcac07a5eec
+)
+readonly -a expected_hashes=(
+    279d7ebb4324864118800376e8035290f180378fef210987e175bf2eaf0a84a5
+    9269305d964fa12371a7a82caa4a572e75a7a82c4414f28d638c491a6e92eef3
+    98e622027c0924f62005e36c13b38207eb11887704c6b91102c0cd9d7cf9429f
+    e9cab61bc2530dd5eec84b0b7168b2fe9c91eaf09244e0c9dd386ddb69163194
+    34bcccc5f48614e1e3fe1551c2206c1fce5962c675e1b321721dc65499eae4dc
+    2fb49858b4828144f538a09e6f6e05e110239a332ede4bbf37637e8deb51ca24
+    2fe5c89473d18ef9b73777206860fa549d34cc40716ef625cc54e0d871cbe03a
+)
+readonly -a helpers=(training-archive-apply-schema.php training-archive-test-mysql.php training-archive-cases.php)
+readonly -a helper_hashes=(
+    dafab232b1793afd4c9fa1853355c836d263da35220b9811b068225f709f7538
+    61b563461d8ace9b966983e094557ceb4473de7e933f8263331208dc6a3cd06d
+    6ab84f1799ccda5555cb3ab459775f6bf87b503fc8b7dc48e08d9b99d3a6801d
+)
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+declare -a existed=()
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/training-archive-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    [[ ! -L "$target/$file" ]] || exit 65
+    if [[ -f "$target/$file" ]]; then
+        existed[$index]=1
+        current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+        [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+        [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    else
+        existed[$index]=0
+        [[ ! -e "$target/$file" && "${previous_hashes[$index]}" == absent ]] || exit 65
+    fi
+    already_live=0
+done
+for index in "${!helpers[@]}"; do
+    source=$upload/${helpers[$index]}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${helper_hashes[$index]}" ]] || exit 65
+    php -l "$source"
+done
+if [[ "$already_live" == 1 ]]; then
+    php "$upload/training-archive-test-mysql.php" "$target" "$admin_config" "$upload/training-archive-cases.php"
+    curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+    echo 'Trainee archive and restore are already live.'
+    exit 0
+fi
+for file in "${files[@]}"; do if [[ "$file" == *.php ]]; then php -l "$upload/training-archive-${file##*/}"; fi; done
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+[[ -d "$target/database/migrations" && ! -L "$target/database" && ! -L "$target/database/migrations" ]] || exit 65
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/training-archive-20261028-XXXXXX)
+install -d -m 0700 "$backup/check/src"
+install -m 0600 "$target/src/NotificationRepository.php" "$backup/check/src/NotificationRepository.php"
+install -m 0600 "$upload/training-archive-TrainingRepository.php" "$backup/check/src/TrainingRepository.php"
+php "$upload/training-archive-test-mysql.php" "$backup/check" "$admin_config" "$upload/training-archive-cases.php"
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            file=${files[$index]}
+            if [[ "${existed[$index]}" == 1 ]]; then
+                install -o root -g www-data -m "${modes[$index]}" "$backup/$file" "${staged[$index]}"
+                mv -T "${staged[$index]}" "$target/$file"
+            elif [[ -f "$target/$file" && ! -L "$target/$file" ]]; then
+                mv -T "$target/$file" "$backup/failed-${file##*/}"
+            fi
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Trainee archive deployment failed; original code retained/restored. Nullable archive columns are retained if added. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    if [[ "${existed[$index]}" == 1 ]]; then cp -a "$target/$file" "$backup/$file"; fi
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-training-archive-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/training-archive-${file##*/}" "${staged[$index]}"
+    [[ $(sha256sum "${staged[$index]}" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+done
+install -m 0600 "$upload/training-archive-20261028-training-staff-archive.sql" "$backup/migration.sql"
+php "$upload/training-archive-apply-schema.php" "$admin_config" "$backup/migration.sql" "$backup/database.sql"
+chmod 0600 "$backup/database.sql"
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+php "$upload/training-archive-test-mysql.php" "$target" "$admin_config" "$upload/training-archive-cases.php"
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nTrainee Archive, Archived Trainees view and Restore deployed. No existing trainees archived or reading history changed.\nBackup: %s\n' "$backup"

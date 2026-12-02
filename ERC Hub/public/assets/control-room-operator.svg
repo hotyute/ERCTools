@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 48" fill="none" stroke="#000" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+  <title>Person wearing headphones</title>
+  <desc>A minimal side-profile outline, with a headphone band and one ear cup.</desc>
+  <path d="M21 8c8 0 13 6 13 13v2l4 5-4 2v4c0 3-3 5-6 5h-4v4l10 3"/>
+  <path d="M10 24v-6c0-8 5-13 13-13"/>
+  <rect x="8" y="23" width="10" height="12" rx="3"/>
+  <path d="M14 35v5L4 46"/>
+</svg>

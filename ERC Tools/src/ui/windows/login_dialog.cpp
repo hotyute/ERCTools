@@ -3,8 +3,10 @@
 // =================================================================================
 
 #include "ui/windows/login_dialog.h"
+#include "app/resource_ids.h"
 #include "net/binary_protocol.h"
 #include "net/http.h"
+#include "core/user_settings.h"
 #include "core/util.h"
 
 namespace
@@ -37,7 +39,7 @@ struct LoginContext
     HWND rememberCheck = nullptr;
     HWND statusLabel = nullptr;
     ClientSession* session = nullptr;
-    std::wstring serverBaseUrl = L"http://213.254.181.35:8081";
+    std::wstring serverBaseUrl = kDefaultCollaborationServerUrl;
     bool done = false;
     bool accepted = false;
 };
@@ -48,7 +50,7 @@ struct RememberedLogin
     std::wstring username;
     std::wstring password;
     std::wstring position;
-    std::wstring pod;
+    std::wstring lastPod;
 };
 
 static std::wstring AppendApiPath(std::wstring base, const wchar_t* path)
@@ -59,49 +61,29 @@ static std::wstring AppendApiPath(std::wstring base, const wchar_t* path)
     return base + path;
 }
 
-static std::wstring LoadConfiguredServerBaseUrl()
+static std::wstring ReadLoginString(const json& object, const char* key)
 {
-    std::ifstream in(GetSettingsPath(), std::ios::binary);
-    if (!in)
-        return L"http://213.254.181.35:8081";
+    const auto value = object.find(key);
+    return value != object.end() && value->is_string() ? Utf8ToWide(value->get<std::string>()) : L"";
+}
 
-    try {
-        json root = json::parse(in);
-        const json* settings = &root;
-        auto settingsIt = root.find("settings");
-        if (settingsIt != root.end() && settingsIt->is_object())
-            settings = &(*settingsIt);
+static std::wstring ReadLastLoginPod(const json& root)
+{
+    const auto pod = ReadLoginString(root, kLastLoginPodKey);
+    if (!pod.empty())
+        return pod;
 
-        auto it = settings->find("serverBaseUrl");
-        if (it != settings->end() && it->is_string()) {
-            std::wstring value = NormalizeUrl(Utf8ToWide(it->get<std::string>()));
-            std::wstring lower = ToLower(value);
-            if (lower == L"http://localhost:8080" || lower == L"https://localhost:8080" ||
-                lower == L"http://213.254.181.35:8080" || lower == L"https://213.254.181.35:8080")
-            {
-                value = L"http://213.254.181.35:8081";
-            }
-            if (!value.empty())
-                return value;
-        }
-    }
-    catch (...) {
-    }
-
-    return L"http://213.254.181.35:8081";
+    // Existing installations saved the pod with the optional sign-in details.
+    const auto details = root.find("loginRemember");
+    return details != root.end() && details->is_object() ? ReadLoginString(*details, "pod") : L"";
 }
 
 static RememberedLogin LoadRememberedLogin()
 {
     RememberedLogin remembered;
-    std::ifstream in(GetSettingsPath(), std::ios::binary);
-    if (!in)
-        return remembered;
-
     try {
-        json root = json::parse(in);
-        if (!root.is_object())
-            return remembered;
+        const json root = ReadDeviceSettings();
+        remembered.lastPod = ReadLastLoginPod(root);
         auto it = root.find("loginRemember");
         if (it == root.end() || !it->is_object())
             return remembered;
@@ -110,40 +92,26 @@ static RememberedLogin LoadRememberedLogin()
         if (!remembered.remember)
             return remembered;
 
-        auto read = [&](const char* key) -> std::wstring {
-            auto valueIt = it->find(key);
-            if (valueIt != it->end() && valueIt->is_string())
-                return Utf8ToWide(valueIt->get<std::string>());
-            return L"";
-            };
-        remembered.username = read("username");
-        remembered.password = read("password");
-        remembered.position = read("position");
-        remembered.pod = read("pod");
+        remembered.username = ReadLoginString(*it, "username");
+        remembered.password = ReadLoginString(*it, "password");
+        remembered.position = ReadLoginString(*it, "position");
     }
     catch (...) {
     }
     return remembered;
 }
 
-static void SaveRememberedLogin(const RememberedLogin& remembered)
+static void StoreLoginPod(json& root, const std::wstring& pod)
 {
-    try {
-        json root = json::object();
-        {
-            std::ifstream in(GetSettingsPath(), std::ios::binary);
-            if (in) {
-                try {
-                    root = json::parse(in);
-                    if (!root.is_object())
-                        root = json::object();
-                }
-                catch (...) {
-                    root = json::object();
-                }
-            }
-        }
+    if (!pod.empty())
+        root[kLastLoginPodKey] = WideToUtf8(pod);
+}
 
+static void SaveRememberedLogin(const RememberedLogin& remembered, const std::wstring& pod)
+{
+    UpdateDeviceSettings([&](json& root) {
+        // Observer sign-in has no pod; leave the last real selection intact.
+        StoreLoginPod(root, pod.empty() ? ReadLastLoginPod(root) : pod);
         root["loginRemember"] = {
             { "enabled", remembered.remember }
         };
@@ -151,15 +119,8 @@ static void SaveRememberedLogin(const RememberedLogin& remembered)
             root["loginRemember"]["username"] = WideToUtf8(remembered.username);
             root["loginRemember"]["password"] = WideToUtf8(remembered.password);
             root["loginRemember"]["position"] = WideToUtf8(remembered.position);
-            root["loginRemember"]["pod"] = WideToUtf8(remembered.pod);
         }
-
-        std::ofstream out(GetSettingsPath(), std::ios::binary | std::ios::trunc);
-        if (out)
-            out << root.dump();
-    }
-    catch (...) {
-    }
+    });
 }
 
 static void SetChildFont(HWND hwnd, HFONT font)
@@ -312,10 +273,11 @@ static void AttemptLogin(LoginContext* ctx)
     std::wstring username = Trim(GetWindowTextString(ctx->usernameEdit));
     std::wstring password = GetWindowTextString(ctx->passwordEdit);
     std::wstring position = ComboText(ctx->positionCombo);
-    std::wstring pod = ComboText(ctx->podCombo);
+    const bool observer = ToLower(position) == L"observer";
+    std::wstring pod = observer ? L"" : ComboText(ctx->podCombo);
 
-    if (username.empty() || password.empty() || position.empty() || pod.empty()) {
-        SetWindowTextSafe(ctx->statusLabel, L"Username, password, position and pod are required.");
+    if (username.empty() || password.empty() || position.empty() || (!observer && pod.empty())) {
+        SetWindowTextSafe(ctx->statusLabel, L"Username, password, position and pod are required for non-Observer accounts.");
         return;
     }
 
@@ -371,6 +333,7 @@ static void AttemptLogin(LoginContext* ctx)
         session.position = position;
     if (session.pod.empty())
         session.pod = pod;
+    session.serverBaseUrl = ctx->serverBaseUrl;
 
     RememberedLogin remembered;
     remembered.remember = ctx->rememberCheck &&
@@ -379,9 +342,8 @@ static void AttemptLogin(LoginContext* ctx)
         remembered.username = username;
         remembered.password = password;
         remembered.position = position;
-        remembered.pod = pod;
     }
-    SaveRememberedLogin(remembered);
+    SaveRememberedLogin(remembered, pod);
 
     *ctx->session = std::move(session);
     ctx->accepted = true;
@@ -397,6 +359,7 @@ static void AcceptOfflineMode(LoginContext* ctx)
     ClientSession session;
     session.offlineMode = true;
     session.username = L"Offline";
+    session.serverBaseUrl = ctx->serverBaseUrl;
 
     *ctx->session = std::move(session);
     ctx->accepted = true;
@@ -424,6 +387,7 @@ static void CreateLoginControls(LoginContext* ctx)
     AddComboItem(ctx->positionCombo, L"Supervisor");
     AddComboItem(ctx->positionCombo, L"Manager");
     AddComboItem(ctx->positionCombo, L"ERC");
+    AddComboItem(ctx->positionCombo, L"Observer");
     SendMessageW(ctx->positionCombo, CB_SETCURSEL, 3, 0);
 
     CreateLabel(ctx->hwnd, L"Pod:", 24, 210, 130, 22, font);
@@ -432,19 +396,19 @@ static void CreateLoginControls(LoginContext* ctx)
         std::wstring pod = L"Pod " + std::to_wstring(i);
         AddComboItem(ctx->podCombo, pod.c_str());
     }
-    SendMessageW(ctx->podCombo, CB_SETCURSEL, 0, 0);
 
     ctx->rememberCheck = CreateWindowExW(0, L"BUTTON", L"Remember Details", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, 154, 246, 270, 24, ctx->hwnd, ControlMenuId(IDC_LOGIN_REMEMBER), ctx->hInst, nullptr);
     ctx->statusLabel = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 24, 278, 400, 42, ctx->hwnd, ControlMenuId(IDC_LOGIN_STATUS), ctx->hInst, nullptr);
 
     RememberedLogin remembered = LoadRememberedLogin();
+    SetComboSelection(ctx->podCombo, remembered.lastPod, 0);
     if (remembered.remember) {
         SetWindowTextSafe(ctx->usernameEdit, remembered.username);
         SetWindowTextSafe(ctx->passwordEdit, remembered.password);
         SetComboSelection(ctx->positionCombo, remembered.position, 3);
-        SetComboSelection(ctx->podCombo, remembered.pod, 0);
         SendMessageW(ctx->rememberCheck, BM_SETCHECK, BST_CHECKED, 0);
     }
+    EnableWindow(ctx->podCombo, ToLower(ComboText(ctx->positionCombo)) != L"observer");
 }
 
 static LRESULT CALLBACK LoginWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -475,6 +439,18 @@ static LRESULT CALLBACK LoginWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         return 0;
 
     case WM_COMMAND:
+        if (LOWORD(wParam) == IDC_LOGIN_POSITION && HIWORD(wParam) == CBN_SELCHANGE) {
+            EnableWindow(ctx->podCombo, ToLower(ComboText(ctx->positionCombo)) != L"observer");
+            return 0;
+        }
+        if (LOWORD(wParam) == IDC_LOGIN_POD && HIWORD(wParam) == CBN_SELCHANGE) {
+            if (IsWindowEnabled(ctx->podCombo)) {
+                const std::wstring pod = ComboText(ctx->podCombo);
+                if (!pod.empty())
+                    UpdateDeviceSettings([&](json& root) { StoreLoginPod(root, pod); });
+            }
+            return 0;
+        }
         if (LOWORD(wParam) == IDC_LOGIN_BUTTON && HIWORD(wParam) == BN_CLICKED) {
             AttemptLogin(ctx);
             return 0;
@@ -516,6 +492,9 @@ bool ShowLoginDialog(HINSTANCE hInst, ClientSession& sessionOut)
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = LoginWndProc;
     wc.hInstance = hInst;
+    wc.hIcon = LoadIconW(hInst, MAKEINTRESOURCEW(IDI_ERC_TOOLS));
+    wc.hIconSm = static_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(IDI_ERC_TOOLS), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = CreateSolidBrush(RGB(246, 248, 251));
     wc.lpszClassName = kLoginClassName;

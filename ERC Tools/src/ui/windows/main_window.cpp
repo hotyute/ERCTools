@@ -5,6 +5,7 @@
 
 #include "ui/windows/main_window.h"
 #include "app/app_state.h"
+#include "app/resource_ids.h"
 #include "net/binary_protocol.h"
 #include "net/client_update.h"
 #include "data/parsers/earthquake_data.h"
@@ -17,11 +18,17 @@
 #include "data/time_filters.h"
 #include "data/parsers/traffic_scotland.h"
 #include "core/util.h"
+#include "core/user_settings.h"
 #include "data/parsers/weather_data.h"
 #include "data/weather/weather_intensity.h"
 
+#include <commdlg.h>
 #include <iomanip>
+#include <optional>
 #include <richedit.h>
+#include <string_view>
+
+#pragma comment(lib, "comdlg32.lib")
 
 #ifndef MSFTEDIT_CLASS
 #define MSFTEDIT_CLASS L"RICHEDIT50W"
@@ -96,7 +103,6 @@ constexpr int IDM_VIEW_MAP_CONTROLS = 2044;
 constexpr int IDM_FILE_ADMIN_LOG = 2045;
 constexpr int IDM_ABOUT_APP = 2046;
 constexpr int IDM_ABOUT_LEGEND = 2047;
-constexpr int IDM_VIEW_ROAD_DEPICTIONS_SHOW = 2048;
 constexpr int IDM_VIEW_ROAD_DEPICTIONS_LIST = 2049;
 constexpr int IDM_FILE_CACHE_MANAGER = 2050;
 constexpr int IDM_VIEW_NOTIFICATION_REGION_POLYGONS = 2051;
@@ -111,6 +117,7 @@ constexpr int IDM_VIEW_ROAD_INCIDENT_PANEL = 2061;
 constexpr int IDM_SETTINGS_DIAGNOSTICS = 2059;
 constexpr int IDM_SETTINGS_TEMPLATE = 2060;
 constexpr int IDM_SETTINGS_ALL_INCIDENTS = 2062;
+constexpr int IDM_SETTINGS_COLOUR_PROFILES = 2063;
 constexpr int IDC_SETTINGS_ALERT_FILTER = 2101;
 constexpr int IDC_SETTINGS_ALERT_ORDER = 2102;
 constexpr int IDC_SETTINGS_BOUNDARY_BTN = 2103;
@@ -129,6 +136,8 @@ constexpr int IDC_SETTINGS_PUSH_REMOTE_BTN = 2121;
 constexpr int IDC_SETTINGS_ROADS_BTN = 2122;
 constexpr int IDC_SETTINGS_EARTHQUAKE_RADIUS_RATIO_EDIT = 2123;
 constexpr int IDC_SETTINGS_NOTIFICATION_AVOIDANCE_CHECK = 2124;
+constexpr int IDC_SETTINGS_TAB = 2125;
+constexpr int IDC_SETTINGS_AUTO_SWITCH_MAP_CHECK = 2126;
 constexpr int IDC_SOUNDS_DEVICE_COMBO = 2130;
 constexpr int IDC_SOUNDS_MASTER_CHECK = 2131;
 constexpr int IDC_SOUNDS_MESSAGE_CHECK = 2132;
@@ -139,6 +148,9 @@ constexpr int IDC_SOUNDS_TIMER_WARNING_CHECK = 2136;
 constexpr int IDC_SOUNDS_TIMER_COMPLETE_CHECK = 2137;
 constexpr int IDC_SOUNDS_TEST_BTN = 2138;
 constexpr int IDC_SOUNDS_CLOSE_BTN = 2139;
+constexpr int IDC_MAP_COLOUR_PROFILE_COMBO = 2150;
+constexpr int IDC_MAP_COLOUR_CUSTOM_BTN = 2151;
+constexpr int IDC_MAP_COLOUR_FIRST_SWATCH = 2152;
 constexpr int IDC_INCIDENT_FILTERS_TITLE_LABEL = 2201;
 constexpr int IDC_INCIDENT_FILTERS_DESC_LABEL = 2202;
 constexpr int IDC_INCIDENT_FILTERS_SEVERITY_LABEL = 2203;
@@ -259,18 +271,12 @@ constexpr int IDC_ACCOUNT_CREATOR_ACTIVE = 2645;
 constexpr int IDC_ACCOUNT_CREATOR_CREATE = 2646;
 constexpr int IDC_ACCOUNT_CREATOR_CLOSE = 2647;
 constexpr int IDC_ACCOUNT_CREATOR_STATUS = 2648;
+constexpr int IDC_OBSERVER_SIGN_OUT = 2740;
 constexpr int IDC_ADMIN_LOG_TAB = 2661;
 constexpr int IDC_ADMIN_LOG_LIST = 2662;
 constexpr int IDC_ADMIN_LOG_REFRESH_BTN = 2663;
 constexpr int IDC_ADMIN_LOG_CLOSE_BTN = 2664;
 constexpr int IDC_ADMIN_LOG_CLEAR_BTN = 2665;
-constexpr int IDC_ROAD_DEPICTIONS_LIST = 2681;
-constexpr int IDC_ROAD_DEPICTIONS_ALL_BTN = 2682;
-constexpr int IDC_ROAD_DEPICTIONS_NONE_BTN = 2683;
-constexpr int IDC_ROAD_DEPICTIONS_CLOSE_BTN = 2684;
-constexpr int IDC_ROAD_DEPICTIONS_ROAD_EDIT = 2685;
-constexpr int IDC_ROAD_DEPICTIONS_ADD_BTN = 2686;
-constexpr int IDC_ROAD_DEPICTIONS_REMOVE_BTN = 2687;
 constexpr int IDC_CACHE_UK_BOUNDARY_BTN = 2701;
 constexpr int IDC_CACHE_WORLD_BOUNDARY_BTN = 2702;
 constexpr int IDC_CACHE_ROADS_BTN = 2703;
@@ -294,19 +300,11 @@ constexpr int IDC_TEMPLATE_SHORTHAND_ADD = 2745;
 constexpr int IDC_TEMPLATE_SHORTHAND_UPDATE = 2746;
 constexpr int IDC_TEMPLATE_SHORTHAND_REMOVE = 2747;
 constexpr int IDC_TEMPLATE_SETTINGS_CLOSE = 2748;
-constexpr int IDC_ALL_INCIDENTS_TAB = 2751;
-constexpr int IDC_ALL_INCIDENTS_ROADS_LIST = 2752;
-constexpr int IDC_ALL_INCIDENTS_EARTHQUAKES_LIST = 2753;
-constexpr int IDC_ALL_INCIDENTS_WEATHER_SYSTEMS_LIST = 2754;
-constexpr int IDC_ALL_INCIDENTS_WEATHER_WARNINGS_LIST = 2755;
-constexpr int IDC_ALL_INCIDENTS_FLOODS_LIST = 2756;
-constexpr int IDC_ALL_INCIDENTS_REFRESH = 2757;
-constexpr int IDC_ALL_INCIDENTS_CLOSE = 2758;
 constexpr const wchar_t* kSettingsClassName = L"TrafficEnglandSettingsWindow";
+constexpr const wchar_t* kColourProfilesClassName = L"TrafficEnglandColourProfilesWindow";
 constexpr const wchar_t* kSoundsClassName = L"ERCToolsSoundsWindow";
 constexpr const wchar_t* kDiagnosticsClassName = L"ERCToolsDiagnosticsWindow";
 constexpr const wchar_t* kTemplateSettingsClassName = L"ERCToolsTemplateSettingsWindow";
-constexpr const wchar_t* kAllIncidentsClassName = L"ERCToolsAllIncidentsWindow";
 constexpr const wchar_t* kIncidentFiltersClassName = L"TrafficEnglandIncidentFiltersWindow";
 constexpr const wchar_t* kIncidentNotificationsClassName = L"TrafficEnglandIncidentNotificationsWindow";
 constexpr const wchar_t* kIncidentsListClassName = L"TrafficEnglandIncidentsListWindow";
@@ -322,7 +320,6 @@ constexpr const wchar_t* kTemplatesWizardClassName = L"TrafficEnglandTemplatesWi
 constexpr const wchar_t* kTemplatesEditorClassName = L"TrafficEnglandTemplatesEditorWindow";
 constexpr const wchar_t* kAccountCreatorClassName = L"ERCToolsAccountCreatorWindow";
 constexpr const wchar_t* kAdminLogClassName = L"ERCToolsAdminLogWindow";
-constexpr const wchar_t* kRoadDepictionsClassName = L"ERCToolsRoadDepictionsWindow";
 constexpr const wchar_t* kLegendClassName = L"ERCToolsLegendWindow";
 constexpr const wchar_t* kCacheManagerClassName = L"ERCToolsCacheManagerWindow";
 constexpr const wchar_t* kTrafficScotlandClassName = L"ERCToolsTrafficScotlandWindow";
@@ -343,6 +340,7 @@ constexpr UINT_PTR kInAppNotificationTimerId = 3;
 constexpr UINT_PTR kEarthquakeRefreshTimerId = 4;
 constexpr UINT_PTR kWeatherSystemsRefreshTimerId = 5;
 constexpr UINT kServerPollIntervalMs = 2000;
+constexpr ULONGLONG kOnlineUsersPollIntervalMs = 10000;
 constexpr const wchar_t* kWeatherSystemsSourceUrl = L"https://www.tropicalstormrisk.com/tracker/dynamic/main.html";
 constexpr const wchar_t* kWeatherWarningsSourceUrl = L"https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings";
 constexpr const wchar_t* kFloodsSourceUrl = L"https://environment.data.gov.uk/flood-monitoring/id/floods?_view=full";
@@ -476,6 +474,7 @@ struct FloodsResult
 enum class ServerAction
 {
     Poll,
+    PollOnlineUsers,
     SendChat,
     SendNote,
     UpdateNote,
@@ -502,7 +501,9 @@ struct ServerResult
     bool usersOk = false;
     bool privateMessagesOk = false;
     bool incidentExclusionsOk = false;
+    bool usedLegacyPoll = false;
     uint32_t collaborationVersion = 0;
+    uint64_t onlineUsersRevision = 0;
     std::wstring error;
     std::vector<ChatMessage> chat;
     std::vector<PrivateMessage> privateMessages;
@@ -515,6 +516,7 @@ struct GlobalSettingsResult
 {
     bool ok = false;
     bool push = false;
+    uint64_t requestId = 0;
     std::wstring error;
     json settings;
 };
@@ -1332,8 +1334,7 @@ static std::wstring NormalizeRoadDepictionRoadLabel(std::wstring label)
 static std::vector<std::wstring> DefaultRoadDepictionRoadLabels()
 {
     return {
-        L"M1", L"M4", L"M5", L"M6", L"M25", L"M62",
-        L"A1(M)", L"A14", L"A27"
+        L"A1(M)", L"A14", L"A27", L"M1", L"M25", L"M4", L"M5", L"M6", L"M62"
     };
 }
 
@@ -1409,7 +1410,7 @@ static bool DownloadOpenRoadsGeoJsonToFile(
 {
     featureCountOut = 0;
     if (roads.empty()) {
-        errorOut = L"Add at least one road in the Road Depictions window before downloading.";
+        errorOut = L"Add at least one road in the Road Depictions overlay before downloading.";
         return false;
     }
 
@@ -1869,9 +1870,8 @@ static std::vector<ChatMessage> ParseChatMessages(const json& root)
     return out;
 }
 
-static std::vector<OnlineUser> ParseOnlineUsers(const json& root)
+static std::optional<std::vector<OnlineUser>> ParseOnlineUsers(const json& root)
 {
-    std::vector<OnlineUser> out;
     const json* arr = nullptr;
     if (root.is_array())
         arr = &root;
@@ -1881,8 +1881,10 @@ static std::vector<OnlineUser> ParseOnlineUsers(const json& root)
         arr = &root["onlineUsers"];
 
     if (!arr)
-        return out;
+        return std::nullopt;
 
+    std::vector<OnlineUser> out;
+    out.reserve(arr->size());
     for (const auto& item : *arr) {
         if (!item.is_object())
             continue;
@@ -2367,7 +2369,13 @@ static bool ParseFloodsFromSourceBundle(
 class MainWindow
 {
 public:
-    explicit MainWindow(ClientSession session) : m_session(std::move(session)) {}
+    explicit MainWindow(ClientSession session)
+        : m_session(std::move(session)), m_userSettings(m_session)
+    {
+        m_serverBaseUrl = m_session.serverBaseUrl.empty() ? LoadConfiguredServerBaseUrl() : m_session.serverBaseUrl;
+        if (m_session.serverBaseUrl.empty())
+            m_session.serverBaseUrl = m_serverBaseUrl;
+    }
 
     bool Create(HINSTANCE hInst)
     {
@@ -2445,6 +2453,9 @@ private:
         wc.cbSize = sizeof(wc);
         wc.lpfnWndProc = MainWndProc;
         wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(IDI_ERC_TOOLS));
+        wc.hIconSm = static_cast<HICON>(LoadImageW(wc.hInstance, MAKEINTRESOURCEW(IDI_ERC_TOOLS), IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.hbrBackground = ModernWindowBrush();
         wc.lpszClassName = kMainClassName;
@@ -2518,10 +2529,19 @@ private:
             return HandleModernCtlColor(msg, wParam);
 
         case WM_SIZE:
-            Layout();
+            if (IsObserverSession()) LayoutObserver();
+            else Layout();
             return 0;
 
         case WM_COMMAND:
+            if (IsObserverSession()) {
+                if (LOWORD(wParam) == IDC_OBSERVER_SIGN_OUT && HIWORD(wParam) == BN_CLICKED) {
+                    LogoutOnlineSession(L"user_logout");
+                    m_logoutRequested = true;
+                    DestroyWindow(m_hwnd);
+                }
+                return 0;
+            }
             OnCommand(LOWORD(wParam), HIWORD(wParam));
             return 0;
 
@@ -2533,8 +2553,10 @@ private:
                 if (!ShouldUseServerToFetchData())
                     RefreshFeedAsync();
             }
-            else if (wParam == kServerPollTimerId)
+            else if (wParam == kServerPollTimerId) {
                 PollServerAsync();
+                PollOnlineUsersAsync();
+            }
             else if (wParam == kEarthquakeRefreshTimerId && !ShouldUseServerToFetchData())
                 FetchEarthquakesAsync(true);
             else if (wParam == kWeatherSystemsRefreshTimerId && !ShouldUseServerToFetchData()) {
@@ -2620,6 +2642,13 @@ private:
         case WM_DESTROY:
             LogoutOnlineSession(L"client_destroyed");
             g_appQuitting.store(true);
+            if (IsObserverSession()) {
+                if (m_font) DeleteObject(m_font);
+                if (m_boldFont) DeleteObject(m_boldFont);
+                if (m_headerFont) DeleteObject(m_headerFont);
+                PostQuitMessage(m_logoutRequested ? kMainWindowLogoutExitCode : 0);
+                return 0;
+            }
             if (m_map.Hwnd())
                 m_mapOverlayPositions = m_map.OverlayPositions();
             SaveSettings();
@@ -2661,13 +2690,19 @@ private:
         m_boldFont = CreateUiFont(11, FW_SEMIBOLD);
         m_headerFont = CreateUiFont(18, FW_SEMIBOLD);
 
-        LoadSettings();
+        const bool importedLegacySettings = LoadSettings();
+        if (IsObserverSession()) {
+            CreateObserverScreen();
+            return;
+        }
         EnsureDefaultReportTemplates();
         EnsureDefaultEarthquakeReportTemplates();
         EnsureDefaultWeatherSystemReportTemplates();
         EnsureDefaultWeatherWarningReportTemplates();
         EnsureDefaultFloodReportTemplates();
         ModernizeReportTemplates();
+        if (importedLegacySettings)
+            SaveSettings();
         CreateMainMenu();
 
         m_searchLabel = CreateAutoLabel(m_hwnd, IDC_SEARCH_LABEL, L"Search");
@@ -2792,6 +2827,7 @@ private:
             return;
         }
 
+        m_map.SetColourPalette(m_mapColourProfiles.Palette());
         std::wstring boundaryError;
         if (!m_map.LoadUkBoundaryFromFile(GetBoundaryCachePath(), &boundaryError)) {
             OutputDebugStringW((L"Boundary cache load: " + boundaryError + L"\n").c_str());
@@ -2912,6 +2948,12 @@ private:
             const size_t visible = ApplyFilters(false);
             SetStatusText(L"Showing " + std::to_wstring(visible) + L" alert(s).");
             });
+        m_map.SetAllIncidentsCallbacks(
+            [this](AllIncidentsTab tab, const std::wstring& id) { SelectAllIncidentsRow(tab, id); },
+            [this](AllIncidentsTab tab) { RefreshSelectedAllIncidentsSource(tab); });
+        m_map.SetRoadDepictionsCallback([this](RoadDepictionsOverlay::Action action, const std::wstring& text) {
+            OnRoadDepictionsAction(action, text);
+            });
         m_map.SetChatClearEnabled(CanClearResponderChat());
         m_map.SetNotificationPolygons(m_incidentNotificationRegions);
         m_map.SetNotificationPolygonsVisible(m_showIncidentNotificationRegionPolygons);
@@ -2926,7 +2968,7 @@ private:
         m_map.SetFloodOverlayVisible(m_showFloods && m_showFloodOverlayLabels);
         m_map.SetAreaLabelsVisible(m_showAreaLabels);
         m_map.SetRoadDepictionsVisible(m_showRoadDepictions);
-        m_map.SetHiddenRoadDepictions(m_hiddenRoadDepictionIds);
+        UpdateRoadDepictionChoices();
         m_map.SetDisplayWorldMap(m_displayWorldMap);
         m_map.SetFpsCounterVisible(m_showFpsCounter);
         m_map.SetToolbarVisible(m_showMapControls);
@@ -2952,11 +2994,11 @@ private:
         SetTimer(m_hwnd, kEarthquakeRefreshTimerId, 10 * 60 * 1000, nullptr);
         SetTimer(m_hwnd, kWeatherSystemsRefreshTimerId, 10 * 60 * 1000, nullptr);
 
-        RefreshFeedAsync();
-        FetchEarthquakesAsync(true);
-        FetchWeatherSystemsAsync(true);
-        FetchWeatherWarningsAsync(true);
-        FetchFloodsAsync(true);
+        m_initialServerFeedsPending = ShouldUseServerToFetchData();
+        if (m_initialServerFeedsPending)
+            SetStatusText(L"Loading feeds from the server...");
+        else
+            FetchInitialFeedsAsync();
         if (IsOnlineMode()) {
             PollServerAsync();
             CheckForClientUpdateAsync();
@@ -2966,6 +3008,50 @@ private:
         else {
             SetStatusText(L"Offline mode ready.");
         }
+    }
+
+    void FetchInitialFeedsAsync()
+    {
+        RefreshFeedAsync();
+        FetchEarthquakesAsync(true);
+        FetchWeatherSystemsAsync(true);
+        FetchWeatherWarningsAsync(true);
+        FetchFloodsAsync(true);
+    }
+
+    bool IsObserverSession() const
+    {
+        return ToLower(Trim(m_session.position)) == L"observer";
+    }
+
+    void CreateObserverScreen()
+    {
+        SetWindowTextW(m_hwnd, L"Observer · ERC Tools");
+        m_observerTitle = CreateAutoLabel(m_hwnd, 0, L"Observer access", 0, 0, m_headerFont);
+        m_observerMessage = CreateAutoLabel(m_hwnd, 0,
+            L"You are signed in as an Observer. Access to ERC Tools content has not been configured yet.\nAn Administrator will set this up through ERC Hub.",
+            0, 0, m_font, 660);
+        m_observerSignOut = CreateWindowExW(0, L"BUTTON", L"Sign out", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+            0, 0, 120, 36, m_hwnd, ControlId(IDC_OBSERVER_SIGN_OUT), m_hInst, nullptr);
+        SendMessageW(m_observerSignOut, WM_SETFONT, reinterpret_cast<WPARAM>(m_font), TRUE);
+        ApplyExplorerTheme(m_observerSignOut);
+        LayoutObserver();
+    }
+
+    void LayoutObserver()
+    {
+        if (!m_observerTitle || !m_observerMessage || !m_observerSignOut)
+            return;
+        RECT rc{};
+        GetClientRect(m_hwnd, &rc);
+        const int width = static_cast<int>(rc.right - rc.left);
+        const int height = static_cast<int>(rc.bottom - rc.top);
+        const int contentWidth = std::min(660, std::max(240, width - 48));
+        const int left = (width - contentWidth) / 2;
+        const int top = std::max(24, (height - 170) / 2);
+        MoveWindow(m_observerTitle, left, top, contentWidth, 40, TRUE);
+        MoveWindow(m_observerMessage, left, top + 50, contentWidth, 66, TRUE);
+        MoveWindow(m_observerSignOut, left, top + 128, 120, 36, TRUE);
     }
 
     void Layout()
@@ -3042,8 +3128,12 @@ private:
             ShowDiagnosticsWindow();
             break;
 
+        case IDM_SETTINGS_COLOUR_PROFILES:
+            ShowColourProfilesWindow();
+            break;
+
         case IDM_SETTINGS_ALL_INCIDENTS:
-            ShowAllIncidentsWindow();
+            ShowAllIncidentsOverlay();
             break;
 
         case IDM_SETTINGS_TEMPLATE:
@@ -3234,7 +3324,7 @@ private:
             break;
 
         case IDM_VIEW_ROAD_DEPICTIONS_LIST:
-            ShowRoadDepictionsWindow();
+            ShowRoadDepictionsOverlay();
             break;
 
         case IDM_VIEW_FPS_COUNTER:
@@ -3550,7 +3640,9 @@ private:
             return 2;
         if (role == L"erc")
             return 1;
-        return 0;
+        if (role == L"observer")
+            return 0;
+        return -1;
     }
 
     bool CanManageAccounts() const
@@ -3574,14 +3666,16 @@ private:
             return 2;
         if (role == L"erc")
             return 1;
-        return 0;
+        if (role == L"observer")
+            return 0;
+        return -1;
     }
 
     bool CanModerateUser(const OnlineUser& user) const
     {
         const int current = CurrentPositionRank();
         const int target = PositionRankText(user.position);
-        return current >= 2 && target > 0 && current > target;
+        return current >= 2 && target >= 0 && current > target;
     }
 
     void LogoutOnlineSession(const std::wstring& reason = L"client_closed")
@@ -3605,23 +3699,22 @@ private:
         return IsOnlineMode() ? SessionDisplayName() : L"";
     }
 
-    void LoadSettings()
+    bool LoadSettings()
     {
-        std::ifstream in(GetSettingsPath(), std::ios::binary);
-        if (!in)
-            return;
-
         try {
-            json root = json::parse(in);
-            if (!root.is_object())
-                return;
+            const auto loaded = m_userSettings.Load();
+            const auto& root = loaded.document;
+            if (root.empty())
+                return false;
 
             const int settingsVersion = root.value("version", 0);
 
-            const json* settings = &root;
-            auto settingsIt = root.find("settings");
-            if (settingsIt != root.end() && settingsIt->is_object())
-                settings = &(*settingsIt);
+            // Appearance belongs to this account, not remote Settings.
+            const auto colourProfiles = root.find("mapColourProfiles");
+            m_mapColourProfiles = colourProfiles == root.end()
+                ? MapColourProfileState{} : ReadMapColourProfiles(*colourProfiles);
+
+            const json* settings = &SettingsValues(root);
 
             auto readString = [&](const char* key, std::wstring& target) {
                 auto it = settings->find(key);
@@ -3651,16 +3744,6 @@ private:
                 };
 
             m_alertsEndpoint.clear();
-            readString("serverBaseUrl", m_serverBaseUrl);
-            m_serverBaseUrl = NormalizeUrl(m_serverBaseUrl);
-            {
-                std::wstring lowerServer = ToLower(m_serverBaseUrl);
-                if (lowerServer == L"http://localhost:8080" || lowerServer == L"https://localhost:8080" ||
-                    lowerServer == L"http://213.254.181.35:8080" || lowerServer == L"https://213.254.181.35:8080")
-                {
-                    m_serverBaseUrl = L"http://213.254.181.35:8081";
-                }
-            }
             readString("alertOrder", m_alertOrder);
             readBool("alertFilterUnplannedOnly", m_alertFilterUnplannedOnly);
             readBool("trafficScotlandEnabled", m_trafficScotlandEnabled);
@@ -3705,6 +3788,10 @@ private:
                     readPosition("commsY", m_mapOverlayPositions.commsY);
                     readPosition("roadIncidentsX", m_mapOverlayPositions.roadIncidentsX);
                     readPosition("roadIncidentsY", m_mapOverlayPositions.roadIncidentsY);
+                    readPosition("allIncidentsX", m_mapOverlayPositions.allIncidentsX);
+                    readPosition("allIncidentsY", m_mapOverlayPositions.allIncidentsY);
+                    readPosition("roadDepictionsX", m_mapOverlayPositions.roadDepictionsX);
+                    readPosition("roadDepictionsY", m_mapOverlayPositions.roadDepictionsY);
                     readPosition("notificationHistoryX", m_mapOverlayPositions.notificationHistoryX);
                     readPosition("notificationHistoryY", m_mapOverlayPositions.notificationHistoryY);
                     readCollapsed("roadIncidentsCollapsed", m_mapOverlayPositions.roadIncidentsCollapsed);
@@ -3759,6 +3846,7 @@ private:
                 }
             }
             readBool("displayWorldMap", m_displayWorldMap);
+            readBool("autoSwitchAllIncidentsMap", m_autoSwitchAllIncidentsMap);
             readBool("showIreland", m_showIreland);
             readBool("syncSettingsFromServer", m_syncSettingsFromServer);
             readString("refreshIntervalText", m_refreshIntervalText);
@@ -3949,9 +4037,7 @@ private:
                     if (item.is_string())
                         labels.push_back(Utf8ToWide(item.get<std::string>()));
                 }
-                labels = NormaliseRoadDepictionRoadLabels(std::move(labels));
-                if (!labels.empty())
-                    m_roadDepictionRoadLabels = std::move(labels);
+                m_roadDepictionRoadLabels = NormaliseRoadDepictionRoadLabels(std::move(labels));
             }
             readString("earthquakeListMagnitudeText", m_earthquakeListMagnitudeText);
             readString("earthquakeListTimeText", m_earthquakeListTimeText);
@@ -4059,9 +4145,11 @@ private:
                     }
                 }
             }
+            return loaded.importedLegacy;
         }
         catch (...) {
             OutputDebugStringW(L"Settings file could not be parsed; using defaults.\n");
+            return false;
         }
     }
 
@@ -4237,44 +4325,17 @@ private:
         }
     }
 
-    void SaveSettings() const
+    json BuildUserSettingsDocument() const
     {
-        try {
-            json root = json::object();
-            {
-                std::ifstream in(GetSettingsPath(), std::ios::binary);
-                if (in) {
-                    try {
-                        root = json::parse(in);
-                        if (!root.is_object())
-                            root = json::object();
-                    }
-                    catch (...) {
-                        root = json::object();
-                    }
-                }
-            }
-
-            root["version"] = 2;
-            json& settings = root["settings"];
-            if (!settings.is_object())
-                settings = json::object();
-
-            for (auto it = settings.begin(); it != settings.end();) {
-                std::string key = it.key();
-                std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) {
-                    return static_cast<char>(std::tolower(ch));
-                    });
-                if (key.find("apikeyprotected") != std::string::npos)
-                    it = settings.erase(it);
-                else
-                    ++it;
-            }
-            settings.erase("alertsEndpoint");
-            settings.erase("useServerToFetchData");
-            settings.erase("periodicRefreshEnabled");
-
-            settings["serverBaseUrl"] = WideToUtf8(m_serverBaseUrl);
+        // Build a fresh account document from known fields. In particular no
+        // device server configuration or remembered sign-in is copied across.
+        json root = {
+            { "version", 2 },
+            { "mapColourProfiles", WriteMapColourProfiles(m_mapColourProfiles) },
+            { "settings", json::object() }
+        };
+        {
+            auto& settings = root["settings"];
             settings["alertOrder"] = WideToUtf8(m_alertOrder);
             settings["alertFilterUnplannedOnly"] = m_alertFilterUnplannedOnly;
             settings["trafficScotlandEnabled"] = m_trafficScotlandEnabled;
@@ -4303,6 +4364,10 @@ private:
                 { "commsY", m_mapOverlayPositions.commsY },
                 { "roadIncidentsX", m_mapOverlayPositions.roadIncidentsX },
                 { "roadIncidentsY", m_mapOverlayPositions.roadIncidentsY },
+                { "allIncidentsX", m_mapOverlayPositions.allIncidentsX },
+                { "allIncidentsY", m_mapOverlayPositions.allIncidentsY },
+                { "roadDepictionsX", m_mapOverlayPositions.roadDepictionsX },
+                { "roadDepictionsY", m_mapOverlayPositions.roadDepictionsY },
                 { "notificationHistoryX", m_mapOverlayPositions.notificationHistoryX },
                 { "notificationHistoryY", m_mapOverlayPositions.notificationHistoryY },
                 { "roadIncidentsCollapsed", m_mapOverlayPositions.roadIncidentsCollapsed },
@@ -4327,6 +4392,7 @@ private:
                 ? json("default")
                 : json(m_soundOutputDeviceId);
             settings["displayWorldMap"] = m_displayWorldMap;
+            settings["autoSwitchAllIncidentsMap"] = m_autoSwitchAllIncidentsMap;
             settings["showIreland"] = m_showIreland;
             settings["syncSettingsFromServer"] = m_syncSettingsFromServer;
             settings["refreshIntervalText"] = WideToUtf8(m_refreshIntervalText);
@@ -4460,9 +4526,15 @@ private:
             settings["weatherSystemNotificationWindText"] = WideToUtf8(m_weatherSystemNotificationWindText);
             settings["weatherSystemNotificationWindMph"] = m_weatherSystemNotificationWindMph;
 
-            std::ofstream out(GetSettingsPath(), std::ios::binary | std::ios::trunc);
-            if (out)
-                out << root.dump();
+        }
+        return root;
+    }
+
+    void SaveSettings() const
+    {
+        try {
+            if (!m_userSettings.Save(BuildUserSettingsDocument()))
+                OutputDebugStringW(L"Account settings could not be saved.\n");
         }
         catch (...) {
             OutputDebugStringW(L"Settings file could not be saved.\n");
@@ -4477,35 +4549,16 @@ private:
         }
 
         try {
-            json root = json::object();
-            {
-                std::ifstream in(GetSettingsPath(), std::ios::binary);
-                if (in) {
-                    try {
-                        root = json::parse(in);
-                        if (!root.is_object())
-                            root = json::object();
-                    }
-                    catch (...) {
-                        root = json::object();
-                    }
-                }
-            }
-
-            root["version"] = 1;
+            json root = BuildUserSettingsDocument();
             json& localSettings = root["settings"];
-            if (!localSettings.is_object())
-                localSettings = json::object();
-
-            for (auto it = syncedSettings.begin(); it != syncedSettings.end(); ++it)
+            const json shared = SharedOperationalSettings(syncedSettings);
+            for (auto it = shared.begin(); it != shared.end(); ++it)
                 localSettings[it.key()] = it.value();
 
-            std::ofstream out(GetSettingsPath(), std::ios::binary | std::ios::trunc);
-            if (!out) {
-                errorOut = L"Could not write the local settings file.";
+            if (!m_userSettings.Save(root)) {
+                errorOut = L"Could not write this account's settings file.";
                 return false;
             }
-            out << root.dump();
             return true;
         }
         catch (const std::exception& e) {
@@ -4514,28 +4567,12 @@ private:
         }
     }
 
-    bool ReadLocalSettingsForRemotePush(json& settingsOut, std::wstring& errorOut)
+    bool GetSharedSettingsForRemotePush(json& settingsOut, std::wstring& errorOut) const
     {
-        SaveSettings();
-
         try {
-            std::ifstream in(GetSettingsPath(), std::ios::binary);
-            if (!in) {
-                errorOut = L"Could not open the local settings file.";
-                return false;
-            }
-
-            json root = json::parse(in);
-            if (root.is_object()) {
-                auto settingsIt = root.find("settings");
-                if (settingsIt != root.end() && settingsIt->is_object()) {
-                    settingsOut = *settingsIt;
-                    return true;
-                }
-            }
-
-            errorOut = L"Local settings file does not contain a settings object.";
-            return false;
+            const json document = BuildUserSettingsDocument();
+            settingsOut = SharedOperationalSettings(SettingsValues(document));
+            return true;
         }
         catch (const std::exception& e) {
             errorOut = L"Could not read local settings: " + Utf8ToWide(e.what());
@@ -4567,8 +4604,10 @@ private:
         m_map.SetNotificationHistoryVisible(m_showNotificationHistory);
         m_map.SetDisplayWorldMap(m_displayWorldMap);
         m_map.SetNotificationAvoidanceEnabled(m_avoidOverlaysForNotifications);
+        m_map.SetColourPalette(m_colourProfilesPreview ? m_colourProfilesPreview->Palette() : m_mapColourProfiles.Palette());
         m_map.SetAreaLabelsVisible(m_showAreaLabels);
         m_map.SetRoadDepictionsVisible(m_showRoadDepictions);
+        UpdateRoadDepictionChoices();
 
         SortAlertsForCurrentOrder();
         if (m_listView)
@@ -4600,11 +4639,14 @@ private:
         }
 
         SetStatusText(L"Pulling remote settings...");
+        static std::atomic<uint64_t> nextRequest{ 0 };
+        const uint64_t requestId = m_remoteSettingsRequestId = ++nextRequest;
         HWND hwnd = m_hwnd;
         std::wstring authHeaders = BearerAuthHeader(m_session);
         ClientSession session = m_session;
-        ScheduleBackgroundTask([hwnd, server, authHeaders, session]() {
+        ScheduleBackgroundTask([hwnd, server, authHeaders, session, requestId]() {
             auto* result = new GlobalSettingsResult{};
+            result->requestId = requestId;
             BinaryCallResult binary;
             json binarySettings;
             if (BinaryGetGlobalSettings(server, session, binarySettings, binary) || binary.protocolAvailable) {
@@ -4670,7 +4712,7 @@ private:
 
         json settings;
         std::wstring readError;
-        if (!ReadLocalSettingsForRemotePush(settings, readError)) {
+        if (!GetSharedSettingsForRemotePush(settings, readError)) {
             SetStatusText(readError);
             return;
         }
@@ -4722,6 +4764,9 @@ private:
                 : (result->error.empty() ? L"Remote settings push failed." : L"Remote settings push failed: " + result->error));
             return;
         }
+
+        if (!m_syncSettingsFromServer || result->requestId != m_remoteSettingsRequestId)
+            return;
 
         if (!result->ok) {
             SetStatusText(result->error.empty() ? L"Settings sync failed." : result->error);
@@ -5648,11 +5693,14 @@ private:
 
     void ApplyIncidentExclusions()
     {
-        m_incidentExclusionKeys.clear();
+        std::unordered_set<std::wstring> keys;
+        keys.reserve(m_incidentExclusions.size());
         for (const IncidentExclusion& exclusion : m_incidentExclusions) {
             if (!exclusion.key.empty())
-                m_incidentExclusionKeys.insert(exclusion.key);
+                keys.insert(exclusion.key);
         }
+        const bool keysChanged = keys != m_incidentExclusionKeys;
+        m_incidentExclusionKeys = std::move(keys);
         for (TrafficAlert& alert : m_allAlerts)
             alert.excluded = IsIncidentExcluded(alert);
         for (auto& [key, state] : m_notifiedIncidentStates)
@@ -5675,6 +5723,12 @@ private:
             flood.excluded = IsEventExcluded(L"flood", FloodStableKey(flood));
 
         ApplyFilters(false);
+        if (keysChanged) {
+            RefreshAllIncidentsRows(AllIncidentsTab::Earthquakes);
+            RefreshAllIncidentsRows(AllIncidentsTab::WeatherSystems);
+            RefreshAllIncidentsRows(AllIncidentsTab::WeatherWarnings);
+            RefreshAllIncidentsRows(AllIncidentsTab::Floods);
+        }
         RenderEarthquakeListRows();
         RenderWeatherSystemsListRows();
         RenderWeatherWarningsListRows();
@@ -5842,7 +5896,9 @@ private:
         nid.uID = kNotificationIconId;
         nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         nid.uCallbackMessage = WM_APP_NOTIFY_ICON;
-        nid.hIcon = LoadIconW(nullptr, IDI_INFORMATION);
+        nid.hIcon = reinterpret_cast<HICON>(GetClassLongPtrW(m_hwnd, GCLP_HICONSM));
+        if (!nid.hIcon)
+            nid.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
         wcsncpy_s(nid.szTip, L"ERC Tools", _TRUNCATE);
 
         if (Shell_NotifyIconW(NIM_ADD, &nid)) {
@@ -6329,7 +6385,7 @@ private:
         if (fitMap)
             m_map.FitToAlerts();
 
-        RefreshAllIncidentsRows();
+        RefreshAllIncidentsRows(AllIncidentsTab::Roads);
         return m_filteredAlerts.size();
     }
 
@@ -6354,8 +6410,12 @@ private:
 
     void SelectAlertById(const std::wstring& id, bool centerMap)
     {
-        int idx = FindAlertIndexById(id);
-        if (idx < 0)
+        SelectAlertByIndex(FindAlertIndexById(id), centerMap, false);
+    }
+
+    void SelectAlertByIndex(int idx, bool centerMap, bool besideAllIncidents)
+    {
+        if (idx < 0 || static_cast<size_t>(idx) >= m_filteredAlerts.size())
             return;
 
         const TrafficAlert& a = m_filteredAlerts[static_cast<size_t>(idx)];
@@ -6365,7 +6425,7 @@ private:
         m_map.SetSelectedId(a.id);
 
         if (centerMap)
-            m_map.CenterOnAlert(a.id);
+            m_map.CenterOnAlert(a.id, besideAllIncidents);
 
         m_programmaticSelection = true;
 
@@ -6437,13 +6497,13 @@ private:
         return -1;
     }
 
-    void FocusEarthquakeOnMap(const EarthquakeEvent& event)
+    void FocusEarthquakeOnMap(const EarthquakeEvent& event, bool besideAllIncidents)
     {
         if (event.hasLocation)
-            m_map.FitToPoints({ { event.latitude, event.longitude } }, 6);
+            m_map.FitToPoints({ { event.latitude, event.longitude } }, 6, besideAllIncidents);
     }
 
-    void FocusWeatherSystemOnMap(const WeatherSystemEvent& system)
+    void FocusWeatherSystemOnMap(const WeatherSystemEvent& system, bool besideAllIncidents)
     {
         std::vector<GeoPoint> points;
         if (system.hasLocation)
@@ -6454,21 +6514,23 @@ private:
             if (point.hasLocation)
                 points.push_back({ point.latitude, point.longitude });
         }
-        m_map.FitToPoints(points, 5);
+        m_map.FitToPoints(points, 5, besideAllIncidents);
     }
 
-    void FocusWeatherWarningOnMap(const WeatherWarningEvent& warning)
+    void FocusWeatherWarningOnMap(const WeatherWarningEvent& warning, bool besideAllIncidents)
     {
-        std::vector<GeoPoint> points = warning.polygon;
+        std::vector<GeoPoint> points;
+        for (const auto& polygon : warning.polygons)
+            points.insert(points.end(), polygon.exterior.begin(), polygon.exterior.end());
         if (points.empty() && warning.hasLocation)
             points.push_back({ warning.latitude, warning.longitude });
-        m_map.FitToPoints(points, 7);
+        m_map.FitToPoints(points, 7, besideAllIncidents);
     }
 
-    void FocusFloodOnMap(const FloodEvent& flood)
+    void FocusFloodOnMap(const FloodEvent& flood, bool besideAllIncidents)
     {
         if (flood.hasLocation)
-            m_map.FitToPoints({ { flood.latitude, flood.longitude } }, 8);
+            m_map.FitToPoints({ { flood.latitude, flood.longitude } }, 8, besideAllIncidents);
     }
 
     std::wstring MapSelectionIdForEarthquake(const EarthquakeEvent& event) const
@@ -6491,7 +6553,7 @@ private:
         return flood.id.empty() ? FloodStableKey(flood) : flood.id;
     }
 
-    void SelectEarthquakeEventFromList(size_t index, bool centerMap)
+    void SelectEarthquakeEventFromList(size_t index, bool centerMap, bool besideAllIncidents = false)
     {
         if (index >= m_filteredEarthquakes.size())
             return;
@@ -6500,10 +6562,10 @@ private:
         m_selectedId = MapSelectionIdForEarthquake(event);
         m_map.SetSelectedId(m_selectedId);
         if (centerMap)
-            FocusEarthquakeOnMap(event);
+            FocusEarthquakeOnMap(event, besideAllIncidents);
     }
 
-    void SelectWeatherSystemEventFromList(size_t index, bool centerMap)
+    void SelectWeatherSystemEventFromList(size_t index, bool centerMap, bool besideAllIncidents = false)
     {
         if (index >= m_filteredWeatherSystems.size())
             return;
@@ -6512,10 +6574,10 @@ private:
         m_selectedId = MapSelectionIdForWeatherSystem(system);
         m_map.SetSelectedId(m_selectedId);
         if (centerMap)
-            FocusWeatherSystemOnMap(system);
+            FocusWeatherSystemOnMap(system, besideAllIncidents);
     }
 
-    void SelectWeatherWarningEventFromList(size_t index, bool centerMap)
+    void SelectWeatherWarningEventFromList(size_t index, bool centerMap, bool besideAllIncidents = false)
     {
         if (index >= m_filteredWeatherWarnings.size())
             return;
@@ -6524,10 +6586,10 @@ private:
         m_selectedId = MapSelectionIdForWeatherWarning(warning);
         m_map.SetSelectedId(m_selectedId);
         if (centerMap)
-            FocusWeatherWarningOnMap(warning);
+            FocusWeatherWarningOnMap(warning, besideAllIncidents);
     }
 
-    void SelectFloodEventFromList(size_t index, bool centerMap)
+    void SelectFloodEventFromList(size_t index, bool centerMap, bool besideAllIncidents = false)
     {
         if (index >= m_filteredFloods.size())
             return;
@@ -6536,7 +6598,7 @@ private:
         m_selectedId = MapSelectionIdForFlood(flood);
         m_map.SetSelectedId(m_selectedId);
         if (centerMap)
-            FocusFloodOnMap(flood);
+            FocusFloodOnMap(flood, besideAllIncidents);
     }
 
     void SelectMapEvent(const std::wstring& sourceType, const std::wstring& id)
@@ -6761,7 +6823,8 @@ private:
 
     std::wstring ServerBaseUrl() const
     {
-        return NormalizeUrl(m_serverBaseUrl);
+        // Keep the session and its settings tied to the server used at sign-in.
+        return NormalizeUrl(IsOnlineMode() ? m_session.serverBaseUrl : m_serverBaseUrl);
     }
 
     void RenderChatHistory()
@@ -6785,39 +6848,52 @@ private:
     void RenderOnlineUsers()
     {
         if (m_map.Hwnd())
-            m_map.SetOnlineUsers(m_onlineUsers);
+            m_map.SetOnlineUsers(m_onlineUsers, m_onlineUsersStale);
     }
 
-    bool HandleServerPollFailure(const ServerResult& result)
+    void ApplyOnlineUsers(std::vector<OnlineUser> users)
     {
-        const bool sessionInvalid =
-            result.status == 401 || ToLower(result.code) == L"session_invalid";
-        if (sessionInvalid) {
-            if (m_sessionExpiryHandled)
-                return true;
+        m_onlineUsers = std::move(users);
+        ++m_onlineUsersRevision;
+        m_nextOnlineUsersPollTick = GetTickCount64() + kOnlineUsersPollIntervalMs;
+        m_onlineUsersStale = false;
+        RenderOnlineUsers();
+    }
 
-            m_sessionExpiryHandled = true;
-            m_serverConnectionInterrupted = false;
-            m_onlineUsers.clear();
-            RenderOnlineUsers();
-            SetStatusText(L"Collaboration session expired; returning to sign in.");
-            MessageBoxW(
-                m_hwnd,
-                L"Your collaboration session is invalid or has expired. "
-                L"ERC Tools will return to the sign-in window.",
-                L"Session expired",
-                MB_OK | MB_ICONWARNING);
-            m_logoutRequested = true;
-            m_logoutSent = true;
-            DestroyWindow(m_hwnd);
+    bool HandleInvalidServerSession(const ServerResult& result)
+    {
+        if (result.status != 401 && ToLower(result.code) != L"session_invalid")
+            return false;
+        if (m_sessionExpiryHandled)
             return true;
-        }
 
-        if (!m_serverConnectionInterrupted) {
-            m_serverConnectionInterrupted = true;
-            m_onlineUsers.clear();
-            RenderOnlineUsers();
-        }
+        m_sessionExpiryHandled = true;
+        m_serverConnectionInterrupted = false;
+        m_onlineUsers.clear();
+        m_onlineUsersStale = false;
+        RenderOnlineUsers();
+        SetStatusText(L"Collaboration session expired; returning to sign in.");
+        m_logoutRequested = true;
+        m_logoutSent = true;
+        MessageBoxW(
+            m_hwnd,
+            L"Your collaboration session is invalid or has expired. "
+            L"ERC Tools will return to the sign-in window.",
+            L"Session expired",
+            MB_OK | MB_ICONWARNING);
+        DestroyWindow(m_hwnd);
+        return true;
+    }
+
+    void HandleServerPollFailure(const ServerResult& result)
+    {
+        if (HandleInvalidServerSession(result))
+            return;
+
+        // Ask for a full snapshot after reconnecting even if the server's version
+        // did not change while we were disconnected.
+        m_collaborationVersion = 0;
+        m_serverConnectionInterrupted = true;
         ++m_consecutiveServerFailures;
         const unsigned shift = std::min(m_consecutiveServerFailures - 1u, 4u);
         const ULONGLONG retrySeconds = std::min<ULONGLONG>(30, 2ull << shift);
@@ -6825,7 +6901,6 @@ private:
         SetStatusText(
             L"Collaboration server connection lost; retrying automatically in " +
             std::to_wstring(retrySeconds) + L" seconds.");
-        return false;
     }
 
     void HandleServerPollSuccess()
@@ -6836,6 +6911,47 @@ private:
         m_nextServerPollTick = 0;
         if (restored)
             SetStatusText(L"Collaboration server connection restored.");
+    }
+
+    void PollOnlineUsersAsync()
+    {
+        if (!IsOnlineMode() || m_sessionExpiryHandled || m_onlineUsersRequestInProgress)
+            return;
+
+        const ULONGLONG now = GetTickCount64();
+        if (now < m_nextOnlineUsersPollTick)
+            return;
+        const std::wstring server = ServerBaseUrl();
+        if (server.empty())
+            return;
+
+        // Presence changes as heartbeats expire, without a chat or notes update.
+        // Use the existing roster endpoint when the stream hasn't sent a fresh list.
+        m_onlineUsersRequestInProgress = true;
+        m_nextOnlineUsersPollTick = now + kOnlineUsersPollIntervalMs;
+        const HWND hwnd = m_hwnd;
+        const uint64_t revision = m_onlineUsersRevision;
+        const std::wstring authHeaders = BearerAuthHeader(m_session) + L"Cache-Control: no-cache\r\n";
+        ScheduleBackgroundTask([hwnd, server, authHeaders, revision]() {
+            auto result = std::make_unique<ServerResult>();
+            result->action = ServerAction::PollOnlineUsers;
+            result->onlineUsersRevision = revision;
+
+            std::string body;
+            if (HttpGetTextWithHeaders(AppendPath(server, L"/api/users/online"), authHeaders, body, result->error, &result->status)) {
+                auto users = ParseOnlineUsers(json::parse(body, nullptr, false));
+                if (users) {
+                    result->users = std::move(*users);
+                    result->ok = true;
+                }
+            }
+
+            if (!g_appQuitting.load() &&
+                PostMessageW(hwnd, WM_APP_SERVER_READY, 0, reinterpret_cast<LPARAM>(result.get())))
+            {
+                result.release();
+            }
+        });
     }
 
     void PollServerAsync()
@@ -6865,13 +6981,15 @@ private:
         const auto subscribe = [&](ServerSourceKind source) {
             subscriptions.push_back({ ServerSourceType(source), ServerSourceGeneration(source), ServerSourceOptions(source) });
         };
-        subscribe(ServerSourceKind::Roads);
-        if (m_trafficScotlandEnabled)
-            subscribe(ServerSourceKind::TrafficScotland);
-        subscribe(ServerSourceKind::Earthquakes);
-        subscribe(ServerSourceKind::WeatherSystems);
-        subscribe(ServerSourceKind::WeatherWarnings);
-        subscribe(ServerSourceKind::Floods);
+        if (ShouldUseServerToFetchData()) {
+            subscribe(ServerSourceKind::Roads);
+            if (m_trafficScotlandEnabled)
+                subscribe(ServerSourceKind::TrafficScotland);
+            subscribe(ServerSourceKind::Earthquakes);
+            subscribe(ServerSourceKind::WeatherSystems);
+            subscribe(ServerSourceKind::WeatherWarnings);
+            subscribe(ServerSourceKind::Floods);
+        }
 
         ScheduleBackgroundTask([hwnd, server, authHeaders, session, knownVersion, syncEpoch, unplannedOnly, subscriptions = std::move(subscriptions)]() mutable {
             auto* result = new ServerResult{};
@@ -6929,6 +7047,7 @@ private:
                 return;
             }
 
+            result->usedLegacyPoll = true;
             BinaryPollResult binary;
             if (BinaryPollCollaboration(server, session, knownVersion, binary)) {
                 result->chat = std::move(binary.chat);
@@ -6992,24 +7111,6 @@ private:
             }
             else if (result->error.empty()) {
                 result->error = L"Notes poll failed: " + noteError;
-            }
-
-            std::string usersBody;
-            std::wstring usersError;
-            if (HttpGetTextWithHeaders(AppendPath(server, L"/api/users/online"), authHeaders, usersBody, usersError)) {
-                try {
-                    result->users = ParseOnlineUsers(json::parse(usersBody));
-                    result->usersOk = true;
-                    result->ok = true;
-                }
-                catch (const std::exception& e) {
-                    if (!result->error.empty())
-                        result->error += L" ";
-                    result->error += L"Online users parse failed: " + Utf8ToWide(e.what());
-                }
-            }
-            else if (result->error.empty()) {
-                result->error = L"Online users poll failed: " + usersError;
             }
 
             std::string privateBody;
@@ -7863,15 +7964,39 @@ private:
         return counts;
     }
 
-    void OnServerReady(ServerResult* result)
+    void OnServerReady(ServerResult* rawResult)
     {
-        if (!result)
+        std::unique_ptr<ServerResult> result(rawResult);
+        if (!result || m_sessionExpiryHandled)
             return;
+
+        if (result->action == ServerAction::PollOnlineUsers) {
+            m_onlineUsersRequestInProgress = false;
+            if (HandleInvalidServerSession(*result))
+                return;
+            // A collaboration snapshot may have refreshed the list while this
+            // request was in flight. Leave that newer list in place.
+            if (result->onlineUsersRevision != m_onlineUsersRevision)
+                return;
+            if (result->ok)
+                ApplyOnlineUsers(std::move(result->users));
+            else if (!m_onlineUsersStale) {
+                m_onlineUsersStale = true;
+                RenderOnlineUsers();
+            }
+            return;
+        }
+
         if (result->action == ServerAction::Poll)
             m_serverRequestInProgress.store(false);
 
         if (result->action == ServerAction::Poll && result->ok) {
             HandleServerPollSuccess();
+            if (m_initialServerFeedsPending) {
+                m_initialServerFeedsPending = false;
+                if (result->usedLegacyPoll && ShouldUseServerToFetchData())
+                    FetchInitialFeedsAsync();
+            }
             if (result->collaborationVersion > 0)
                 m_collaborationVersion = result->collaborationVersion;
 
@@ -7911,10 +8036,8 @@ private:
                 }
             }
 
-            if (result->usersOk) {
-                m_onlineUsers = std::move(result->users);
-                RenderOnlineUsers();
-            }
+            if (result->usersOk)
+                ApplyOnlineUsers(std::move(result->users));
 
             if (result->incidentExclusionsOk) {
                 m_incidentExclusions = std::move(result->incidentExclusions);
@@ -8023,7 +8146,6 @@ private:
             if (result->ok)
                 FetchAdminLogAsync();
         }
-        delete result;
     }
 
     void DownloadBoundaryFromGitHubAsync(BoundaryDownloadKind kind = BoundaryDownloadKind::Uk)
@@ -8317,12 +8439,11 @@ private:
             return;
         }
 
-        SyncRoadDepictionRoadLabelsFromList();
-        std::vector<std::wstring> roads = NormaliseRoadDepictionRoadLabels(m_roadDepictionRoadLabels);
+        std::vector<std::wstring> roads = m_roadDepictionRoadLabels;
         if (roads.empty()) {
             g_roadDepictionsDownloadInProgress.store(false);
             SetStatusText(L"Add roads in Road Depictions before downloading OS Open Roads.");
-            MessageBoxW(m_hwnd, L"Add at least one road in the Road Depictions window before downloading OS Open Roads.", L"Road Depictions", MB_OK | MB_ICONINFORMATION);
+            MessageBoxW(m_hwnd, L"Add at least one road in the Road Depictions overlay before downloading OS Open Roads.", L"Road Depictions", MB_OK | MB_ICONINFORMATION);
             return;
         }
 
@@ -8384,7 +8505,6 @@ private:
             return;
         }
 
-        RenderRoadDepictionsList();
         SetStatusText(L"OS Open Roads selected roads downloaded and loaded (" + std::to_wstring(result->featureCount) + L" features).");
         SetCacheManagerStatus(L"OS Open Roads refreshed: " + std::to_wstring(result->featureCount) + L" feature(s).");
     }
@@ -8569,10 +8689,11 @@ private:
         AppendMenuW(fileMenu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(fileMenu, MF_STRING, IDM_FILE_EXIT, L"Exit");
         AppendMenuW(settingsMenu, MF_STRING, IDM_SETTINGS_GENERAL, L"General...");
+        AppendMenuW(settingsMenu, MF_STRING, IDM_SETTINGS_COLOUR_PROFILES, L"Colour Profiles...");
         AppendMenuW(settingsMenu, MF_STRING, IDM_SETTINGS_SOUNDS, L"Sounds...");
         AppendMenuW(settingsMenu, MF_STRING, IDM_SETTINGS_DIAGNOSTICS, L"Diagnostics...");
         AppendMenuW(settingsMenu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(settingsMenu, MF_STRING, IDM_SETTINGS_ALL_INCIDENTS, L"All Incidents...");
+        AppendMenuW(settingsMenu, MF_STRING, IDM_SETTINGS_ALL_INCIDENTS, L"All Incidents");
         AppendMenuW(roadsMenu, MF_STRING, IDM_ROADS_INCIDENTS_LIST, L"Incidents List...");
         AppendMenuW(roadsMenu, MF_STRING, IDM_ROADS_INCIDENT_FILTERS, L"Incident Filters...");
         AppendMenuW(roadsMenu, MF_STRING, IDM_ROADS_INCIDENT_NOTIFICATIONS, L"Incident Notifications...");
@@ -8965,7 +9086,7 @@ private:
             drawCircle(x, y0, 13, RGB(187, 45, 58), RGB(117, 23, 35), 2);
             });
         row(L"Weather systems: centre, track, forecast rings and arrow", drawWeatherSystem);
-        row(L"Weather warnings: warning marker and optional polygon", drawWarningTriangle);
+        row(L"Weather warnings: warning marker and optional polygons", drawWarningTriangle);
         row(L"Floods: flood alert marker", drawFlood);
         row(L"Notes: map note bubble and anchor", drawNote);
         row(L"Notification regions: editable region outline", drawRegion);
@@ -9326,280 +9447,88 @@ private:
         }
     }
 
-    static LRESULT CALLBACK RoadDepictionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+    void UpdateRoadDepictionChoices()
     {
-        MainWindow* self = reinterpret_cast<MainWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-        if (msg == WM_NCCREATE) {
-            CREATESTRUCTW* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
-            self = reinterpret_cast<MainWindow*>(cs->lpCreateParams);
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
-        }
-        return self ? self->HandleRoadDepictionsMessage(hwnd, msg, wParam, lParam) : DefWindowProcW(hwnd, msg, wParam, lParam);
-    }
-
-    LRESULT HandleRoadDepictionsMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
-    {
-        switch (msg) {
-        case WM_CREATE:
-            CreateRoadDepictionsControls(hwnd);
-            return 0;
-        case WM_COMMAND:
-            OnRoadDepictionsCommand(LOWORD(wParam), HIWORD(wParam));
-            return 0;
-        case WM_CTLCOLORSTATIC:
-        case WM_CTLCOLORBTN:
-        case WM_CTLCOLOREDIT:
-        case WM_CTLCOLORLISTBOX:
-            return HandleModernCtlColor(msg, wParam);
-        case WM_DRAWITEM:
-            return OnDrawItem(reinterpret_cast<DRAWITEMSTRUCT*>(lParam));
-        case WM_CLOSE:
-            ShowWindow(hwnd, SW_HIDE);
-            return 0;
-        }
-        return DefWindowProcW(hwnd, msg, wParam, lParam);
-    }
-
-    void ShowRoadDepictionsWindow()
-    {
-        static bool registered = false;
-        if (!registered) {
-            WNDCLASSW wc{};
-            wc.lpfnWndProc = RoadDepictionsWndProc;
-            wc.hInstance = m_hInst;
-            wc.lpszClassName = kRoadDepictionsClassName;
-            wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-            wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
-            ::RegisterClassW(&wc);
-            registered = true;
-        }
-
-        if (!m_roadDepictionsWnd) {
-            RECT rc{ 0, 0, 460, 505 };
-            AdjustWindowRectEx(&rc, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_TOOLWINDOW);
-            m_roadDepictionsWnd = CreateWindowExW(
-                WS_EX_TOOLWINDOW,
-                kRoadDepictionsClassName,
-                L"Road Depictions",
-                WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-                CW_USEDEFAULT, CW_USEDEFAULT,
-                rc.right - rc.left, rc.bottom - rc.top,
-                m_hwnd,
-                nullptr,
-                m_hInst,
-                this);
-            EnableModernWindowFrame(m_roadDepictionsWnd);
-        }
-
-        ShowWindow(m_roadDepictionsWnd, SW_SHOW);
-        SetForegroundWindow(m_roadDepictionsWnd);
-        RenderRoadDepictionsList();
-    }
-
-    void CreateRoadDepictionsControls(HWND parent)
-    {
-        CreateAutoLabel(parent, 0, L"Road Depictions", 18, 18, m_headerFont);
-        CreateAutoLabel(parent, 0, L"Add roads to download; select roads to show on the map.", 18, 56, nullptr, 400);
-        m_roadDepictionsList = CreateWindowExW(
-            WS_EX_CLIENTEDGE,
-            L"LISTBOX",
-            L"",
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP | LBS_MULTIPLESEL | LBS_NOTIFY | WS_VSCROLL,
-            18, 92, 406, 230,
-            parent,
-            ControlId(IDC_ROAD_DEPICTIONS_LIST),
-            m_hInst,
-            nullptr);
-        CreateAutoLabel(parent, 0, L"Road", 18, 340);
-        m_roadDepictionsRoadEdit = CreateWindowExW(
-            WS_EX_CLIENTEDGE,
-            L"EDIT",
-            L"",
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
-            72, 334, 132, 26,
-            parent,
-            ControlId(IDC_ROAD_DEPICTIONS_ROAD_EDIT),
-            m_hInst,
-            nullptr);
-        HWND addBtn = CreateWindowExW(0, L"BUTTON", L"Add Road", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_PUSHBUTTON, 214, 330, 102, 32, parent, ControlId(IDC_ROAD_DEPICTIONS_ADD_BTN), m_hInst, nullptr);
-        HWND removeBtn = CreateWindowExW(0, L"BUTTON", L"Remove Road", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_PUSHBUTTON, 322, 330, 122, 32, parent, ControlId(IDC_ROAD_DEPICTIONS_REMOVE_BTN), m_hInst, nullptr);
-        HWND allBtn = CreateWindowExW(0, L"BUTTON", L"Show All", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_PUSHBUTTON, 18, 386, 102, 32, parent, ControlId(IDC_ROAD_DEPICTIONS_ALL_BTN), m_hInst, nullptr);
-        HWND noneBtn = CreateWindowExW(0, L"BUTTON", L"Hide All", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_PUSHBUTTON, 128, 386, 102, 32, parent, ControlId(IDC_ROAD_DEPICTIONS_NONE_BTN), m_hInst, nullptr);
-        HWND closeBtn = CreateWindowExW(0, L"BUTTON", L"Close", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_PUSHBUTTON, 322, 386, 102, 32, parent, ControlId(IDC_ROAD_DEPICTIONS_CLOSE_BTN), m_hInst, nullptr);
-        for (HWND h : { m_roadDepictionsList, m_roadDepictionsRoadEdit, addBtn, removeBtn, allBtn, noneBtn, closeBtn }) {
-            SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(m_font), TRUE);
-            ApplyExplorerTheme(h);
-        }
-        SendMessageW(m_roadDepictionsRoadEdit, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"M25, A1(M), A14..."));
-        RenderRoadDepictionsList();
-    }
-
-    void RenderRoadDepictionsList()
-    {
-        if (!m_roadDepictionsList)
-            return;
-
-        SendMessageW(m_roadDepictionsList, LB_RESETCONTENT, 0, 0);
-        std::vector<std::wstring> labels = NormaliseRoadDepictionRoadLabels(m_roadDepictionRoadLabels);
-        m_roadDepictionRoadLabels = labels;
-        for (const std::wstring& label : labels) {
-            int idx = static_cast<int>(SendMessageW(m_roadDepictionsList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str())));
-            if (idx >= 0)
-                SendMessageW(m_roadDepictionsList, LB_SETSEL, m_hiddenRoadDepictionIds.find(label) == m_hiddenRoadDepictionIds.end(), idx);
-        }
-    }
-
-    void SyncRoadDepictionRoadLabelsFromList()
-    {
-        if (!m_roadDepictionsList)
-            return;
-
-        std::vector<std::wstring> labels;
-        const int count = static_cast<int>(SendMessageW(m_roadDepictionsList, LB_GETCOUNT, 0, 0));
-        labels.reserve(count > 0 ? static_cast<size_t>(count) : 0);
-        for (int i = 0; i < count; ++i) {
-            const int textLen = static_cast<int>(SendMessageW(m_roadDepictionsList, LB_GETTEXTLEN, i, 0));
-            if (textLen < 0)
-                continue;
-            std::wstring text(static_cast<size_t>(textLen) + 1, L'\0');
-            SendMessageW(m_roadDepictionsList, LB_GETTEXT, i, reinterpret_cast<LPARAM>(text.data()));
-            text.resize(wcsnlen_s(text.c_str(), text.size()));
-            labels.push_back(std::move(text));
-        }
-
-        m_roadDepictionRoadLabels = NormaliseRoadDepictionRoadLabels(std::move(labels));
-    }
-
-    void ApplyRoadDepictionSelectionsFromList()
-    {
-        if (!m_roadDepictionsList)
-            return;
-
-        std::unordered_set<std::wstring> hidden;
-        const int count = static_cast<int>(SendMessageW(m_roadDepictionsList, LB_GETCOUNT, 0, 0));
-        for (int i = 0; i < count; ++i) {
-            const LRESULT selected = SendMessageW(m_roadDepictionsList, LB_GETSEL, i, 0);
-            if (selected > 0)
-                continue;
-
-            const int textLen = static_cast<int>(SendMessageW(m_roadDepictionsList, LB_GETTEXTLEN, i, 0));
-            if (textLen < 0)
-                continue;
-            std::wstring text(static_cast<size_t>(textLen) + 1, L'\0');
-            SendMessageW(m_roadDepictionsList, LB_GETTEXT, i, reinterpret_cast<LPARAM>(text.data()));
-            text.resize(wcsnlen_s(text.c_str(), text.size()));
-            hidden.insert(NormalizeRoadDepictionRoadLabel(text));
-        }
-
-        m_hiddenRoadDepictionIds = std::move(hidden);
-        SyncRoadDepictionRoadLabelsFromList();
+        std::vector<RoadDepictionChoice> choices;
+        choices.reserve(m_roadDepictionRoadLabels.size());
+        for (const auto& label : m_roadDepictionRoadLabels)
+            choices.push_back({ label, !m_hiddenRoadDepictionIds.contains(label) });
+        m_map.SetRoadDepictionChoices(std::move(choices));
         m_map.SetHiddenRoadDepictions(m_hiddenRoadDepictionIds);
-        SaveSettings();
     }
 
-    void AddRoadDepictionRoadFromEdit()
+    void ShowRoadDepictionsOverlay()
     {
-        std::wstring text = GetWindowTextString(m_roadDepictionsRoadEdit);
-        std::replace(text.begin(), text.end(), L';', L',');
-        std::replace(text.begin(), text.end(), L'\n', L',');
-        std::replace(text.begin(), text.end(), L'\r', L',');
-
-        std::vector<std::wstring> labels = m_roadDepictionRoadLabels;
-        std::wstringstream parts(text);
-        std::wstring part;
-        size_t added = 0;
-        while (std::getline(parts, part, L',')) {
-            std::wstring label = NormalizeRoadDepictionRoadLabel(part);
-            if (label.empty())
-                continue;
-            labels.push_back(label);
-            m_hiddenRoadDepictionIds.erase(label);
-            ++added;
-        }
-
-        if (added == 0) {
-            SetStatusText(L"Enter a road number to add.");
+        if (!m_map.Hwnd())
             return;
-        }
-
-        m_roadDepictionRoadLabels = NormaliseRoadDepictionRoadLabels(std::move(labels));
-        SetWindowTextSafe(m_roadDepictionsRoadEdit, L"");
-        RenderRoadDepictionsList();
-        SaveSettings();
-        SetStatusText(added == 1 ? L"Road depiction added." : std::to_wstring(added) + L" road depictions added.");
+        UpdateRoadDepictionChoices();
+        m_map.ShowRoadDepictions();
     }
 
-    void RemoveFocusedRoadDepictionRoad()
+    void OnRoadDepictionsAction(RoadDepictionsOverlay::Action action, const std::wstring& text)
     {
-        if (!m_roadDepictionsList)
-            return;
-
-        const int count = static_cast<int>(SendMessageW(m_roadDepictionsList, LB_GETCOUNT, 0, 0));
-        if (count <= 0)
-            return;
-
-        int index = static_cast<int>(SendMessageW(m_roadDepictionsList, LB_GETCARETINDEX, 0, 0));
-        if (index < 0 || index >= count) {
-            index = static_cast<int>(SendMessageW(m_roadDepictionsList, LB_GETCURSEL, 0, 0));
+        using Action = RoadDepictionsOverlay::Action;
+        std::wstring status;
+        switch (action) {
+        case Action::ToggleRoad:
+            if (std::find(m_roadDepictionRoadLabels.begin(), m_roadDepictionRoadLabels.end(), text) ==
+                m_roadDepictionRoadLabels.end())
+                return;
+            if (m_hiddenRoadDepictionIds.erase(text) == 0)
+                m_hiddenRoadDepictionIds.insert(text);
+            break;
+        case Action::ShowAll:
+            for (const auto& label : m_roadDepictionRoadLabels)
+                m_hiddenRoadDepictionIds.erase(label);
+            break;
+        case Action::HideAll:
+            m_hiddenRoadDepictionIds.insert(m_roadDepictionRoadLabels.begin(), m_roadDepictionRoadLabels.end());
+            break;
+        case Action::AddRoads: {
+            std::wstring input = text;
+            for (wchar_t& ch : input) {
+                if (ch == L';' || ch == L'\n' || ch == L'\r')
+                    ch = L',';
+            }
+            auto known = RoadDepictionRoadSet(m_roadDepictionRoadLabels);
+            std::wstringstream parts(input);
+            std::wstring part;
+            size_t added = 0;
+            while (std::getline(parts, part, L',')) {
+                auto label = NormalizeRoadDepictionRoadLabel(part);
+                if (label.empty() || !known.insert(label).second)
+                    continue;
+                m_hiddenRoadDepictionIds.erase(label);
+                m_roadDepictionRoadLabels.push_back(std::move(label));
+                ++added;
+            }
+            if (added == 0) {
+                SetStatusText(L"No new road numbers to add.");
+                return;
+            }
+            m_roadDepictionRoadLabels = NormaliseRoadDepictionRoadLabels(std::move(m_roadDepictionRoadLabels));
+            m_map.ClearRoadDepictionsInput();
+            status = (added == 1 ? std::wstring(L"Road depiction added.") :
+                std::to_wstring(added) + L" road depictions added.") +
+                L" Download OS Open Roads in Cache Manager to load new routes.";
+            break;
         }
-        if (index < 0 || index >= count) {
-            SetStatusText(L"Choose a road to remove.");
-            return;
+        case Action::RemoveRoad: {
+            const auto it = std::find(m_roadDepictionRoadLabels.begin(), m_roadDepictionRoadLabels.end(), text);
+            if (it == m_roadDepictionRoadLabels.end())
+                return;
+            m_roadDepictionRoadLabels.erase(it);
+            // The geometry may still be in the cache. Keep it hidden until re-added.
+            m_hiddenRoadDepictionIds.insert(text);
+            status = L"Road depiction removed: " + text;
+            break;
         }
-
-        const int textLen = static_cast<int>(SendMessageW(m_roadDepictionsList, LB_GETTEXTLEN, index, 0));
-        if (textLen < 0)
-            return;
-        std::wstring label(static_cast<size_t>(textLen) + 1, L'\0');
-        SendMessageW(m_roadDepictionsList, LB_GETTEXT, index, reinterpret_cast<LPARAM>(label.data()));
-        label.resize(wcsnlen_s(label.c_str(), label.size()));
-        label = NormalizeRoadDepictionRoadLabel(label);
-        if (label.empty())
-            return;
-
-        m_roadDepictionRoadLabels.erase(
-            std::remove_if(
-                m_roadDepictionRoadLabels.begin(),
-                m_roadDepictionRoadLabels.end(),
-                [&](const std::wstring& item) { return ToLower(NormalizeRoadDepictionRoadLabel(item)) == ToLower(label); }),
-            m_roadDepictionRoadLabels.end());
-        m_hiddenRoadDepictionIds.erase(label);
-        RenderRoadDepictionsList();
+        default: return;
+        }
+        UpdateRoadDepictionChoices();
         SaveSettings();
-        SetStatusText(L"Road depiction removed: " + label);
-    }
-
-    void OnRoadDepictionsCommand(int id, int code)
-    {
-        if (id == IDC_ROAD_DEPICTIONS_ROAD_EDIT && code == EN_CHANGE)
-            return;
-        if (id == IDC_ROAD_DEPICTIONS_CLOSE_BTN && code == BN_CLICKED) {
-            if (m_roadDepictionsWnd)
-                ShowWindow(m_roadDepictionsWnd, SW_HIDE);
-            return;
-        }
-        if (id == IDC_ROAD_DEPICTIONS_ADD_BTN && code == BN_CLICKED) {
-            AddRoadDepictionRoadFromEdit();
-            return;
-        }
-        if (id == IDC_ROAD_DEPICTIONS_REMOVE_BTN && code == BN_CLICKED) {
-            RemoveFocusedRoadDepictionRoad();
-            return;
-        }
-        if (id == IDC_ROAD_DEPICTIONS_ALL_BTN && code == BN_CLICKED) {
-            if (m_roadDepictionsList)
-                SendMessageW(m_roadDepictionsList, LB_SETSEL, TRUE, -1);
-            ApplyRoadDepictionSelectionsFromList();
-            return;
-        }
-        if (id == IDC_ROAD_DEPICTIONS_NONE_BTN && code == BN_CLICKED) {
-            if (m_roadDepictionsList)
-                SendMessageW(m_roadDepictionsList, LB_SETSEL, FALSE, -1);
-            ApplyRoadDepictionSelectionsFromList();
-            return;
-        }
-        if (id == IDC_ROAD_DEPICTIONS_LIST && code == LBN_SELCHANGE)
-            ApplyRoadDepictionSelectionsFromList();
+        if (!status.empty())
+            SetStatusText(status);
     }
 
     static LRESULT CALLBACK IncidentFiltersWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -10635,451 +10564,172 @@ private:
         }
     }
 
-    static LRESULT CALLBACK AllIncidentsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+    void ShowAllIncidentsOverlay()
     {
-        MainWindow* self = reinterpret_cast<MainWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-        if (msg == WM_NCCREATE) {
-            CREATESTRUCTW* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
-            self = reinterpret_cast<MainWindow*>(cs->lpCreateParams);
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
-        }
-        return self ? self->HandleAllIncidentsMessage(hwnd, msg, wParam, lParam) :
-            DefWindowProcW(hwnd, msg, wParam, lParam);
-    }
-
-    LRESULT HandleAllIncidentsMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
-    {
-        switch (msg) {
-        case WM_CREATE:
-            CreateAllIncidentsControls(hwnd);
-            return 0;
-        case WM_SIZE:
-            LayoutAllIncidentsWindow(hwnd);
-            return 0;
-        case WM_COMMAND:
-            OnAllIncidentsCommand(LOWORD(wParam), HIWORD(wParam));
-            return 0;
-        case WM_NOTIFY:
-            return OnAllIncidentsNotify(reinterpret_cast<NMHDR*>(lParam));
-        case WM_CTLCOLORSTATIC:
-        case WM_CTLCOLORBTN:
-        case WM_CTLCOLOREDIT:
-        case WM_CTLCOLORLISTBOX:
-            return HandleModernCtlColor(msg, wParam);
-        case WM_DRAWITEM:
-            return OnDrawItem(reinterpret_cast<DRAWITEMSTRUCT*>(lParam));
-        case WM_CLOSE:
-            ShowWindow(hwnd, SW_HIDE);
-            return 0;
-        }
-        return DefWindowProcW(hwnd, msg, wParam, lParam);
-    }
-
-    void ShowAllIncidentsWindow()
-    {
-        static bool registered = false;
-        if (!registered) {
-            WNDCLASSEXW wc{};
-            wc.cbSize = sizeof(wc);
-            wc.lpfnWndProc = AllIncidentsWndProc;
-            wc.hInstance = m_hInst;
-            wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-            wc.hbrBackground = ModernWindowBrush();
-            wc.lpszClassName = kAllIncidentsClassName;
-            RegisterClassExW(&wc);
-            registered = true;
-        }
-
-        if (!m_allIncidentsWnd || !IsWindow(m_allIncidentsWnd)) {
-            m_allIncidentsWnd = CreateWindowExW(
-                WS_EX_TOOLWINDOW,
-                kAllIncidentsClassName,
-                L"All Incidents",
-                WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MAXIMIZEBOX,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                1100,
-                650,
-                m_hwnd,
-                nullptr,
-                m_hInst,
-                this);
-        }
-
-        RefreshAllIncidentsRows();
-        ShowWindow(m_allIncidentsWnd, SW_SHOW);
-        SetForegroundWindow(m_allIncidentsWnd);
-    }
-
-    static void ConfigureAllIncidentsList(
-        HWND listView,
-        std::initializer_list<std::pair<const wchar_t*, int>> columns)
-    {
-        if (!listView)
+        if (!m_map.Hwnd())
             return;
-        SendMessageW(listView, LVM_SETEXTENDEDLISTVIEWSTYLE, 0,
-            LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_GRIDLINES | LVS_EX_INFOTIP);
-        ListView_SetBkColor(listView, kUiSurface);
-        ListView_SetTextBkColor(listView, CLR_NONE);
-        ListView_SetTextColor(listView, kUiText);
-
-        int index = 0;
-        for (const auto& [text, width] : columns) {
-            LVCOLUMNW column{};
-            column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
-            column.pszText = const_cast<LPWSTR>(text);
-            column.cx = width;
-            column.iSubItem = index;
-            SendMessageW(listView, LVM_INSERTCOLUMNW, index, reinterpret_cast<LPARAM>(&column));
-            ++index;
-        }
+        m_map.ShowAllIncidents();
+        for (size_t i = 0; i < AllIncidentsOverlay::TabCount; ++i)
+            RefreshAllIncidentsRows(static_cast<AllIncidentsTab>(i));
     }
 
-    HWND CreateAllIncidentsList(HWND parent, int id)
+    static std::wstring JoinIncidentText(
+        std::initializer_list<std::wstring_view> fields, std::wstring_view separator)
     {
-        HWND listView = CreateWindowExW(
-            WS_EX_CLIENTEDGE,
-            WC_LISTVIEWW,
-            L"",
-            WS_CHILD | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-            0, 0, 100, 100,
-            parent,
-            ControlId(id),
-            m_hInst,
-            nullptr);
-        if (listView) {
-            SendMessageW(listView, WM_SETFONT, reinterpret_cast<WPARAM>(m_font), TRUE);
-            ApplyExplorerTheme(listView);
-        }
-        return listView;
-    }
-
-    void CreateAllIncidentsControls(HWND parent)
-    {
-        m_allIncidentsTab = CreateWindowExW(
-            0,
-            WC_TABCONTROLW,
-            L"",
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-            12, 12, 100, 100,
-            parent,
-            ControlId(IDC_ALL_INCIDENTS_TAB),
-            m_hInst,
-            nullptr);
-        if (m_allIncidentsTab) {
-            SendMessageW(m_allIncidentsTab, WM_SETFONT, reinterpret_cast<WPARAM>(m_font), TRUE);
-            ApplyExplorerTheme(m_allIncidentsTab);
-            TabCtrl_SetItemSize(m_allIncidentsTab, 184, 34);
-            const wchar_t* tabs[] = {
-                L"Road Incidents",
-                L"Earthquakes",
-                L"Weather Systems",
-                L"Weather Warnings",
-                L"Floods"
-            };
-            for (int i = 0; i < static_cast<int>(_countof(tabs)); ++i) {
-                TCITEMW item{};
-                item.mask = TCIF_TEXT;
-                item.pszText = const_cast<LPWSTR>(tabs[i]);
-                TabCtrl_InsertItem(m_allIncidentsTab, i, &item);
-            }
-            TabCtrl_SetCurSel(m_allIncidentsTab, 0);
-        }
-
-        m_allIncidentsRoadsList = CreateAllIncidentsList(parent, IDC_ALL_INCIDENTS_ROADS_LIST);
-        m_allIncidentsEarthquakesList = CreateAllIncidentsList(parent, IDC_ALL_INCIDENTS_EARTHQUAKES_LIST);
-        m_allIncidentsWeatherSystemsList = CreateAllIncidentsList(parent, IDC_ALL_INCIDENTS_WEATHER_SYSTEMS_LIST);
-        m_allIncidentsWeatherWarningsList = CreateAllIncidentsList(parent, IDC_ALL_INCIDENTS_WEATHER_WARNINGS_LIST);
-        m_allIncidentsFloodsList = CreateAllIncidentsList(parent, IDC_ALL_INCIDENTS_FLOODS_LIST);
-
-        ConfigureAllIncidentsList(m_allIncidentsRoadsList, {
-            { L"Severity", 90 }, { L"Road", 100 }, { L"Region", 120 },
-            { L"Incident", 430 }, { L"Updated", 190 }
-            });
-        ConfigureAllIncidentsList(m_allIncidentsEarthquakesList, {
-            { L"Mag", 70 }, { L"Time", 170 }, { L"Region", 580 }, { L"Depth km", 100 }
-            });
-        ConfigureAllIncidentsList(m_allIncidentsWeatherSystemsList, {
-            { L"System", 140 }, { L"Basin", 120 }, { L"Category", 100 },
-            { L"Wind", 100 }, { L"Updated", 180 }, { L"Latitude", 100 }, { L"Longitude", 100 }
-            });
-        ConfigureAllIncidentsList(m_allIncidentsWeatherWarningsList, {
-            { L"Colour", 80 }, { L"Type", 120 }, { L"Area", 280 },
-            { L"From", 150 }, { L"To", 150 }, { L"Headline", 360 }
-            });
-        ConfigureAllIncidentsList(m_allIncidentsFloodsList, {
-            { L"Severity", 150 }, { L"Area", 280 }, { L"Region", 140 },
-            { L"River/Sea", 180 }, { L"Updated", 170 }, { L"Message", 400 }
-            });
-
-        m_allIncidentsRefreshBtn = CreateWindowExW(
-            0, L"BUTTON", L"Refresh", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_PUSHBUTTON,
-            0, 0, 102, 32, parent, ControlId(IDC_ALL_INCIDENTS_REFRESH), m_hInst, nullptr);
-        m_allIncidentsCloseBtn = CreateWindowExW(
-            0, L"BUTTON", L"Close", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_PUSHBUTTON,
-            0, 0, 102, 32, parent, ControlId(IDC_ALL_INCIDENTS_CLOSE), m_hInst, nullptr);
-        for (HWND button : { m_allIncidentsRefreshBtn, m_allIncidentsCloseBtn }) {
-            if (!button)
+        std::wstring text;
+        for (const auto field : fields) {
+            if (field.empty())
                 continue;
-            SendMessageW(button, WM_SETFONT, reinterpret_cast<WPARAM>(m_font), TRUE);
-            ApplyExplorerTheme(button);
+            if (!text.empty())
+                text += separator;
+            text += field;
         }
-
-        LayoutAllIncidentsWindow(parent);
-        RefreshAllIncidentsRows();
+        return text;
     }
 
-    void LayoutAllIncidentsWindow(HWND parent)
+    static std::wstring IncidentDetailText(
+        std::initializer_list<std::pair<std::wstring_view, std::wstring_view>> fields)
     {
-        if (!parent || !m_allIncidentsTab)
+        std::wstring text;
+        for (const auto& [label, value] : fields) {
+            if (value.empty())
+                continue;
+            if (!text.empty())
+                text += L'\n';
+            text += label;
+            text += L": ";
+            text += value;
+        }
+        return text;
+    }
+
+    void RefreshAllIncidentsRows(AllIncidentsTab tab)
+    {
+        if (!m_map.AllIncidentsVisible())
             return;
-        RECT client{};
-        GetClientRect(parent, &client);
-        const int width = MaxInt(1, client.right - client.left);
-        const int height = MaxInt(1, client.bottom - client.top);
-        const int margin = 12;
-        const int buttonH = 32;
-        const int buttonGap = 8;
-        const int bottomArea = buttonH + margin * 2;
 
-        MoveWindow(m_allIncidentsTab, margin, margin,
-            MaxInt(100, width - margin * 2),
-            MaxInt(100, height - margin - bottomArea), TRUE);
-
-        RECT pageRect{};
-        GetClientRect(m_allIncidentsTab, &pageRect);
-        TabCtrl_AdjustRect(m_allIncidentsTab, FALSE, &pageRect);
-        MapWindowPoints(m_allIncidentsTab, parent, reinterpret_cast<POINT*>(&pageRect), 2);
-        for (HWND listView : {
-            m_allIncidentsRoadsList,
-            m_allIncidentsEarthquakesList,
-            m_allIncidentsWeatherSystemsList,
-            m_allIncidentsWeatherWarningsList,
-            m_allIncidentsFloodsList })
-        {
-            if (listView) {
-                MoveWindow(listView, pageRect.left, pageRect.top,
-                    MaxInt(40, pageRect.right - pageRect.left),
-                    MaxInt(40, pageRect.bottom - pageRect.top), TRUE);
+        constexpr auto separator = L"  \u00b7  ";
+        std::vector<AllIncidentsRow> rows;
+        switch (tab) {
+        case AllIncidentsTab::Roads:
+            rows.reserve(m_filteredAlerts.size());
+            for (const auto& alert : m_filteredAlerts) {
+                rows.push_back({
+                    alert.id, BuildAlertSummary(alert),
+                    JoinIncidentText({ alert.region, alert.updatedText }, separator),
+                    BuildAlertDetails(alert),
+                    BuildSeverityDisplay(alert.severity), alert.excluded
+                    });
             }
+            break;
+        case AllIncidentsTab::Earthquakes:
+            rows.reserve(m_filteredEarthquakes.size());
+            for (const auto& event : m_filteredEarthquakes) {
+                wchar_t magnitude[32]{}, depth[32]{};
+                swprintf_s(magnitude, L"%.1f", event.magnitude);
+                swprintf_s(depth, L"%.1f km", event.depthKm);
+                rows.push_back({
+                    MapSelectionIdForEarthquake(event), event.place.empty() ? L"Earthquake" : event.place,
+                    JoinIncidentText({ std::wstring(L"M") + magnitude, event.timeText }, separator),
+                    IncidentDetailText({ { L"Location", event.place }, { L"Magnitude", magnitude },
+                        { L"Time", event.timeText }, { L"Depth", depth } }),
+                    {}, event.excluded
+                    });
+            }
+            break;
+        case AllIncidentsTab::WeatherSystems:
+            rows.reserve(m_filteredWeatherSystems.size());
+            for (const auto& system : m_filteredWeatherSystems) {
+                const auto category = DisplayWeatherSystemCategory(system.category, system.windKnots);
+                rows.push_back({
+                    MapSelectionIdForWeatherSystem(system), system.name.empty() ? L"Weather system" : system.name,
+                    JoinIncidentText({ category, system.windText, system.basin }, separator),
+                    IncidentDetailText({ { L"System", system.name }, { L"Basin", system.basin }, { L"Category", category },
+                        { L"Wind", system.windText }, { L"Updated", system.updatedText },
+                        { L"Latitude", system.hasLocation ? FormatCoordinateForList(system.latitude, true) : L"" },
+                        { L"Longitude", system.hasLocation ? FormatCoordinateForList(system.longitude, false) : L"" } }),
+                    {}, system.excluded
+                    });
+            }
+            break;
+        case AllIncidentsTab::WeatherWarnings:
+            rows.reserve(m_filteredWeatherWarnings.size());
+            for (const auto& warning : m_filteredWeatherWarnings) {
+                rows.push_back({
+                    MapSelectionIdForWeatherWarning(warning), warning.headline.empty() ? L"Weather warning" : warning.headline,
+                    JoinIncidentText({ warning.colour, warning.type, warning.area }, separator),
+                    IncidentDetailText({ { L"Headline", warning.headline }, { L"Colour", warning.colour },
+                        { L"Type", warning.type }, { L"Area", warning.area }, { L"From", warning.validFrom },
+                        { L"To", warning.validTo } }),
+                    {}, warning.excluded
+                    });
+            }
+            break;
+        case AllIncidentsTab::Floods:
+            rows.reserve(m_filteredFloods.size());
+            for (const auto& flood : m_filteredFloods) {
+                const auto& updated = flood.timeChanged.empty() ? flood.timeRaised : flood.timeChanged;
+                rows.push_back({
+                    MapSelectionIdForFlood(flood), flood.area.empty() ? L"Flood event" : flood.area,
+                    JoinIncidentText({ flood.severity, flood.region, flood.riverOrSea }, separator),
+                    IncidentDetailText({ { L"Area", flood.area }, { L"Severity", flood.severity }, { L"Region", flood.region },
+                        { L"River/Sea", flood.riverOrSea }, { L"Updated", updated }, { L"Message", flood.message } }),
+                    {}, flood.excluded
+                    });
+            }
+            break;
+        case AllIncidentsTab::Count: return;
         }
-
-        const int closeX = MaxInt(margin, width - margin - 102);
-        MoveWindow(m_allIncidentsCloseBtn, closeX, height - margin - buttonH, 102, buttonH, TRUE);
-        MoveWindow(m_allIncidentsRefreshBtn, closeX - buttonGap - 102, height - margin - buttonH, 102, buttonH, TRUE);
-        ShowSelectedAllIncidentsTab();
+        m_map.SetAllIncidentsRows(tab, std::move(rows));
     }
 
-    void ShowSelectedAllIncidentsTab()
+    void RefreshSelectedAllIncidentsSource(AllIncidentsTab tab)
     {
-        if (!m_allIncidentsTab)
-            return;
-        m_allIncidentsTabIndex = ClampValue(TabCtrl_GetCurSel(m_allIncidentsTab), 0, 4);
-        HWND lists[] = {
-            m_allIncidentsRoadsList,
-            m_allIncidentsEarthquakesList,
-            m_allIncidentsWeatherSystemsList,
-            m_allIncidentsWeatherWarningsList,
-            m_allIncidentsFloodsList
+        switch (tab) {
+        case AllIncidentsTab::Roads: RefreshFeedAsync(); break;
+        case AllIncidentsTab::Earthquakes: FetchEarthquakesAsync(false); break;
+        case AllIncidentsTab::WeatherSystems: FetchWeatherSystemsAsync(false); break;
+        case AllIncidentsTab::WeatherWarnings: FetchWeatherWarningsAsync(false); break;
+        case AllIncidentsTab::Floods: FetchFloodsAsync(false); break;
+        case AllIncidentsTab::Count: break;
+        }
+    }
+
+    void SelectAllIncidentsRow(AllIncidentsTab tab, const std::wstring& id)
+    {
+        // Use the feed's stable key rather than a row number that might change on refresh.
+        const auto select = [&](bool displayWorldMap, const auto& events, auto key, auto action) {
+            const int index = FindEventIndexByKey(events, id, [&](const auto& event) { return (this->*key)(event); });
+            if (index < 0)
+                return;
+
+            // Change depiction first: switching the map resets its camera.
+            if (m_autoSwitchAllIncidentsMap)
+                SetMapDisplayMode(displayWorldMap);
+            (this->*action)(static_cast<size_t>(index), true, true);
         };
-        for (int i = 0; i < static_cast<int>(_countof(lists)); ++i) {
-            if (lists[i])
-                ShowWindow(lists[i], i == m_allIncidentsTabIndex ? SW_SHOW : SW_HIDE);
+        switch (tab) {
+        case AllIncidentsTab::Roads:
+            if (const int index = FindAlertIndexById(id); index >= 0) {
+                if (m_autoSwitchAllIncidentsMap)
+                    SetMapDisplayMode(false);
+                SelectAlertByIndex(index, true, true);
+            }
+            break;
+        case AllIncidentsTab::Earthquakes:
+            select(true, m_filteredEarthquakes, &MainWindow::MapSelectionIdForEarthquake, &MainWindow::SelectEarthquakeEventFromList);
+            break;
+        case AllIncidentsTab::WeatherSystems:
+            select(true, m_filteredWeatherSystems, &MainWindow::MapSelectionIdForWeatherSystem, &MainWindow::SelectWeatherSystemEventFromList);
+            break;
+        case AllIncidentsTab::WeatherWarnings:
+            select(false, m_filteredWeatherWarnings, &MainWindow::MapSelectionIdForWeatherWarning, &MainWindow::SelectWeatherWarningEventFromList);
+            break;
+        case AllIncidentsTab::Floods:
+            select(false, m_filteredFloods, &MainWindow::MapSelectionIdForFlood, &MainWindow::SelectFloodEventFromList);
+            break;
+        case AllIncidentsTab::Count: break;
         }
-        UpdateAllIncidentsStatus();
-    }
-
-    static int AppendAllIncidentsRow(HWND listView, int row, const std::vector<std::wstring>& values)
-    {
-        if (!listView || values.empty())
-            return -1;
-        LVITEMW item{};
-        item.mask = LVIF_TEXT;
-        item.iItem = row;
-        item.iSubItem = 0;
-        item.pszText = const_cast<LPWSTR>(values[0].c_str());
-        const int inserted = static_cast<int>(SendMessageW(
-            listView, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&item)));
-        if (inserted < 0)
-            return inserted;
-        for (int i = 1; i < static_cast<int>(values.size()); ++i) {
-            LVITEMW sub{};
-            sub.iSubItem = i;
-            sub.pszText = const_cast<LPWSTR>(values[static_cast<size_t>(i)].c_str());
-            SendMessageW(listView, LVM_SETITEMTEXTW, inserted, reinterpret_cast<LPARAM>(&sub));
-        }
-        return inserted;
-    }
-
-    void UpdateAllIncidentsTabTitles()
-    {
-        if (!m_allIncidentsTab)
-            return;
-        const std::wstring labels[] = {
-            L"Road Incidents (" + std::to_wstring(m_filteredAlerts.size()) + L")",
-            L"Earthquakes (" + std::to_wstring(m_filteredEarthquakes.size()) + L")",
-            L"Weather Systems (" + std::to_wstring(m_filteredWeatherSystems.size()) + L")",
-            L"Weather Warnings (" + std::to_wstring(m_filteredWeatherWarnings.size()) + L")",
-            L"Floods (" + std::to_wstring(m_filteredFloods.size()) + L")"
-        };
-        for (int i = 0; i < static_cast<int>(_countof(labels)); ++i) {
-            TCITEMW item{};
-            item.mask = TCIF_TEXT;
-            item.pszText = const_cast<LPWSTR>(labels[i].c_str());
-            TabCtrl_SetItem(m_allIncidentsTab, i, &item);
-        }
-    }
-
-    void RefreshAllIncidentsRows()
-    {
-        if (!m_allIncidentsWnd || !IsWindow(m_allIncidentsWnd))
-            return;
-
-        m_syncingControls = true;
-        for (HWND listView : {
-            m_allIncidentsRoadsList,
-            m_allIncidentsEarthquakesList,
-            m_allIncidentsWeatherSystemsList,
-            m_allIncidentsWeatherWarningsList,
-            m_allIncidentsFloodsList })
-        {
-            if (listView)
-                ListView_DeleteAllItems(listView);
-        }
-
-        int row = 0;
-        for (const TrafficAlert& alert : m_filteredAlerts) {
-            AppendAllIncidentsRow(m_allIncidentsRoadsList, row++, {
-                BuildSeverityDisplay(alert.severity),
-                alert.road,
-                alert.region,
-                BuildAlertSummary(alert),
-                alert.updatedText
-                });
-        }
-
-        row = 0;
-        for (const EarthquakeEvent& event : m_filteredEarthquakes) {
-            wchar_t magnitude[32]{};
-            wchar_t depth[32]{};
-            swprintf_s(magnitude, L"%.1f", event.magnitude);
-            swprintf_s(depth, L"%.1f", event.depthKm);
-            AppendAllIncidentsRow(m_allIncidentsEarthquakesList, row++, {
-                magnitude, event.timeText, event.place, depth
-                });
-        }
-
-        row = 0;
-        for (const WeatherSystemEvent& system : m_filteredWeatherSystems) {
-            AppendAllIncidentsRow(m_allIncidentsWeatherSystemsList, row++, {
-                system.name,
-                system.basin,
-                DisplayWeatherSystemCategory(system.category, system.windKnots),
-                system.windText,
-                system.updatedText,
-                system.hasLocation ? FormatCoordinateForList(system.latitude, true) : L"",
-                system.hasLocation ? FormatCoordinateForList(system.longitude, false) : L""
-                });
-        }
-
-        row = 0;
-        for (const WeatherWarningEvent& warning : m_filteredWeatherWarnings) {
-            AppendAllIncidentsRow(m_allIncidentsWeatherWarningsList, row++, {
-                warning.colour,
-                warning.type,
-                warning.area,
-                warning.validFrom,
-                warning.validTo,
-                warning.headline
-                });
-        }
-
-        row = 0;
-        for (const FloodEvent& flood : m_filteredFloods) {
-            AppendAllIncidentsRow(m_allIncidentsFloodsList, row++, {
-                flood.severity,
-                flood.area,
-                flood.region,
-                flood.riverOrSea,
-                flood.timeChanged.empty() ? flood.timeRaised : flood.timeChanged,
-                flood.message
-                });
-        }
-
-        m_syncingControls = false;
-        UpdateAllIncidentsTabTitles();
-        UpdateAllIncidentsStatus();
-    }
-
-    void UpdateAllIncidentsStatus()
-    {
-        if (!m_allIncidentsWnd || !IsWindowVisible(m_allIncidentsWnd))
-            return;
-        const size_t counts[] = {
-            m_filteredAlerts.size(),
-            m_filteredEarthquakes.size(),
-            m_filteredWeatherSystems.size(),
-            m_filteredWeatherWarnings.size(),
-            m_filteredFloods.size()
-        };
-        const wchar_t* labels[] = {
-            L"road incident", L"earthquake", L"weather system", L"weather warning", L"flood"
-        };
-        const int index = ClampValue(m_allIncidentsTabIndex, 0, 4);
-        SetStatusText(L"All Incidents: " + std::to_wstring(counts[index]) + L" " + labels[index] + L" item(s).");
-    }
-
-    void RefreshSelectedAllIncidentsSource()
-    {
-        switch (m_allIncidentsTabIndex) {
-        case 0: RefreshFeedAsync(); break;
-        case 1: FetchEarthquakesAsync(false); break;
-        case 2: FetchWeatherSystemsAsync(false); break;
-        case 3: FetchWeatherWarningsAsync(false); break;
-        case 4: FetchFloodsAsync(false); break;
-        }
-    }
-
-    void OnAllIncidentsCommand(int id, int code)
-    {
-        if (id == IDC_ALL_INCIDENTS_CLOSE && code == BN_CLICKED) {
-            ShowWindow(m_allIncidentsWnd, SW_HIDE);
-            return;
-        }
-        if (id == IDC_ALL_INCIDENTS_REFRESH && code == BN_CLICKED)
-            RefreshSelectedAllIncidentsSource();
-    }
-
-    LRESULT OnAllIncidentsNotify(NMHDR* nmh)
-    {
-        if (!nmh)
-            return 0;
-        if (nmh->hwndFrom == m_allIncidentsTab && nmh->code == TCN_SELCHANGE) {
-            ShowSelectedAllIncidentsTab();
-            return 0;
-        }
-        if (nmh->code != LVN_ITEMCHANGED || m_syncingControls)
-            return 0;
-
-        NMLISTVIEW* change = reinterpret_cast<NMLISTVIEW*>(nmh);
-        if (change->iItem < 0 ||
-            (change->uNewState & LVIS_SELECTED) == 0 ||
-            (change->uOldState & LVIS_SELECTED) != 0)
-        {
-            return 0;
-        }
-        const size_t index = static_cast<size_t>(change->iItem);
-        if (nmh->hwndFrom == m_allIncidentsRoadsList && index < m_filteredAlerts.size())
-            SelectAlertById(m_filteredAlerts[index].id, true);
-        else if (nmh->hwndFrom == m_allIncidentsEarthquakesList && index < m_filteredEarthquakes.size())
-            SelectEarthquakeEventFromList(index, true);
-        else if (nmh->hwndFrom == m_allIncidentsWeatherSystemsList && index < m_filteredWeatherSystems.size())
-            SelectWeatherSystemEventFromList(index, true);
-        else if (nmh->hwndFrom == m_allIncidentsWeatherWarningsList && index < m_filteredWeatherWarnings.size())
-            SelectWeatherWarningEventFromList(index, true);
-        else if (nmh->hwndFrom == m_allIncidentsFloodsList && index < m_filteredFloods.size())
-            SelectFloodEventFromList(index, true);
-        return 0;
     }
 
     static LRESULT CALLBACK NotificationRegionsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -13691,6 +13341,7 @@ private:
             AddComboString(m_accountCreatorPositionCombo, L"Supervisor");
         AddComboString(m_accountCreatorPositionCombo, L"Manager");
         AddComboString(m_accountCreatorPositionCombo, L"ERC");
+        AddComboString(m_accountCreatorPositionCombo, L"Observer");
         SendMessageW(m_accountCreatorPositionCombo, CB_SETCURSEL, 0, 0);
 
         m_accountCreatorActiveCheck = CreateWindowExW(0, L"BUTTON", L"Account active", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, 156, 222, 180, 24, parent, ControlId(IDC_ACCOUNT_CREATOR_ACTIVE), m_hInst, nullptr);
@@ -14343,7 +13994,7 @@ private:
                 m_filteredWeatherSystems.push_back(system);
         }
         RenderWeatherSystemsListRows();
-        RefreshAllIncidentsRows();
+        RefreshAllIncidentsRows(AllIncidentsTab::WeatherSystems);
         ApplyWeatherSystemVisibility();
         if (m_weatherSystemsListWnd && IsWindowVisible(m_weatherSystemsListWnd))
             SetStatusText(L"Showing " + std::to_wstring(m_filteredWeatherSystems.size()) + L" weather system(s).");
@@ -14378,7 +14029,7 @@ private:
                 m_filteredWeatherWarnings.push_back(warning);
         }
         RenderWeatherWarningsListRows();
-        RefreshAllIncidentsRows();
+        RefreshAllIncidentsRows(AllIncidentsTab::WeatherWarnings);
         ApplyWeatherWarningVisibility();
         if (save)
             SaveSettings();
@@ -14419,7 +14070,7 @@ private:
                 m_filteredFloods.push_back(flood);
         }
         RenderFloodsListRows();
-        RefreshAllIncidentsRows();
+        RefreshAllIncidentsRows(AllIncidentsTab::Floods);
         ApplyFloodVisibility();
         if (save)
             SaveSettings();
@@ -14704,8 +14355,10 @@ private:
         if (m_showWeatherWarnings) {
             std::vector<WeatherWarningEvent> warnings = m_filteredWeatherWarnings;
             for (WeatherWarningEvent& warning : warnings) {
-                if (m_hiddenWeatherWarningPolygonIds.find(WeatherWarningStableKey(warning)) != m_hiddenWeatherWarningPolygonIds.end())
-                    warning.polygon.clear();
+                if (m_hiddenWeatherWarningPolygonIds.find(WeatherWarningStableKey(warning)) != m_hiddenWeatherWarningPolygonIds.end()) {
+                    warning.polygons.clear();
+                    warning.areaAnchors.clear();
+                }
             }
             m_map.SetWeatherWarnings(warnings);
         }
@@ -14824,6 +14477,7 @@ private:
 
         m_displayWorldMap = displayWorldMap;
         m_map.SetDisplayWorldMap(m_displayWorldMap);
+        SyncSettingsControls();
         SaveSettings();
         SetStatusText(m_displayWorldMap ? L"Map display: rest of world." : L"Map display: UK depiction.");
     }
@@ -15580,6 +15234,7 @@ private:
                 continue;
             m_filteredEarthquakes.push_back(event);
         }
+        RefreshAllIncidentsRows(AllIncidentsTab::Earthquakes);
     }
 
     void RenderEarthquakeListRows()
@@ -15656,7 +15311,6 @@ private:
         StoreEarthquakeListFiltersFromControls();
         RebuildFilteredEarthquakes();
         RenderEarthquakeListRows();
-        RefreshAllIncidentsRows();
         ApplyEarthquakeVisibility();
         SaveSettings();
 
@@ -16881,6 +16535,17 @@ private:
         return self ? self->HandleSoundsMessage(hwnd, msg, wParam, lParam) : DefWindowProcW(hwnd, msg, wParam, lParam);
     }
 
+    static LRESULT CALLBACK ColourProfilesWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+    {
+        MainWindow* self = reinterpret_cast<MainWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        if (msg == WM_NCCREATE) {
+            const auto* create = reinterpret_cast<const CREATESTRUCTW*>(lParam);
+            self = static_cast<MainWindow*>(create->lpCreateParams);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        }
+        return self ? self->HandleColourProfilesMessage(hwnd, msg, wParam, lParam) : DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+
     static LRESULT CALLBACK DiagnosticsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     {
         MainWindow* self = reinterpret_cast<MainWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
@@ -16912,6 +16577,12 @@ private:
         case WM_COMMAND:
             OnSettingsCommand(LOWORD(wParam), HIWORD(wParam));
             return 0;
+        case WM_NOTIFY: {
+            const auto* header = reinterpret_cast<const NMHDR*>(lParam);
+            if (header && header->hwndFrom == m_settingsTab && header->code == TCN_SELCHANGE)
+                UpdateSettingsTabVisibility();
+            return 0;
+        }
         case WM_CTLCOLORSTATIC:
         case WM_CTLCOLORBTN:
         case WM_CTLCOLOREDIT:
@@ -16948,6 +16619,216 @@ private:
         SyncSettingsControls();
         ShowWindow(m_settingsWnd, SW_SHOW);
         SetForegroundWindow(m_settingsWnd);
+    }
+
+    void ShowColourProfilesWindow()
+    {
+        static bool registered = false;
+        if (!registered) {
+            WNDCLASSEXW wc{};
+            wc.cbSize = sizeof(wc);
+            wc.lpfnWndProc = ColourProfilesWndProc;
+            wc.hInstance = m_hInst;
+            wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+            wc.hbrBackground = ModernWindowBrush();
+            wc.lpszClassName = kColourProfilesClassName;
+            registered = RegisterClassExW(&wc) != 0;
+            if (!registered)
+                return;
+        }
+
+        if (!m_colourProfilesPreview)
+            m_colourProfilesPreview = m_mapColourProfiles;
+        if (!m_colourProfilesWnd || !IsWindow(m_colourProfilesWnd)) {
+            m_colourProfilesWnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT,
+                kColourProfilesClassName, L"Colour Profiles", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
+                CW_USEDEFAULT, CW_USEDEFAULT, 480, 530, m_hwnd, nullptr, m_hInst, this);
+        }
+        if (!m_colourProfilesWnd) {
+            m_colourProfilesPreview.reset();
+            return;
+        }
+        UpdateColourProfilesPreview(m_colourProfilesWnd);
+        ShowWindow(m_colourProfilesWnd, SW_SHOW);
+        SetForegroundWindow(m_colourProfilesWnd);
+        SetFocus(GetDlgItem(m_colourProfilesWnd, IDC_MAP_COLOUR_PROFILE_COMBO));
+    }
+
+    void CreateColourProfilesControls(HWND hwnd)
+    {
+        CreateAutoLabel(hwnd, 0, L"Colour Profiles", 18, 16, m_headerFont);
+        CreateAutoLabel(hwnd, 0, L"Preview the map palette here. Incident and warning colours stay the same.",
+            18, 54, nullptr, 426);
+        const auto control = [&](const wchar_t* kind, const wchar_t* text, DWORD style,
+            int id, int x, int y, int width, int height) {
+            HWND child = CreateWindowExW(0, kind, text, WS_CHILD | WS_VISIBLE | WS_TABSTOP | style,
+                x, y, width, height, hwnd, ControlId(id), m_hInst, nullptr);
+            SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(m_font), TRUE);
+            ApplyExplorerTheme(child);
+            return child;
+        };
+        HWND combo = control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL,
+            IDC_MAP_COLOUR_PROFILE_COMBO, 18, 96, 238, 220);
+        for (const auto& profile : kMapColourProfiles)
+            SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(profile.name));
+        control(L"BUTTON", L"Copy to Custom", BS_OWNERDRAW,
+            IDC_MAP_COLOUR_CUSTOM_BTN, 272, 94, 172, 31);
+
+        int y = 138;
+        for (size_t i = 0; i < kMapColourSlots.size(); ++i, y += 31) {
+            CreateAutoLabel(hwnd, 0, kMapColourSlots[i].label, 22, y + 5);
+            control(L"BUTTON", L"", BS_OWNERDRAW, IDC_MAP_COLOUR_FIRST_SWATCH + static_cast<int>(i), 294, y, 150, 27);
+        }
+        CreateAutoLabel(hwnd, 0, L"Choose Custom to edit colours, or copy a preset as a starting point.",
+            18, y + 5, nullptr, 426);
+        control(L"BUTTON", L"Cancel", BS_OWNERDRAW, IDCANCEL, 224, y + 49, 100, 32);
+        control(L"BUTTON", L"Save", BS_OWNERDRAW, IDOK, 344, y + 49, 100, 32);
+        AutoFitWindowToChildren(hwnd);
+    }
+
+    static std::wstring FormatMapSwatch(COLORREF colour)
+    {
+        wchar_t text[8]{};
+        swprintf_s(text, L"#%02X%02X%02X",
+            static_cast<unsigned>(GetRValue(colour)), static_cast<unsigned>(GetGValue(colour)),
+            static_cast<unsigned>(GetBValue(colour)));
+        return text;
+    }
+
+    void UpdateColourProfilesPreview(HWND hwnd)
+    {
+        if (!m_colourProfilesPreview)
+            return;
+        const auto& preview = *m_colourProfilesPreview;
+        const bool custom = preview.active == MapColourProfile::Custom;
+        SendDlgItemMessageW(hwnd, IDC_MAP_COLOUR_PROFILE_COMBO, CB_SETCURSEL, static_cast<WPARAM>(preview.active), 0);
+        SetDlgItemTextW(hwnd, IDC_MAP_COLOUR_CUSTOM_BTN, custom ? L"Reset Custom" : L"Copy to Custom");
+        for (size_t i = 0; i < kMapColourSlots.size(); ++i) {
+            const auto& slot = kMapColourSlots[i];
+            HWND swatch = GetDlgItem(hwnd, IDC_MAP_COLOUR_FIRST_SWATCH + static_cast<int>(i));
+            const auto hex = FormatMapSwatch((preview.Palette().*slot.member).ColourRef());
+            SetWindowTextW(swatch, (std::wstring(slot.label) + L": " + hex).c_str());
+            EnableWindow(swatch, custom);
+            InvalidateRect(swatch, nullptr, FALSE);
+        }
+        m_map.SetColourPalette(preview.Palette());
+    }
+
+    bool DrawColourProfileSwatch(const DRAWITEMSTRUCT* item) const
+    {
+        if (!item || item->CtlID < IDC_MAP_COLOUR_FIRST_SWATCH)
+            return false;
+        const size_t index = item->CtlID - IDC_MAP_COLOUR_FIRST_SWATCH;
+        if (index >= kMapColourSlots.size())
+            return false;
+
+        const auto& profile = m_colourProfilesPreview ? *m_colourProfilesPreview : m_mapColourProfiles;
+        const COLORREF colour = (profile.Palette().*kMapColourSlots[index].member).ColourRef();
+        const RECT bounds = item->rcItem;
+        const bool disabled = (item->itemState & ODS_DISABLED) != 0;
+        FillRect(item->hDC, &bounds, disabled ? ModernWindowBrush() : ModernInputBrush());
+        FrameRect(item->hDC, &bounds, GetSysColorBrush(COLOR_3DSHADOW));
+        RECT chip{ bounds.left + 9, bounds.top + 5, bounds.left + 42, bounds.bottom - 5 };
+        HBRUSH fill = CreateSolidBrush(colour);
+        FillRect(item->hDC, &chip, fill);
+        DeleteObject(fill);
+        FrameRect(item->hDC, &chip, GetSysColorBrush(COLOR_3DSHADOW));
+        const int saved = SaveDC(item->hDC);
+        SelectObject(item->hDC, m_font ? m_font : GetStockObject(DEFAULT_GUI_FONT));
+        SetBkMode(item->hDC, TRANSPARENT);
+        SetTextColor(item->hDC, disabled ? kUiMutedText : kUiText);
+        RECT textRect{ bounds.left + 55, bounds.top, bounds.right - 8, bounds.bottom };
+        const auto text = FormatMapSwatch(colour);
+        DrawTextW(item->hDC, text.c_str(), -1, &textRect, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        RestoreDC(item->hDC, saved);
+        if (item->itemState & ODS_FOCUS) {
+            RECT focus = bounds;
+            InflateRect(&focus, -3, -3);
+            DrawFocusRect(item->hDC, &focus);
+        }
+        return true;
+    }
+
+    void FinishColourProfiles(HWND hwnd, bool save)
+    {
+        const bool changed = save && m_colourProfilesPreview && *m_colourProfilesPreview != m_mapColourProfiles;
+        if (changed)
+            m_mapColourProfiles = *m_colourProfilesPreview;
+        m_colourProfilesPreview.reset();
+        m_map.SetColourPalette(m_mapColourProfiles.Palette());
+        ShowWindow(hwnd, SW_HIDE);
+        if (changed) {
+            SaveSettings();
+            SetStatusText(L"Map colour profile: " +
+                std::wstring(kMapColourProfiles[static_cast<size_t>(m_mapColourProfiles.active)].name) + L".");
+        }
+    }
+
+    void OnColourProfilesCommand(HWND hwnd, int id, int code)
+    {
+        if (!m_colourProfilesPreview)
+            return;
+        auto& preview = *m_colourProfilesPreview;
+        if (id == IDC_MAP_COLOUR_PROFILE_COMBO && code == CBN_SELCHANGE) {
+            const LRESULT index = SendDlgItemMessageW(hwnd, id, CB_GETCURSEL, 0, 0);
+            if (index >= 0 && static_cast<size_t>(index) < kMapColourProfiles.size()) {
+                preview.active = static_cast<MapColourProfile>(index);
+                UpdateColourProfilesPreview(hwnd);
+            }
+        }
+        else if (id == IDC_MAP_COLOUR_CUSTOM_BTN && code == BN_CLICKED) {
+            preview.custom = preview.active == MapColourProfile::Custom ? kClassicMapColours : preview.Palette();
+            preview.active = MapColourProfile::Custom;
+            UpdateColourProfilesPreview(hwnd);
+        }
+        else if ((id == IDOK || id == IDCANCEL) && code == BN_CLICKED) {
+            FinishColourProfiles(hwnd, id == IDOK);
+        }
+        else if (id >= IDC_MAP_COLOUR_FIRST_SWATCH && code == BN_CLICKED && preview.active == MapColourProfile::Custom) {
+            const size_t index = static_cast<size_t>(id - IDC_MAP_COLOUR_FIRST_SWATCH);
+            if (index >= kMapColourSlots.size())
+                return;
+            const auto member = kMapColourSlots[index].member;
+            CHOOSECOLORW picker{};
+            picker.lStructSize = sizeof(picker);
+            picker.hwndOwner = hwnd;
+            picker.rgbResult = (preview.custom.*member).ColourRef();
+            picker.lpCustColors = m_mapColourPickerSwatches.data();
+            picker.Flags = CC_RGBINIT | CC_FULLOPEN;
+            if (ChooseColorW(&picker) && m_colourProfilesPreview) {
+                auto& colour = m_colourProfilesPreview->custom.*member;
+                if (picker.rgbResult != colour.ColourRef())
+                    colour = colour.WithColourRef(picker.rgbResult);
+                UpdateColourProfilesPreview(hwnd);
+            }
+        }
+    }
+
+    LRESULT HandleColourProfilesMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+    {
+        switch (msg) {
+        case WM_CREATE:
+            CreateColourProfilesControls(hwnd);
+            return 0;
+        case WM_COMMAND:
+            OnColourProfilesCommand(hwnd, LOWORD(wParam), HIWORD(wParam));
+            return 0;
+        case WM_DRAWITEM: {
+            auto* item = reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
+            return DrawColourProfileSwatch(item) ? TRUE : OnDrawItem(item);
+        }
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORBTN:
+        case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORLISTBOX:
+            return HandleModernCtlColor(msg, wParam);
+        case DM_GETDEFID:
+            return MAKELRESULT(IDOK, DC_HASDEFID);
+        case WM_CLOSE:
+            FinishColourProfiles(hwnd, false);
+            return 0;
+        }
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
 
     LRESULT HandleSoundsMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -17616,34 +17497,56 @@ private:
 
     void CreateSettingsControls(HWND parent)
     {
-        m_serverLabel = CreateAutoLabel(parent, IDC_SETTINGS_SERVER_LABEL, L"Collaboration and data server", 18, 18);
-        m_serverEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 18, 44, 410, 26, parent, ControlId(IDC_SERVER_EDIT), m_hInst, nullptr);
-        CreateAutoLabel(parent, IDC_SETTINGS_SYNC_LABEL, L"Remote Settings", 18, 86);
-        m_settingsSyncLocalRadio = CreateWindowExW(0, L"BUTTON", L"Local settings", WS_CHILD | WS_VISIBLE | WS_GROUP | BS_AUTORADIOBUTTON, 18, 112, 130, 24, parent, ControlId(IDC_SETTINGS_SYNC_LOCAL_RADIO), m_hInst, nullptr);
-        m_settingsSyncServerRadio = CreateWindowExW(0, L"BUTTON", L"Remote Settings", WS_CHILD | WS_VISIBLE | BS_AUTORADIOBUTTON, 178, 112, 160, 24, parent, ControlId(IDC_SETTINGS_SYNC_SERVER_RADIO), m_hInst, nullptr);
-        m_settingsPushRemoteBtn = CreateWindowExW(0, L"BUTTON", L"Push Settings Remotely", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON, 18, 146, 220, 32, parent, ControlId(IDC_SETTINGS_PUSH_REMOTE_BTN), m_hInst, nullptr);
-        CreateAutoLabel(parent, 0, L"Earthquake populated radius ratio (mi per +0.1 mag)", 18, 198);
-        m_settingsEarthquakeRadiusRatioEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 18, 224, 120, 26, parent, ControlId(IDC_SETTINGS_EARTHQUAKE_RADIUS_RATIO_EDIT), m_hInst, nullptr);
+        m_settingsTab = CreateWindowExW(0, WC_TABCONTROLW, L"",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPSIBLINGS | TCS_OWNERDRAWFIXED | TCS_FIXEDWIDTH,
+            18, 12, 410, 34, parent, ControlId(IDC_SETTINGS_TAB), m_hInst, nullptr);
+        TCITEMW item{};
+        item.mask = TCIF_TEXT;
+        const wchar_t* tabs[] = { L"General", L"Map" };
+        for (int i = 0; i < static_cast<int>(_countof(tabs)); ++i) {
+            item.pszText = const_cast<LPWSTR>(tabs[i]);
+            TabCtrl_InsertItem(m_settingsTab, i, &item);
+        }
+        TabCtrl_SetItemSize(m_settingsTab, 112, 29);
+        TabCtrl_SetCurSel(m_settingsTab, 0);
+
+        constexpr int pageOffset = 40;
+        m_serverLabel = CreateAutoLabel(parent, IDC_SETTINGS_SERVER_LABEL, L"Collaboration and data server (next sign-in)", 18, pageOffset + 18);
+        m_serverEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 18, pageOffset + 44, 410, 26, parent, ControlId(IDC_SERVER_EDIT), m_hInst, nullptr);
+        CreateAutoLabel(parent, IDC_SETTINGS_SYNC_LABEL, L"Remote Settings (feeds, notification rules and templates)", 18, pageOffset + 86);
+        m_settingsSyncLocalRadio = CreateWindowExW(0, L"BUTTON", L"Local settings", WS_CHILD | WS_VISIBLE | WS_GROUP | BS_AUTORADIOBUTTON, 18, pageOffset + 112, 130, 24, parent, ControlId(IDC_SETTINGS_SYNC_LOCAL_RADIO), m_hInst, nullptr);
+        m_settingsSyncServerRadio = CreateWindowExW(0, L"BUTTON", L"Remote Settings", WS_CHILD | WS_VISIBLE | BS_AUTORADIOBUTTON, 178, pageOffset + 112, 160, 24, parent, ControlId(IDC_SETTINGS_SYNC_SERVER_RADIO), m_hInst, nullptr);
+        m_settingsPushRemoteBtn = CreateWindowExW(0, L"BUTTON", L"Push Settings Remotely", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON, 18, pageOffset + 146, 220, 32, parent, ControlId(IDC_SETTINGS_PUSH_REMOTE_BTN), m_hInst, nullptr);
+        CreateAutoLabel(parent, 0, L"Earthquake populated radius ratio (mi per +0.1 mag)", 18, pageOffset + 198);
+        m_settingsEarthquakeRadiusRatioEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 18, pageOffset + 224, 120, 26, parent, ControlId(IDC_SETTINGS_EARTHQUAKE_RADIUS_RATIO_EDIT), m_hInst, nullptr);
         m_settingsNotificationAvoidanceCheck = CreateWindowExW(
             0,
             L"BUTTON",
             L"Move map overlays aside for notifications",
             WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
             18,
-            264,
+            pageOffset + 264,
             320,
             26,
             parent,
             ControlId(IDC_SETTINGS_NOTIFICATION_AVOIDANCE_CHECK),
             m_hInst,
             nullptr);
-        CreateAutoLabel(parent, IDC_SETTINGS_FILTER_LABEL, L"Road incident filter", 18, 306);
-        m_settingsFilterCombo = CreateWindowExW(WS_EX_CLIENTEDGE, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 18, 332, 410, 160, parent, ControlId(IDC_SETTINGS_ALERT_FILTER), m_hInst, nullptr);
-        CreateAutoLabel(parent, IDC_SETTINGS_ORDER_LABEL, L"Incident display order", 18, 370);
-        m_settingsOrderCombo = CreateWindowExW(WS_EX_CLIENTEDGE, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 18, 396, 410, 160, parent, ControlId(IDC_SETTINGS_ALERT_ORDER), m_hInst, nullptr);
-        HWND close = CreateWindowExW(0, L"BUTTON", L"Close", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON, 326, 442, 102, 32, parent, ControlId(IDC_SETTINGS_CLOSE_BTN), m_hInst, nullptr);
+        CreateAutoLabel(parent, IDC_SETTINGS_FILTER_LABEL, L"Road incident filter", 18, pageOffset + 306);
+        m_settingsFilterCombo = CreateWindowExW(WS_EX_CLIENTEDGE, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 18, pageOffset + 332, 410, 160, parent, ControlId(IDC_SETTINGS_ALERT_FILTER), m_hInst, nullptr);
+        CreateAutoLabel(parent, IDC_SETTINGS_ORDER_LABEL, L"Incident display order", 18, pageOffset + 370);
+        m_settingsOrderCombo = CreateWindowExW(WS_EX_CLIENTEDGE, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 18, pageOffset + 396, 410, 160, parent, ControlId(IDC_SETTINGS_ALERT_ORDER), m_hInst, nullptr);
 
-        for (HWND h : { m_serverEdit, m_settingsSyncLocalRadio, m_settingsSyncServerRadio, m_settingsPushRemoteBtn, m_settingsEarthquakeRadiusRatioEdit, m_settingsNotificationAvoidanceCheck, m_settingsFilterCombo, m_settingsOrderCombo, close }) {
+        // These are the General tab's controls. Keep the tab strip and Close
+        // button available whichever page is selected.
+        m_settingsGeneralControls.clear();
+        for (HWND child = GetWindow(parent, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+            if (child != m_settingsTab)
+                m_settingsGeneralControls.push_back(child);
+        }
+        HWND close = CreateWindowExW(0, L"BUTTON", L"Close", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | BS_PUSHBUTTON, 326, pageOffset + 442, 102, 32, parent, ControlId(IDC_SETTINGS_CLOSE_BTN), m_hInst, nullptr);
+
+        for (HWND h : { m_settingsTab, m_serverEdit, m_settingsSyncLocalRadio, m_settingsSyncServerRadio, m_settingsPushRemoteBtn, m_settingsEarthquakeRadiusRatioEdit, m_settingsNotificationAvoidanceCheck, m_settingsFilterCombo, m_settingsOrderCombo, close }) {
             SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(m_font), TRUE);
             ApplyExplorerTheme(h);
         }
@@ -17656,8 +17559,31 @@ private:
         SendMessageW(m_settingsOrderCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Severity"));
         SendMessageW(m_settingsOrderCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Updated"));
         SendMessageW(m_settingsOrderCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Title"));
-        SyncSettingsControls();
         AutoFitWindowToChildren(parent);
+
+        HWND heading = CreateAutoLabel(parent, 0, L"All Incidents map behaviour", 18, pageOffset + 18, m_boldFont);
+        m_settingsAutoSwitchMapCheck = CreateWindowExW(0, L"BUTTON", L"Automatically switch maps in All Incidents",
+            WS_CHILD | WS_TABSTOP | BS_AUTOCHECKBOX,
+            18, pageOffset + 47, 410, 26, parent, ControlId(IDC_SETTINGS_AUTO_SWITCH_MAP_CHECK), m_hInst, nullptr);
+        SendMessageW(m_settingsAutoSwitchMapCheck, WM_SETFONT, reinterpret_cast<WPARAM>(m_font), TRUE);
+        ApplyExplorerTheme(m_settingsAutoSwitchMapCheck);
+        HWND detail = CreateAutoLabel(parent, 0,
+            L"Roads, weather warnings and floods use the UK map. Earthquakes and weather systems use the World map.",
+            42, pageOffset + 82, nullptr, 386);
+        m_settingsMapControls = { heading, m_settingsAutoSwitchMapCheck, detail };
+        SyncSettingsControls();
+    }
+
+    void UpdateSettingsTabVisibility()
+    {
+        const bool mapTab = m_settingsTab && TabCtrl_GetCurSel(m_settingsTab) == 1;
+        const bool canPush = IsOnlineMode() && CanManageAccounts();
+        for (HWND control : m_settingsGeneralControls) {
+            const bool visible = !mapTab && (control != m_settingsPushRemoteBtn || canPush);
+            ShowWindow(control, visible ? SW_SHOWNA : SW_HIDE);
+        }
+        for (HWND control : m_settingsMapControls)
+            ShowWindow(control, mapTab ? SW_SHOWNA : SW_HIDE);
     }
 
     void SyncSettingsControls()
@@ -17677,7 +17603,6 @@ private:
         }
         if (m_settingsPushRemoteBtn) {
             const bool canPush = IsOnlineMode() && CanManageAccounts();
-            ShowWindow(m_settingsPushRemoteBtn, canPush ? SW_SHOW : SW_HIDE);
             EnableWindow(m_settingsPushRemoteBtn, canPush);
         }
         if (m_settingsEarthquakeRadiusRatioEdit)
@@ -17688,6 +17613,9 @@ private:
                 BM_SETCHECK,
                 m_avoidOverlaysForNotifications ? BST_CHECKED : BST_UNCHECKED,
                 0);
+        if (m_settingsAutoSwitchMapCheck)
+            SendMessageW(m_settingsAutoSwitchMapCheck, BM_SETCHECK,
+                m_autoSwitchAllIncidentsMap ? BST_CHECKED : BST_UNCHECKED, 0);
         if (m_settingsFilterCombo)
             SendMessageW(m_settingsFilterCombo, CB_SETCURSEL, m_alertFilterUnplannedOnly ? 0 : 1, 0);
         if (m_settingsOrderCombo) {
@@ -17698,6 +17626,7 @@ private:
             else if (order == L"title") idx = 3;
             SendMessageW(m_settingsOrderCombo, CB_SETCURSEL, idx, 0);
         }
+        UpdateSettingsTabVisibility();
         m_syncingControls = false;
     }
 
@@ -17708,7 +17637,8 @@ private:
 
         if (id == IDC_SERVER_EDIT && code == EN_CHANGE) {
             m_serverBaseUrl = NormalizeUrl(GetWindowTextString(m_serverEdit));
-            SaveSettings();
+            if (!SaveConfiguredServerBaseUrl(m_serverBaseUrl))
+                SetStatusText(L"The server address could not be saved for the next sign-in.");
         }
         else if (id == IDC_SETTINGS_WORLD_OFF_RADIO && code == BN_CLICKED) {
             m_displayWorldMap = false;
@@ -17756,6 +17686,11 @@ private:
             m_map.SetNotificationAvoidanceEnabled(m_avoidOverlaysForNotifications);
             SaveSettings();
         }
+        else if (id == IDC_SETTINGS_AUTO_SWITCH_MAP_CHECK && code == BN_CLICKED) {
+            m_autoSwitchAllIncidentsMap =
+                SendMessageW(m_settingsAutoSwitchMapCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            SaveSettings();
+        }
         else if (id == IDC_SETTINGS_ALERT_FILTER && code == CBN_SELCHANGE) {
             m_alertFilterUnplannedOnly = SendMessageW(m_settingsFilterCombo, CB_GETCURSEL, 0, 0) == 0;
             SaveSettings();
@@ -17779,6 +17714,9 @@ private:
     HFONT m_font = nullptr;
     HFONT m_boldFont = nullptr;
     HFONT m_headerFont = nullptr;
+    HWND m_observerTitle = nullptr;
+    HWND m_observerMessage = nullptr;
+    HWND m_observerSignOut = nullptr;
 
     HWND m_searchLabel = nullptr;
     HWND m_severityLabel = nullptr;
@@ -17791,18 +17729,17 @@ private:
     HWND m_listView = nullptr;
     HWND m_detailsEdit = nullptr;
     HWND m_settingsWnd = nullptr;
+    HWND m_settingsTab = nullptr;
+    HWND m_settingsAutoSwitchMapCheck = nullptr;
+    std::vector<HWND> m_settingsGeneralControls;
+    std::array<HWND, 3> m_settingsMapControls{};
+    HWND m_colourProfilesWnd = nullptr;
+    MapColourProfileState m_mapColourProfiles;
+    std::optional<MapColourProfileState> m_colourProfilesPreview;
+    std::array<COLORREF, 16> m_mapColourPickerSwatches{};
     HWND m_soundsWnd = nullptr;
     HWND m_diagnosticsWnd = nullptr;
     HWND m_templateSettingsWnd = nullptr;
-    HWND m_allIncidentsWnd = nullptr;
-    HWND m_allIncidentsTab = nullptr;
-    HWND m_allIncidentsRoadsList = nullptr;
-    HWND m_allIncidentsEarthquakesList = nullptr;
-    HWND m_allIncidentsWeatherSystemsList = nullptr;
-    HWND m_allIncidentsWeatherWarningsList = nullptr;
-    HWND m_allIncidentsFloodsList = nullptr;
-    HWND m_allIncidentsRefreshBtn = nullptr;
-    HWND m_allIncidentsCloseBtn = nullptr;
     HWND m_cacheManagerWnd = nullptr;
     HWND m_incidentFiltersWnd = nullptr;
     HWND m_incidentNotificationsWnd = nullptr;
@@ -17816,9 +17753,6 @@ private:
     HWND m_adminLogTab = nullptr;
     HWND m_adminLogListView = nullptr;
     HWND m_legendWnd = nullptr;
-    HWND m_roadDepictionsWnd = nullptr;
-    HWND m_roadDepictionsList = nullptr;
-    HWND m_roadDepictionsRoadEdit = nullptr;
     HWND m_settingsFilterCombo = nullptr;
     HWND m_settingsOrderCombo = nullptr;
     HWND m_settingsWorldOffRadio = nullptr;
@@ -17934,6 +17868,7 @@ private:
 
     MapView m_map;
     ClientSession m_session;
+    LocalUserSettings m_userSettings;
 
     std::vector<TrafficAlert> m_allAlerts;
     std::vector<TrafficAlert> m_ntisAlerts;
@@ -17979,7 +17914,6 @@ private:
     std::wstring m_templateWizardFloodId;
     size_t m_templateWizardStep = 0;
     size_t m_templateWizardTemplateIndex = 0;
-    int m_allIncidentsTabIndex = 0;
     TemplateContext m_templateWizardContext = TemplateContext::Roads;
     TemplateContext m_templateEditorContext = TemplateContext::Roads;
     bool m_templateWizardWeatherChooser = false;
@@ -18047,8 +17981,10 @@ private:
     std::unordered_map<std::wstring, size_t> m_privateMessageUnreadCounts;
     std::wstring m_activePrivateChatUsername;
     bool m_displayWorldMap = false;
+    bool m_autoSwitchAllIncidentsMap = true;
     bool m_showIreland = true;
     bool m_syncSettingsFromServer = false;
+    uint64_t m_remoteSettingsRequestId = 0;
     bool m_populatedPlacesLoaded = false;
     bool m_populatedPlacesLoadAttempted = false;
     bool m_populatedPlacesDownloadAttempted = false;
@@ -18081,13 +18017,18 @@ private:
     double m_weatherSystemNotificationWindMph = 39.0;
     std::wstring m_alertOrder = L"Road";
     std::wstring m_alertsEndpoint;
-    std::wstring m_serverBaseUrl = L"http://213.254.181.35:8081";
+    std::wstring m_serverBaseUrl = kDefaultCollaborationServerUrl;
     bool m_periodicRefreshEnabled = false;
     bool m_hasLoadedAlerts = false;
     std::wstring m_refreshIntervalText = L"300s";
     UINT m_refreshIntervalMs = 5 * 60 * 1000;
     uint32_t m_collaborationVersion = 0;
+    bool m_initialServerFeedsPending = false;
     std::atomic_bool m_serverRequestInProgress{ false };
+    uint64_t m_onlineUsersRevision = 0;
+    ULONGLONG m_nextOnlineUsersPollTick = 0;
+    bool m_onlineUsersRequestInProgress = false;
+    bool m_onlineUsersStale = false;
     bool m_serverConnectionInterrupted = false;
     bool m_sessionExpiryHandled = false;
     unsigned m_consecutiveServerFailures = 0;

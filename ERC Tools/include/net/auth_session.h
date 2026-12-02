@@ -17,6 +17,7 @@ struct ClientSession
     std::wstring username;
     std::wstring position;
     std::wstring pod;
+    std::wstring serverBaseUrl;
 };
 
 inline std::wstring BearerAuthHeader(const ClientSession& session)

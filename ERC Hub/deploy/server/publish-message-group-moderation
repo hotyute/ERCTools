@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $(id -u) == 0 ]] || exit 77
+readonly upload=/home/sam/.erc-hub-upload
+readonly target=/var/www/erc
+readonly admin_config="/home/sam/Desktop/ERC Files/server/server_config.json"
+readonly -a files=(src/MessageGroupModeration.php src/MessageRepository.php public/index.php views/messages.php public/assets/messages.js public/assets/app.css)
+readonly -a modes=(0640 0640 0640 0640 0644 0644)
+readonly -a previous_hashes=(
+    absent
+    726a2cf21f5c23ba3895cdba2952c5f28d832d82b8b343a63b7814c8ba3d9f1b
+    8cbbb9374e6dbfa42ea9322b91bcdc8c38a661348c23879527d8eddf39c21c40
+    c5113c7b33d015487eb6b06ec7d0f8079bbe0c15c873ae1813969c15ac59eafe
+    b9a2dd692c19935dc5f6c3f3e3ae52781257194645b5adada74a7dfcc86ad53d
+    eb9c7cc2e6be2abf07b75edffa536bb2d1632bed685f2302cc2db4040a503648
+)
+readonly -a expected_hashes=(
+    57c24c02d3066d616c1bbf26a3a5af437d3584f4762f1191d0d4de2b483ee001
+    517733a111c873db06bdf21cf1727806b1ac3ccdd77e521ecbead82f09b2b06b
+    4bc16d92e658959aa0d919612f8b1955e972bb57426f2a3b9e40ab5c86f13d88
+    4171695dafc38277c59cec9fd580b65f536c821a55b57aad668dae1a5f98b4a5
+    10213d5a4e78d92c7d98d5f2af529b2e0d60879053702f9d87c1aad674c7cfc8
+    0165cc2b8a2a8391121420045f4a9cea784d165f0dd8323fdecdd12f4ca9fd69
+)
+readonly verifier=group-moderation-test-mysql.php
+readonly verifier_hash=cf7d7be7329bba3b56fcbe96f32a6f9378d0488f80e2d37d0c44dd54fe257a64
+exec 9>/run/lock/erc-hub-publish.lock
+flock -n 9 || exit 75
+already_live=1
+declare -a existed=()
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    source=$upload/group-moderation-${file##*/}
+    [[ -f "$source" && ! -L "$source" && $(stat -c %U "$source") == sam ]] || exit 65
+    [[ $(sha256sum "$source" | awk '{print $1}') == "${expected_hashes[$index]}" ]] || exit 65
+    [[ ! -L "$target/$file" ]] || exit 65
+    if [[ -f "$target/$file" ]]; then
+        existed[$index]=1
+        current_hash=$(sha256sum "$target/$file" | awk '{print $1}')
+        [[ "$current_hash" == "${expected_hashes[$index]}" ]] && continue
+        [[ "$current_hash" == "${previous_hashes[$index]}" ]] || { echo "The live $file changed; refusing to overwrite it." >&2; exit 65; }
+    else
+        existed[$index]=0
+        [[ ! -e "$target/$file" && "${previous_hashes[$index]}" == absent ]] || exit 65
+    fi
+    already_live=0
+done
+[[ -f "$upload/$verifier" && ! -L "$upload/$verifier" && $(stat -c %U "$upload/$verifier") == sam ]] || exit 65
+[[ $(sha256sum "$upload/$verifier" | awk '{print $1}') == "$verifier_hash" ]] || exit 65
+if [[ "$already_live" == 1 ]]; then
+    php "$upload/$verifier" "$target" /etc/erc-hub/config.php "$admin_config" --installed
+    echo 'The checked Groups moderation tab is already live.'
+    exit 0
+fi
+for file in "${files[@]}"; do if [[ "$file" == *.php ]]; then php -l "$upload/group-moderation-${file##*/}"; fi; done
+php -l "$upload/$verifier"
+php-fpm8.5 -t
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health >/dev/null
+install -d -o root -g root -m 0700 /var/backups/erc-hub/patches
+backup=$(mktemp -d /var/backups/erc-hub/patches/message-group-moderation-20261026-XXXXXX)
+install -d -m 0700 "$backup/check"
+cp -a "$target/src" "$backup/check/src"
+install -m 0640 "$upload/group-moderation-MessageRepository.php" "$backup/check/src/MessageRepository.php"
+install -m 0640 "$upload/group-moderation-MessageGroupModeration.php" "$backup/check/src/MessageGroupModeration.php"
+# Verified temporary tables only: no live groups, users or messages are modified by this test.
+php "$upload/$verifier" "$backup/check" /etc/erc-hub/config.php "$admin_config" --installed
+
+declare -a staged=()
+changed=0
+rollback() {
+    status=$?
+    trap - ERR
+    if [[ "$changed" == 1 ]]; then
+        for index in "${!files[@]}"; do
+            file=${files[$index]}
+            if [[ "${existed[$index]}" == 1 ]]; then
+                install -o root -g www-data -m "${modes[$index]}" "$backup/$file" "${staged[$index]}"
+                mv -T "${staged[$index]}" "$target/$file"
+            elif [[ -f "$target/$file" ]]; then
+                mv -T "$target/$file" "$backup/failed-${file##*/}"
+            fi
+        done
+        systemctl reload php8.5-fpm.service || true
+    fi
+    printf 'Group moderation deployment failed; original code retained/restored. Backup: %s\n' "$backup" >&2
+    exit "$status"
+}
+trap rollback ERR
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    install -d -m 0700 "$backup/${file%/*}"
+    if [[ "${existed[$index]}" == 1 ]]; then cp -a "$target/$file" "$backup/$file"; fi
+    staged[$index]=$(mktemp "$target/${file%/*}/.${file##*/}-group-moderation-XXXXXX")
+    install -o root -g www-data -m "${modes[$index]}" "$upload/group-moderation-${file##*/}" "${staged[$index]}"
+    [[ $(sha256sum "${staged[$index]}" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+done
+changed=1
+for index in "${!files[@]}"; do mv -T "${staged[$index]}" "$target/${files[$index]}"; done
+php "$upload/$verifier" "$target" /etc/erc-hub/config.php "$admin_config" --installed
+systemctl reload php8.5-fpm.service
+for index in "${!files[@]}"; do
+    file=${files[$index]}
+    [[ $(sha256sum "$target/$file" | awk '{print $1}') == "${expected_hashes[$index]}" ]]
+    if [[ "$file" == public/assets/* ]]; then
+        version=$(stat -c '%Y-%s' "$target/$file")
+        served_hash=$(curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 "https://erchub.co.uk/${file#public/}?v=$version" | sha256sum | awk '{print $1}')
+        [[ "$served_hash" == "${expected_hashes[$index]}" ]]
+    fi
+    printf '%s verified.\n' "$file"
+done
+curl --fail --silent --show-error --max-time 15 --resolve erchub.co.uk:443:127.0.0.1 https://erchub.co.uk/health
+trap - ERR
+printf '\nGroups moderation deployed. No live groups or messages were modified.\nBackup: %s\n' "$backup"

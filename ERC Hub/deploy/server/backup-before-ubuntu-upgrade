@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $(id -u) == 0 ]] || exit 1
+umask 077
+install -d -o root -g root -m 0700 /var/backups/erc-hub
+backup=$(mktemp -d /var/backups/erc-hub/ubuntu-upgrade-20261023-XXXXXX)
+printf 'Backup directory: %s\n' "$backup"
+dpkg-query -W -f='${binary:Package}\t${Version}\t${db:Status-Status}\n' > "$backup/packages.tsv"
+apt-mark showmanual > "$backup/manual-packages.txt"
+systemctl list-unit-files --no-pager > "$backup/systemd-units.txt"
+systemctl list-units --type=service --state=running --no-pager > "$backup/running-services.txt"
+php -m > "$backup/php-modules.txt"
+lsblk -f > "$backup/storage.txt"
+php /home/sam/.erc-hub-upload/backup-server-databases.php "$backup"
+gzip -1 "$backup/all-databases.sql"
+gzip -t "$backup/all-databases.sql.gz"
+paths=(etc usr/local var/www var/lib/erc-hub opt 'home/sam/Desktop/ERC Files' boot)
+for path in var/lib/redis var/spool/cron/crontabs home/sam/.config/systemd home/sam/.config/autostart; do
+    [[ ! -e "/$path" ]] || paths+=("$path")
+done
+tar --acls --xattrs --numeric-owner --exclude='var/www/erc/var/sessions/*' --exclude='opt/ag-campus/backups/*' -czf "$backup/configuration-and-sites.tar.gz" -C / "${paths[@]}"
+gzip -t "$backup/configuration-and-sites.tar.gz"
+tar -tzf "$backup/configuration-and-sites.tar.gz" > "$backup/archive-manifest.txt"
+grep -qx 'etc/erc-hub/config.php' "$backup/archive-manifest.txt"
+grep -q '^var/www/erc/public/index.php$' "$backup/archive-manifest.txt"
+grep -q '^etc/php/8.4/fpm/pool.d/erc-hub.conf$' "$backup/archive-manifest.txt"
+(cd "$backup" && sha256sum all-databases.sql.gz configuration-and-sites.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
+printf '%s\n' "$backup" > /var/backups/erc-hub/latest-ubuntu-upgrade-backup
+chmod 0600 /var/backups/erc-hub/latest-ubuntu-upgrade-backup
+printf '\nVerified backup sizes:\n'
+du -h "$backup"/*.gz
+printf '\nCurrent release full-update check:\n'
+apt-get update
+apt-get -y dist-upgrade -o APT::Get::Always-Include-Phased-Updates=true
+printf '\nBackup and preparation completed: %s\n' "$backup"

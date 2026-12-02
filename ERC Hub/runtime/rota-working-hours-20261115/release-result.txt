@@ -1,0 +1,27 @@
+/run/erc-hub-rota-working-hours-ySVJI4: OK
+release.tar: OK
+base.sha256: OK
+src/RotaRepository.php: OK
+src/LeaveRepository.php: OK
+src/PortalSettingsRepository.php: OK
+src/EmployeeShiftRepository.php: OK
+src/EmployeeShiftRoutes.php: OK
+views/rota.php: OK
+views/admin-employee-shifts.php: OK
+public/assets/rota.js: OK
+public/assets/app.css: OK
+public/assets/employee-shifts.js: OK
+public/assets/employee-shifts.css: OK
+database/schema.sql: OK
+No syntax errors detected in /var/backups/erc-hub/patches/rota-working-hours-20261115-1yDqbR/release/src/RotaRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/rota-working-hours-20261115-1yDqbR/release/src/LeaveRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/rota-working-hours-20261115-1yDqbR/release/src/PortalSettingsRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/rota-working-hours-20261115-1yDqbR/release/src/EmployeeShiftRepository.php
+No syntax errors detected in /var/backups/erc-hub/patches/rota-working-hours-20261115-1yDqbR/release/src/EmployeeShiftRoutes.php
+No syntax errors detected in /var/backups/erc-hub/patches/rota-working-hours-20261115-1yDqbR/release/views/rota.php
+No syntax errors detected in /var/backups/erc-hub/patches/rota-working-hours-20261115-1yDqbR/release/views/admin-employee-shifts.php
+MariaDB temporary tables verified defaults, live revision, overnight overrides, leave restoration and reset.
+Database backup and schema update completed.
+Installed Rota schema and Admin Shifts read verified.
+{"ok":true,"service":"erc-hub"}
+Rota Working Hours published. Backup: /var/backups/erc-hub/patches/rota-working-hours-20261115-1yDqbR
