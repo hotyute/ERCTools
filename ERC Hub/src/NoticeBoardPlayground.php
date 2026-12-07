@@ -301,6 +301,22 @@ final class NoticeBoardPlayground
         throw new InvalidArgumentException('That reply is no longer available.');
     }
 
+    public function deleteReply(int $id, int $replyId): array
+    {
+        $state = $this->state();
+        $record = $this->record($state, $id);
+        if ($record['kind'] !== 'standard') throw new InvalidArgumentException('Sticky notices do not have replies.');
+        foreach ($record['replies'] as $index => $reply) {
+            if ((int) $reply['id'] !== $replyId) continue;
+            if (!NoticeBoardRepository::canEditReply($reply, (int) $this->actor['id'])) throw new InvalidArgumentException('You can only delete your own replies.');
+            array_splice($record['replies'], $index, 1);
+            $state['notices'][$id] = $record;
+            $this->save($state);
+            return $this->replies($id);
+        }
+        throw new InvalidArgumentException('That reply is no longer available.');
+    }
+
     public function reset(): void
     {
         unset($_SESSION[self::SESSION_KEY]);

@@ -8,20 +8,22 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const { chromium } = require('C:/Users/hotyu/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const markup = execFileSync('D:/Tools/php-8.5.11/php.exe', [resolve(root, 'tests/test_notice_board_layout_render.php')], {
-  env: { ...process.env, ERC_NOTICE_LIVE_COLUMNS_FIXTURE: '1' },
+const renderBoard = (hasUnread) => execFileSync('D:/Tools/php-8.5.11/php.exe', [resolve(root, 'tests/test_notice_board_layout_render.php')], {
+  env: { ...process.env, ERC_NOTICE_LIVE_COLUMNS_FIXTURE: '1', ERC_NOTICE_UNREAD_REPLY_FIXTURE: String(Number(hasUnread)) },
   encoding: 'utf8',
 });
+const initialMarkup = renderBoard(false);
+const reducedMotion = process.env.ERC_NOTICE_REDUCED_MOTION === '1';
 const systemChrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const browser = await chromium.launch({ headless: true, executablePath: existsSync(systemChrome) ? systemChrome : undefined });
 try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
-    reducedMotion: process.env.ERC_NOTICE_REDUCED_MOTION === '1' ? 'reduce' : 'no-preference',
+    reducedMotion: reducedMotion ? 'reduce' : 'no-preference',
   });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.setContent(`<!doctype html><html><body>${markup}</body></html>`);
+  await page.setContent(`<!doctype html><html><body>${initialMarkup}</body></html>`);
   await page.addStyleTag({ path: resolve(root, 'public/assets/app.css') });
   await page.addScriptTag({ path: resolve(root, 'public/assets/app.js') });
   await page.evaluate(() => {
@@ -146,8 +148,47 @@ try {
   assert.equal(await row.isVisible(), true, 'An already-open live board should enter Classic when an admin publishes it.');
   await page.locator('[data-notice-lab-view]').selectOption('standard');
   assert.equal(await details.isVisible(), true, 'The view picker must still work after a live design update.');
+
+  const board = page.locator('[data-notice-board]');
+  const replies = board.locator('#notice-3 [data-notice-replies]');
+  const renderUpdate = (html) => board.evaluate((node, markup) => {
+    const fresh = new DOMParser().parseFromString(markup, 'text/html').querySelector('[data-notice-board]');
+    window.__noticeLiveUpdater ??= window.ERCHub.createDOMUpdater();
+    window.__noticeLiveUpdater.patch(node, fresh);
+    node.dispatchEvent(new Event('erc:live-rendered'));
+  }, html);
+  const hasUnread = (buttons) => buttons.some((button) => button.hasAttribute('data-unread-replies'));
+  const hasReplyPulse = (buttons) => buttons.some((button) => button.getAnimations().some((animation) => animation.id === 'notice-reply-pulse'));
+  assert.equal(await replies.evaluateAll(hasUnread), false);
+  const unreadMarkup = renderBoard(true);
+  await renderUpdate(unreadMarkup);
+  for (const [view, className] of [['classic', 'notice-classic-reply'], ['standard', 'notice-reply-summary']]) {
+    await picker.selectOption(view);
+    const selector = `#notice-3 .${className}`;
+    const button = page.locator(selector);
+    await button.scrollIntoViewIfNeeded();
+    assert.equal(await button.getAttribute('data-unread-replies'), '1');
+    assert.match(await button.getAttribute('aria-label'), /2 replies, 1 unread$/);
+    if (!reducedMotion) {
+      await page.waitForFunction((selector) =>
+        document.querySelector(selector).getAnimations().filter((animation) => animation.id === 'notice-reply-pulse').length === 1, selector);
+    }
+  }
+  await renderUpdate(initialMarkup);
+  assert.equal(await replies.evaluateAll(hasUnread), false);
+  assert.equal(await replies.evaluateAll(hasReplyPulse), false);
+  // An open discussion can update its bubble ahead of the incoming board HTML.
+  await replies.evaluateAll((buttons) => buttons.forEach((button) => { button.dataset.unreadReplies = '1'; }));
+  await renderUpdate(initialMarkup);
+  assert.equal(await replies.evaluateAll(hasUnread), false, 'Live board data must clear an unread marker set by the discussion.');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await renderUpdate(unreadMarkup);
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-notice-replies]')].every((button) =>
+    !button.getAnimations().some((animation) => animation.id === 'notice-reply-pulse')));
+  assert.deepEqual(await replies.evaluateAll((nodes) => nodes.map((node) => node.dataset.unreadReplies)), ['1', '1'],
+    'Reduced motion should keep the unread marker available.');
   assert.deepEqual(errors, []);
-  console.log('Notice Board Classic live browser checks passed.');
+  console.log('Notice Board Classic live browser checks and unread reply animations passed.');
 } finally {
   await browser.close();
 }

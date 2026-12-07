@@ -80,6 +80,10 @@ if (getenv('ERC_NOTICE_LIVE_COLUMNS_FIXTURE') === '1') {
     $noticeLayout = 'columns-v1';
     $liveRevision = 0;
     foreach ($noticeData['notices'] as &$notice) {
+        if ($notice['id'] === 3 && getenv('ERC_NOTICE_UNREAD_REPLY_FIXTURE') === '1') {
+            $notice['reply_count'] = 2;
+            $notice['unread_reply_count'] = 1;
+        }
         if ($notice['id'] === 4) {
             $notice['priority'] = 'urgent';
             [$notice['body'], $notice['body_html']] = $formatter->formatBody(

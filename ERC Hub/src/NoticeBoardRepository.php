@@ -278,6 +278,12 @@ final class NoticeBoardRepository
                     (SELECT COUNT(*)
                      FROM hub_notice_replies reply
                      WHERE reply.notice_id = n.id) AS reply_count,
+                    (SELECT COUNT(*)
+                     FROM hub_notice_replies reply
+                     WHERE reply.notice_id = n.id
+                       AND (reply.author_user_id IS NULL OR reply.author_user_id <> ?)
+                       AND NOT EXISTS (SELECT 1 FROM hub_notice_reply_reads seen
+                                       WHERE seen.reply_id = reply.id AND seen.user_id = ?)) AS unread_reply_count,
                     (n.expires_at IS NOT NULL AND n.expires_at < UTC_TIMESTAMP()) AS expired
              FROM hub_notice_posts n
              LEFT JOIN users u ON u.id = n.author_user_id
@@ -294,7 +300,7 @@ final class NoticeBoardRepository
              ORDER BY {$orderBy}
              LIMIT 250"
         );
-        $statement->execute([$userId, $userId, $userId, $period['start_utc'], $period['end_utc']]);
+        $statement->execute([$userId, $userId, $userId, $userId, $userId, $period['start_utc'], $period['end_utc']]);
         $notices = array_map(fn (array $notice): array => $this->normaliseNotice($notice, $userId), $statement->fetchAll());
         $requiredReaders = $this->requiredReaderMap(array_column($notices, 'id'));
         $attachmentMap = $this->attachments->forNotices(array_column($notices, 'id'));
@@ -885,8 +891,6 @@ final class NoticeBoardRepository
             $authorId = (int) ($context['notice']['author_user_id'] ?? 0);
             if ($authorId > 0 && $authorId !== $userId) {
                 $actorName = trim((string) (($actor['display_name'] ?? '') ?: ($actor['username'] ?? 'A colleague')));
-                $created = (new DateTimeImmutable((string) $context['notice']['created_at'], new DateTimeZone('UTC')))
-                    ->setTimezone($this->timezone);
                 $noticeTitle = trim((string) ($context['notice']['title'] ?? ''));
                 $this->notifications->create(
                     $authorId,
@@ -895,7 +899,7 @@ final class NoticeBoardRepository
                     $noticeTitle !== ''
                         ? $actorName . ' replied to “' . $noticeTitle . '”.'
                         : $actorName . ' replied to your notice.',
-                    '/tools/notice-board?month=' . $created->format('Y-m') . '&reply=' . $replyId . '#notice-' . $noticeId,
+                    $this->replyNotificationLink($context['notice'], $replyId),
                     $userId
                 );
             }
@@ -943,6 +947,45 @@ final class NoticeBoardRepository
             throw $error;
         }
         return $this->replies($noticeId, $userId) + ['updated' => $updated];
+    }
+
+    public function deleteReply(int $noticeId, int $replyId, array $actor): array
+    {
+        $userId = (int) ($actor['id'] ?? 0);
+        if ($userId < 1 || !ObserverAccess::canWriteModule($actor, 'notices')) {
+            throw new InvalidArgumentException('You cannot delete replies with this account.');
+        }
+        $notice = $this->replyContext($noticeId, $userId)['notice'];
+        $this->db->beginTransaction();
+        try {
+            $delete = $this->db->prepare(
+                "DELETE FROM hub_notice_replies
+                 WHERE id = ? AND notice_id = ? AND author_user_id = ?
+                   AND EXISTS (SELECT 1 FROM hub_notice_posts n WHERE n.id = hub_notice_replies.notice_id
+                               AND n.status = 'published' AND n.kind = 'standard')"
+            );
+            $delete->execute([$replyId, $noticeId, $userId]);
+            if ($delete->rowCount() !== 1) {
+                throw new InvalidArgumentException('You can only delete your own replies while the notice is available.');
+            }
+            $noticeAuthorId = (int) ($notice['author_user_id'] ?? 0);
+            if ($noticeAuthorId > 0 && $noticeAuthorId !== $userId) {
+                $this->notifications->deleteNoticeReplyAlert($noticeAuthorId, $this->replyNotificationLink($notice, $replyId));
+            }
+            $discussion = $this->replies($noticeId, $userId);
+            $this->db->commit();
+            return $discussion;
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+    }
+
+    private function replyNotificationLink(array $notice, int $replyId): string
+    {
+        $month = (new DateTimeImmutable((string) $notice['created_at'], new DateTimeZone('UTC')))
+            ->setTimezone($this->timezone)->format('Y-m');
+        return '/tools/notice-board?month=' . $month . '&reply=' . $replyId . '#notice-' . (int) $notice['id'];
     }
 
     public static function normaliseReplyBody(string $body): string
@@ -1808,6 +1851,7 @@ final class NoticeBoardRepository
         $notice['read_count'] = (int) ($notice['read_count'] ?? 0);
         $notice['audience_count'] = (int) ($notice['audience_count'] ?? 0);
         $notice['reply_count'] = (int) ($notice['reply_count'] ?? 0);
+        $notice['unread_reply_count'] = (int) ($notice['unread_reply_count'] ?? 0);
         $notice['expired'] = (bool) ($notice['expired'] ?? false);
         $notice['can_reply'] = self::canReplyToNotice($notice, $viewerId, $notice['is_required'], $notice['expired']);
         $notice['expires_time'] = '';

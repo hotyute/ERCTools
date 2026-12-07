@@ -56,6 +56,9 @@ function hub_dossier_page(array $query, array $user, array $common): never
     $search = is_string($query['q'] ?? null) ? $query['q'] : '';
     $page = filter_var($query['page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
     $parentId = isset($query['parent']) ? filter_var($query['parent'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : null;
+    $general = ($query['view'] ?? '') === 'general'
+        || ($parentId === null && $section === 'all' && trim($search) === '' && $page > 1);
+    $canWrite = !empty($user['can_write_dossier']);
     $canManage = !empty($user['can_manage_dossier']);
     if ($section === 'archive' && !$canManage) {
         hub_render('not-found', $common + [
@@ -66,19 +69,23 @@ function hub_dossier_page(array $query, array $user, array $common): never
     header('Cache-Control: private, no-store');
     try {
         if ($parentId === false) throw new RuntimeException('This Dossier entry could not be found.', 404);
-        $dossier = hub_dossier()->browse($section, $search, $page, $parentId);
+        $dossier = hub_dossier()->browse($section, $search, $page, $parentId, $general);
     } catch (RuntimeException $error) {
         if ($error->getCode() !== 404) throw $error;
         hub_render('not-found', $common + [
             'pageTitle' => 'Entry not found', 'activePage' => 'tools-dossier', 'message' => $error->getMessage(),
         ], 404);
     }
+    $showShelf = $parentId === null && $dossier['section'] === 'all' && $dossier['query'] === '' && !$general;
     hub_render('dossier', $common + [
         'pageTitle' => 'Dossier',
         'activePage' => 'tools-dossier',
         'dossier' => $dossier,
-        'canWriteDossier' => !empty($user['can_write_dossier']),
+        'dossierShelf' => $showShelf ? hub_dossier()->dossiers() : null,
+        'dossierGeneral' => $general,
+        'canWriteDossier' => $canWrite,
         'canManageDossier' => $canManage,
+        'dossierFilingTabs' => $canWrite && $dossier['section'] !== 'archive' ? hub_dossier()->filingTabs() : [],
         'enableIconPicker' => $canManage,
         'pageStyles' => ['dossier.css'],
         'pageScripts' => ['dossier.js'],

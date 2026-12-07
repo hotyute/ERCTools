@@ -143,7 +143,7 @@ try {
         hub_db()->query('SELECT condition_responded_at, next_year_days FROM hub_leave_requests LIMIT 0');
         hub_db()->query('SELECT advance_used_days FROM hub_leave_entitlements LIMIT 0');
         hub_db()->query('SELECT id, creditor_user_id, debtor_user_id, minutes, status FROM hub_leave_hours_entries LIMIT 0');
-        hub_db()->query('SELECT staff_id, shift_date, entry_type, hours_entry_id FROM hub_rota_hours_deductions LIMIT 0');
+        hub_db()->query('SELECT id, staff_id, shift_date, entry_type, hours_entry_id FROM hub_rota_hours_deductions LIMIT 0');
         hub_db()->query('SELECT id, category_code, region, incident_date, status, version_no FROM hub_school_reports LIMIT 0');
         hub_db()->query('SELECT code, school_related FROM hub_report_categories LIMIT 0');
         hub_db()->query('SELECT report_id, version_no FROM hub_school_report_versions LIMIT 0');
@@ -628,6 +628,9 @@ try {
                 $payload = hub_json_input();
                 hub_json(['ok' => true, 'data' => $lab->editReply((int) $matches[1], (int) $matches[2],
                     (string) ($payload['reply'] ?? ''), isset($payload['previous_reply']) ? (string) $payload['previous_reply'] : null)]);
+            }
+            if ($method === 'DELETE' && preg_match('#^/api/admin/playground/notices/(\d+)/replies/(\d+)$#D', $path, $matches)) {
+                hub_json(['ok' => true, 'data' => $lab->deleteReply((int) $matches[1], (int) $matches[2])]);
             }
             if (preg_match('#^/api/admin/playground/notices/(\d+)/archive$#', $path, $matches) && $method === 'POST') {
                 $lab->archive((int) $matches[1]);
@@ -1581,6 +1584,11 @@ try {
             if ($data['updated']) hub_live_updates()->touch('notices');
             hub_json(['ok' => true, 'data' => $data]);
         }
+        if ($method === 'DELETE' && preg_match('#^/api/notices/(\d+)/replies/(\d+)$#D', $path, $matches)) {
+            $data = hub_notices()->deleteReply((int) $matches[1], (int) $matches[2], $user);
+            hub_live_updates()->touch('notices');
+            hub_json(['ok' => true, 'data' => $data]);
+        }
         if (preg_match('#^/api/notices/(\d+)/archive$#', $path, $matches) && $method === 'POST') {
             hub_notices()->archive((int) $matches[1], $user);
             hub_live_updates()->touch('notices');
@@ -2126,7 +2134,11 @@ try {
         }
         if ($path === '/api/rota/month' && $method === 'GET') {
             $month = (string) ($_GET['month'] ?? date('Y-m'));
-            hub_json(['ok' => true, 'data' => hub_rota()->month($month, $user), 'can_edit' => $user['can_edit_rota']]);
+            $rota = hub_rota();
+            $data = $rota->month($month, $user);
+            $data['note_row_heights'] = $rota->noteRowHeights($data['month'], (int) $user['id']);
+            header('Cache-Control: private, no-store');
+            hub_json(['ok' => true, 'data' => $data, 'can_edit' => $user['can_edit_rota']]);
         }
         if ($path === '/api/rota/shift-swap-options' && $method === 'GET') {
             if (empty($user['can_edit_rota']) && empty($user['can_write_rota'])) {
@@ -2134,16 +2146,29 @@ try {
             }
             hub_json(['ok' => true, 'shifts' => hub_rota()->shiftSwapOptions((string) ($_GET['date'] ?? ''))]);
         }
-        if ($rotaTrackedHoursKind !== null && $method === 'GET') {
+        if (($path === '/api/rota/tracked-hours' || $rotaTrackedHoursKind !== null) && $method === 'GET') {
             if (empty($user['can_edit_rota'])) hub_json(['ok' => false, 'error' => 'Only rota editors can set tracked hours on rota shifts.'], 403);
-            hub_json(['ok' => true, 'data' => hub_hours_tracker()->rotaHours((int) ($_GET['staff_id'] ?? 0), (string) ($_GET['date'] ?? ''), $user,
-                $rotaTrackedHoursKind)]);
+            $staffId = (int) ($_GET['staff_id'] ?? 0);
+            $date = (string) ($_GET['date'] ?? '');
+            header('Cache-Control: private, no-store');
+            $hours = $rotaTrackedHoursKind === null ? hub_hours_tracker()->rotaTrackedHours($staffId, $date, $user)
+                : hub_hours_tracker()->rotaHours($staffId, $date, $user, $rotaTrackedHoursKind);
+            hub_json(['ok' => true, 'data' => $hours]);
         }
         if ($path === '/api/rota/staff/temporary' && $method === 'GET') {
             if (empty($user['can_edit_rota'])) {
                 hub_json(['ok' => false, 'error' => 'You do not have permission to manage temporary rota staff.'], 403);
             }
             hub_json(['ok' => true, 'staff' => hub_rota()->temporaryStaff($user)]);
+        }
+        if ($method === 'GET' && preg_match('#^/api/rota/staff/(\d+)/temporary-cover(?:/(\d+))?$#D', $path, $matches)) {
+            if (empty($user['can_edit_rota'])) {
+                hub_json(['ok' => false, 'error' => 'You do not have permission to manage temporary rota staff.'], 403);
+            }
+            header('Cache-Control: private, no-store');
+            $month = is_string($_GET['month'] ?? null) ? $_GET['month'] : '';
+            $periodId = isset($matches[2]) ? (int) $matches[2] : null;
+            hub_json(['ok' => true, 'cover' => hub_rota()->temporaryCoverRemovalPreview((int) $matches[1], $month, $user, $periodId)]);
         }
         if ($path === '/api/rota/revision' && $method === 'GET') {
             $month = (string) ($_GET['month'] ?? date('Y-m'));
@@ -2208,6 +2233,10 @@ try {
             hub_json(['ok' => true, 'data' => hub_rota()->markPrivateNoteRepliesRead(hub_json_input(), $user)]);
         }
 
+        if ($path === '/api/rota/day-note-rows/height' && $method === 'POST') {
+            hub_json(['ok' => true] + hub_rota()->resizeDayNoteRow(hub_json_input(), $user));
+        }
+
         if (str_starts_with($path, '/api/rota/') && $method === 'POST') {
             $shiftEdit = !empty($user['can_write_rota']) && in_array($path, [
                 '/api/rota/entry', '/api/rota/cell', '/api/rota/cells/batch', '/api/rota/entries/batch',
@@ -2231,8 +2260,9 @@ try {
             if ($path === '/api/rota/entry') {
                 hub_json(['ok' => true, 'entry' => hub_rota()->saveEntry($payload, $user)]);
             }
-            if ($rotaTrackedHoursKind !== null) {
-                $hours = hub_hours_tracker()->saveRotaHours($payload, $user, $rotaTrackedHoursKind);
+            if ($path === '/api/rota/tracked-hours' || $rotaTrackedHoursKind !== null) {
+                $hours = $rotaTrackedHoursKind === null ? hub_hours_tracker()->saveRotaTrackedHours($payload, $user)
+                    : hub_hours_tracker()->saveRotaHours($payload, $user, $rotaTrackedHoursKind);
                 hub_live_updates()->touch('leave');
                 hub_json(['ok' => true, 'data' => $hours]);
             }
@@ -2263,8 +2293,8 @@ try {
             if ($path === '/api/rota/day-note-rows') {
                 hub_json(['ok' => true, 'row' => hub_rota()->addDayNoteRow($payload, $user)], 201);
             }
-            if ($path === '/api/rota/day-note-rows/height') {
-                hub_json(['ok' => true] + hub_rota()->resizeDayNoteRow($payload, $user));
+            if ($path === '/api/rota/day-note-rows/shared-height') {
+                hub_json(['ok' => true] + hub_rota()->resizeSharedDayNoteRow($payload, $user));
             }
             if (preg_match('#^/api/rota/day-note-rows/(\d+)/rename$#', $path, $matches)) {
                 hub_json(['ok' => true] + hub_rota()->renameDayNoteRow((int) $matches[1], $payload, $user));
@@ -2281,6 +2311,16 @@ try {
             }
             if ($path === '/api/rota/staff/temporary') {
                 hub_json(['ok' => true, 'staff' => hub_rota()->addTemporaryStaff($payload, $user)], 201);
+            }
+            if (preg_match('#^/api/rota/staff/(\d+)/temporary-cover(?:/(\d+))?/remove$#D', $path, $matches)) {
+                $periodId = isset($matches[2]) ? (int) $matches[2] : null;
+                $cover = hub_rota()->removeTemporaryCoverMonth((int) $matches[1], $payload, $user, $periodId);
+                hub_live_updates()->touch('leave');
+                hub_json(['ok' => true, 'cover' => $cover]);
+            }
+            if (preg_match('#^/api/rota/staff/(\d+)/temporary-cover/(\d+)$#D', $path, $matches)) {
+                $period = hub_rota()->updateTemporaryCoverDates((int) $matches[1], (int) $matches[2], $payload, $user);
+                hub_json(['ok' => true, 'period' => $period]);
             }
             if ($path === '/api/rota/staff/reorder') {
                 hub_rota()->reorderStaff(is_array($payload['ids'] ?? null) ? $payload['ids'] : [], $user);

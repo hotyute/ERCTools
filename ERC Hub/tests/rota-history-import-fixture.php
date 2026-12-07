@@ -24,7 +24,7 @@ $db->exec('CREATE TABLE rota_day_notes (shift_date TEXT PRIMARY KEY,note TEXT,no
 $db->exec('CREATE TABLE rota_private_note_reads (note_id INTEGER,user_id INTEGER)');
 $db->exec('CREATE TABLE rota_supplementary_day_notes (row_id INTEGER,shift_date TEXT,note TEXT)');
 foreach(['rota_private_notes','rota_private_note_replies','hub_leave_rota_changes','hub_leave_hours_entries','hub_leave_balance_audit','hub_notifications'] as $table)$db->exec('CREATE TABLE '.$table.' (id INTEGER PRIMARY KEY)');
-$db->exec('CREATE TABLE hub_rota_hours_deductions (staff_id INTEGER,shift_date TEXT,entry_type TEXT)');
+$db->exec('CREATE TABLE hub_rota_hours_deductions (staff_id INTEGER,shift_date TEXT,entry_type TEXT,hours_entry_id INTEGER)');
 $db->exec('CREATE TABLE hub_rota_sick_leave (staff_id INTEGER,shift_date TEXT)');
 $db->exec('CREATE TABLE hub_leave_entitlements (user_id INTEGER,leave_year INTEGER)');
 $db->exec('CREATE TABLE hub_leave_hours_cancellations (hours_entry_id INTEGER)');

@@ -14,7 +14,7 @@
   </button>
 </span>
 <?php endif; ?>
-<button class="notice-reply-summary" type="button" data-notice-replies="<?= e($notice['id']) ?>" data-reply-count="<?= e($replyCount) ?>" data-can-reply="<?= !$observerReadOnly && !empty($notice['can_reply']) ? '1' : '0' ?>" aria-label="<?= !$observerReadOnly && !empty($notice['can_reply']) ? 'Open discussion and reply' : 'View discussion' ?>: <?= e($replyCountLabel) ?>" aria-haspopup="dialog">
+<button class="notice-reply-summary" type="button" data-notice-replies="<?= e($notice['id']) ?>" data-reply-count="<?= e($replyCount) ?>"<?= $unreadReplyMarker ?> data-can-reply="<?= !$observerReadOnly && !empty($notice['can_reply']) ? '1' : '0' ?>" aria-label="<?= !$observerReadOnly && !empty($notice['can_reply']) ? 'Open discussion and reply' : 'View discussion' ?>: <?= e($replyCountLabel) ?>" aria-haspopup="dialog">
   <span class="notice-reply-symbol" aria-hidden="true">↳</span>
   <strong><span data-notice-reply-count><?= e($replyCount) ?></span> <?= $replyCount === 1 ? 'reply' : 'replies' ?></strong>
   <span class="ui-chevron right" aria-hidden="true"></span>

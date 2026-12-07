@@ -22,6 +22,7 @@ $db = new class ('sqlite::memory:') extends PDO {
                 str_contains($query, 'INSERT INTO rota_private_note_reads') => 'note_id, user_id',
                 str_contains($query, 'INSERT INTO hub_live_revisions') => 'channel',
                 str_contains($query, 'INSERT INTO hub_portal_settings') => 'setting_key',
+                str_contains($query, 'INSERT INTO hub_user_preferences') => 'user_id, preference_key',
                 str_contains($query, 'INSERT INTO rota_day_notes') => 'shift_date',
                 str_contains($query, 'INSERT INTO rota_supplementary_day_notes') => 'row_id, shift_date',
                 default => 'staff_id, shift_date',

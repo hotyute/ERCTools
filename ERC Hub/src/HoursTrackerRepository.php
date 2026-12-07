@@ -18,18 +18,18 @@ final class HoursTrackerRepository
     private const APPROVAL_PAGE_SIZE = 25;
     private const AUDIT_RECENT_LIMIT = 100;
     private const ROTA_HOURS = [
-        'rota_shift' => ['label' => 'Rota shift', 'prefix' => 'shift', 'title' => 'Tracked hours for this shift',
+        'rota_shift' => ['label' => 'Rota shift',
             'api' => '/api/rota/shift-hours', 'flag' => null, 'codes' => ['D', 'N', 'L'],
             'increase' => 'rota_shift_plus', 'deduct' => 'rota_shift_minus'],
-        'rota_do' => ['label' => 'DO', 'prefix' => 'do', 'title' => 'Use tracked hours for this DO',
+        'rota_do' => ['label' => 'DO',
             'api' => '/api/rota/days-owed', 'flag' => null, 'codes' => ['DO'], 'increase' => null, 'deduct' => 'rota_do'],
-        'rota_off' => ['label' => 'OFF', 'prefix' => 'off', 'title' => 'Deduct tracked hours for this OFF shift',
+        'rota_off' => ['label' => 'OFF',
             'api' => '/api/rota/off-hours', 'flag' => null, 'codes' => ['OFF'], 'increase' => null, 'deduct' => 'rota_off'],
-        'rota_extra' => ['label' => 'Extra duty', 'prefix' => 'extra', 'title' => 'Add tracked hours for Extra duty',
+        'rota_extra' => ['label' => 'Extra duty',
             'api' => '/api/rota/extra-duty-hours', 'flag' => 'extra_duty', 'increase' => 'rota_extra', 'deduct' => null],
-        'rota_ss' => ['label' => 'Shift swap', 'prefix' => 'ss', 'title' => 'Tracked hours for this Shift swap',
+        'rota_ss' => ['label' => 'Shift swap',
             'api' => '/api/rota/shift-swap-hours', 'flag' => 'shift_swap', 'increase' => 'rota_ss_add', 'deduct' => 'rota_ss_deduct'],
-        'rota_cs' => ['label' => 'Pattern change (CS)', 'prefix' => 'cs', 'title' => 'Tracked hours for this Pattern change (CS)',
+        'rota_cs' => ['label' => 'Pattern change (CS)',
             'api' => '/api/rota/pattern-change-hours', 'flag' => 'pattern_changed', 'increase' => 'rota_cs_add', 'deduct' => 'rota_cs_deduct'],
     ];
     private readonly DateTimeZone $timezone;
@@ -565,7 +565,12 @@ final class HoursTrackerRepository
 
     private function lockPeople(int $creditorId, ?int $debtorId, bool $requireActive = true): void
     {
-        $ids = array_unique(array_filter([$creditorId, $debtorId]));
+        $this->lockHoursPeople([$creditorId, $debtorId], $requireActive);
+    }
+
+    private function lockHoursPeople(array $accountIds, bool $requireActive = true): void
+    {
+        $ids = array_unique(array_filter($accountIds));
         sort($ids);
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $statement = $this->db->prepare(
@@ -605,11 +610,12 @@ final class HoursTrackerRepository
     /** Available on a date without spending hours committed to later repayments. */
     private function remainingMinutes(int $creditorId, ?int $debtorId, bool $includePendingRepayments, string $effectiveOn, ?int $excludeId = null): int
     {
-        return $this->balanceProjection($creditorId, $debtorId, $includePendingRepayments, $effectiveOn, $excludeId)['available_minutes'];
+        return $this->balanceProjection($creditorId, $debtorId, $includePendingRepayments, $effectiveOn,
+            $excludeId === null ? [] : [$excludeId])['available_minutes'];
     }
 
     /** Signed balance for the chosen date, plus the separately reserved repayment allowance. */
-    private function balanceProjection(int $creditorId, ?int $debtorId, bool $includePendingRepayments, string $effectiveOn, ?int $excludeId = null): array
+    private function balanceProjection(int $creditorId, ?int $debtorId, bool $includePendingRepayments, string $effectiveOn, array $excludeIds = []): array
     {
         $offsetPeers = $debtorId !== null && $this->offsetsPeerBalances();
         $pair = '(h.creditor_user_id = ? AND h.debtor_user_id <=> ?)';
@@ -620,14 +626,15 @@ final class HoursTrackerRepository
         }
         $repaymentTypes = $this->repaymentTypes();
         $increaseTypes = $this->increaseTypes();
+        $exclude = $excludeIds ? ' AND h.id NOT IN (' . implode(',', array_fill(0, count($excludeIds), '?')) . ')' : '';
         $statement = $this->db->prepare(
             "SELECT h.occurred_on, h.entry_type, h.minutes, h.creditor_user_id, h.status
              FROM hub_leave_hours_entries h
-             WHERE ($pair) AND h.id <> ?
+             WHERE ($pair)$exclude
                AND (h.status = 'approved' OR (CAST(? AS SIGNED) = 1 AND h.status = 'pending' AND h.entry_type IN (" . $this->sqlTypes($repaymentTypes) . ')))
                AND ' . $this->rotaPendingConfirmationSql() . ' = 0'
         );
-        $statement->execute([...$parties, $excludeId ?? 0, $includePendingRepayments ? 1 : 0]);
+        $statement->execute([...$parties, ...$excludeIds, $includePendingRepayments ? 1 : 0]);
         $today = $this->today()->format('Y-m-d');
         $effectiveOn = max($today, $effectiveOn);
         $changes = [];
@@ -796,27 +803,15 @@ final class HoursTrackerRepository
         $mode = $this->rotaHoursMode($kind);
         $date = $this->effectiveDate($date);
         $cell = $this->rotaHoursCell($staffId, $date, $kind);
-        $link = $this->rotaHoursLink($staffId, $date, $kind);
-        $userId = $cell['user_id'] === null ? null : (int) $cell['user_id'];
-        $eligible = $userId !== null && !$cell['is_vacant'] && !empty($cell['account_active']) && $cell['account_position'] !== 'Observer';
-        $active = $link && in_array($link['entry_type'], array_filter([$mode['increase'], $mode['deduct']]), true)
-            && (int) $link['creditor_user_id'] === $userId && !$cell['is_vacant'] && in_array($link['status'], ['approved', 'pending'], true);
+        $link = $this->rotaHoursLinks($staffId, $date, $kind)[0] ?? null;
+        $eligible = $this->canSetRotaHours($cell);
+        $active = $link && $this->rotaHoursLineApplies($link, $cell) && in_array($link['status'], ['approved', 'pending'], true);
         $direction = $mode['increase'] === null || ($link && $link['entry_type'] === $mode['deduct']) ? 'remove' : 'add';
-        $options = [];
-        if ($eligible) {
-            $people = $this->db->prepare("SELECT u.id, COALESCE(NULLIF(u.display_name, ''), u.username) AS name FROM users u
-                WHERE u.id <> ? AND u.active = 1 AND u.position <> 'Observer' ORDER BY name, u.id");
-            $people->execute([$userId]);
-            foreach ([['id' => null, 'name' => 'Company'], ...$people->fetchAll()] as $person) {
-                $debtorId = $person['id'] === null ? null : (int) $person['id'];
-                $projection = $this->balanceProjection($userId, $debtorId, true, $date, $active ? (int) $link['id'] : null);
-                $options[] = ['debtor_user_id' => $debtorId, 'name' => $person['name'], ...$projection];
-            }
-        }
         return [
             'staff_id' => $staffId, 'date' => $date, 'person_name' => $cell['display_name'],
             'kind' => $kind, 'direction' => $direction, 'can_set' => $eligible,
-            'can_deduct' => $mode['deduct'] !== null && $eligible, 'options' => $options,
+            'can_deduct' => $mode['deduct'] !== null && $eligible,
+            'options' => $eligible ? $this->rotaHoursOptions((int) $cell['user_id'], $date, $active ? [(int) $link['id']] : []) : [],
             'entry_id' => $link ? (int) $link['id'] : 0,
             'minutes' => $active ? (int) $link['minutes'] : 0,
             'debtor_user_id' => $active && $link['debtor_user_id'] !== null ? (int) $link['debtor_user_id'] : null,
@@ -824,6 +819,92 @@ final class HoursTrackerRepository
             'is_scheduled' => $active && $link['status'] === 'approved' && $date > $this->today()->format('Y-m-d'),
             'awaiting_reply' => (bool) $cell['pending_confirmation'],
         ];
+    }
+
+    public function rotaTrackedHours(int $staffId, string $date, array $actor): array
+    {
+        $this->assertRotaHoursAccess($actor);
+        $date = $this->effectiveDate($date);
+        $cell = $this->rotaHoursCell($staffId, $date);
+        $links = $this->editableRotaHoursLinks($staffId, $date, $cell);
+        $eligible = $this->canSetRotaHours($cell);
+        $lines = [];
+        $scheduled = $date > $this->today()->format('Y-m-d');
+        foreach ($links as $link) {
+            $lines[] = [
+                'entry_id' => (int) $link['id'], 'kind' => $link['kind'],
+                'direction' => $link['entry_type'] === self::ROTA_HOURS[$link['kind']]['deduct'] ? 'remove' : 'add',
+                'debtor_user_id' => $link['debtor_user_id'] === null ? null : (int) $link['debtor_user_id'],
+                'minutes' => (int) $link['minutes'], 'status' => $link['status'],
+                'is_scheduled' => $scheduled && $link['status'] === 'approved',
+            ];
+        }
+        return [
+            'staff_id' => $staffId, 'date' => $date, 'person_name' => $cell['display_name'],
+            'can_set' => $eligible, 'awaiting_reply' => (bool) $cell['pending_confirmation'],
+            'kinds' => self::rotaHoursKindsForEntry($cell), 'lines' => $lines,
+            'revision' => $this->rotaHoursRevision($cell, $links),
+            'options' => $eligible ? $this->rotaHoursOptions((int) $cell['user_id'], $date, array_keys($links), array_column($lines, 'debtor_user_id')) : [],
+        ];
+    }
+
+    /** Save the editor's complete list against the version it opened, including explicit removals. */
+    public function saveRotaTrackedHours(array $payload, array $actor): array
+    {
+        $this->assertRotaHoursAccess($actor);
+        $staffId = filter_var($payload['staff_id'] ?? null, FILTER_VALIDATE_INT);
+        $date = $this->effectiveDate($payload['date'] ?? '');
+        $revision = $payload['revision'] ?? null;
+        $lines = $payload['lines'] ?? null;
+        if (!$staffId || !is_string($revision) || !is_array($lines) || !array_is_list($lines)) {
+            throw new InvalidArgumentException('Choose a shift and its tracked hours lines.');
+        }
+        $this->db->beginTransaction();
+        try {
+            $cell = $this->rotaHoursCell($staffId, $date, lock: true);
+            $existing = $this->editableRotaHoursLinks($staffId, $date, $cell, true);
+            if ($this->rotaHoursRevision($cell, $existing) !== $revision) {
+                throw new InvalidArgumentException('The tracked hours or shift details changed. Reload the hours before saving.');
+            }
+            $kinds = self::rotaHoursKindsForEntry($cell);
+            $kept = [];
+            $changes = [];
+            foreach ($lines as $line) {
+                $kind = is_array($line) ? ($line['kind'] ?? null) : null;
+                if (!in_array($kind, $kinds, true)) {
+                    throw new InvalidArgumentException('Choose a tracked hours type that applies to this saved shift.');
+                }
+                $values = $this->rotaHoursValues($line, $kind);
+                $id = $values['entry_id'];
+                $link = $existing[$id] ?? null;
+                if ($id && (!$link || isset($kept[$id]))) {
+                    throw new InvalidArgumentException('One of the tracked hours lines has changed. Reload the hours before saving.');
+                }
+                if ($id) $kept[$id] = true;
+                if (!$this->sameRotaHoursLine($cell, $link, $values)) $changes[] = $values;
+            }
+            $removed = array_diff_key($existing, $kept);
+            if ($changes || $removed) {
+                $creditorId = $this->rotaHoursOwner($cell);
+                $debtors = array_column($changes, 'debtor_user_id');
+                if (in_array($creditorId, $debtors, true)) {
+                    throw new InvalidArgumentException('Choose the company or another colleague for each tracked hours line.');
+                }
+                $this->lockHoursPeople([$creditorId, ...$debtors]);
+                foreach ($removed as $link) {
+                    $this->cancelRotaHoursEntry($link, $staffId, $date, $actor, $this->rotaHoursLabel($link['kind']) . ' hours removed');
+                }
+                // Each changed line keeps its position and receives its own ledger entry and audit history.
+                foreach ($changes as $values) {
+                    $this->replaceRotaHoursLine($staffId, $date, $cell, $existing[$values['entry_id']] ?? null, $values, $actor);
+                }
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+        return $this->rotaTrackedHours($staffId, $date, $actor);
     }
 
     public function saveRotaDaysOwed(array $payload, array $actor): array
@@ -834,79 +915,26 @@ final class HoursTrackerRepository
     public function saveRotaHours(array $payload, array $actor, string $kind): array
     {
         $this->assertRotaHoursAccess($actor);
-        $mode = $this->rotaHoursMode($kind);
-        $label = $mode['label'];
-        $defaultDirection = $mode['increase'] === null ? 'remove' : 'add';
-        $direction = (string) ($payload['direction'] ?? $defaultDirection);
-        if (!in_array($direction, ['add', 'remove'], true)
-            || ($direction === 'add' ? $mode['increase'] === null : $mode['deduct'] === null)) {
-            throw new InvalidArgumentException('Choose an allowed Increase or Deduct action for this ' . $label . '.');
-        }
-        $credit = $direction === 'add';
-        $entryType = $credit ? $mode['increase'] : $mode['deduct'];
-        $change = $credit ? 'credit' : 'deduction';
+        $values = $this->rotaHoursValues($payload, $kind, allowZero: true);
         $staffId = filter_var($payload['staff_id'] ?? null, FILTER_VALIDATE_INT);
-        $minutes = filter_var($payload['minutes'] ?? null, FILTER_VALIDATE_INT);
-        $expectedId = filter_var($payload['entry_id'] ?? null, FILTER_VALIDATE_INT);
-        $rawDebtor = $payload['debtor_user_id'] ?? null;
-        $debtorId = $rawDebtor === null || $rawDebtor === '' ? null : filter_var($rawDebtor, FILTER_VALIDATE_INT);
-        if (!$staffId || $minutes === false || $minutes < 0 || $minutes > 1440 || $expectedId === false || $expectedId < 0
-            || $debtorId === false || ($debtorId !== null && $debtorId < 1)) {
-            throw new InvalidArgumentException('Choose a balance and between zero and 24 hours for this ' . $label . '.');
-        }
+        if (!$staffId) throw new InvalidArgumentException('Choose a rota shift.');
         $date = $this->effectiveDate($payload['date'] ?? '');
         $this->db->beginTransaction();
         try {
             $cell = $this->rotaHoursCell($staffId, $date, $kind, true);
-            $link = $this->rotaHoursLink($staffId, $date, $kind, true);
-            if (($link ? (int) $link['id'] : 0) !== $expectedId) {
-                throw new InvalidArgumentException('The ' . $label . ' ' . $change . ' changed since you opened it. Reload its hours before saving.');
+            $link = $this->rotaHoursLinks($staffId, $date, $kind, true)[0] ?? null;
+            if ((int) ($link['id'] ?? 0) !== $values['entry_id']) {
+                throw new InvalidArgumentException('The ' . $this->rotaHoursLabel($kind) . ' hours changed. Reload the hours before saving.');
             }
-            $creditorId = $cell['user_id'] === null ? null : (int) $cell['user_id'];
-            if ($minutes > 0) {
-                if ($creditorId === null || $cell['is_vacant'] || $creditorId === $debtorId) {
+            if ($values['minutes'] > 0) {
+                $creditorId = $this->rotaHoursOwner($cell);
+                if ($creditorId === $values['debtor_user_id']) {
                     throw new InvalidArgumentException('Link this rota person to an active Hub account before using their tracked hours.');
                 }
-                $this->lockPeople($creditorId, $debtorId);
-                if ($link && (int) $link['creditor_user_id'] === $creditorId
-                    && ($link['debtor_user_id'] === null ? null : (int) $link['debtor_user_id']) === $debtorId
-                    && $link['entry_type'] === $entryType && (int) $link['minutes'] === $minutes && in_array($link['status'], ['approved', 'pending'], true)) {
-                    $this->db->commit();
-                    return $this->rotaHours($staffId, $date, $actor, $kind);
-                }
+                $this->lockPeople($creditorId, $values['debtor_user_id']);
             }
-            if ($link) $this->cancelRotaHoursEntry($link, $staffId, $date, $actor,
-                $label . ($mode['increase'] !== null && $mode['deduct'] !== null ? ' hours' : ' ' . $change) . ' replaced or removed');
-            if ($minutes > 0) {
-                $approved = ($actor['position'] ?? '') === 'Administrator';
-                $insert = $this->db->prepare("INSERT INTO hub_leave_hours_entries
-                    (creditor_user_id, debtor_user_id, entry_type, minutes, occurred_on, note, status,
-                     submitted_by_user_id, reviewed_by_user_id, reviewed_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $actorId = (int) $actor['id'];
-                $insert->execute([$creditorId, $debtorId, $entryType, $minutes, $date, $label . ($credit ? ' hours increase' : ' hours deduction') . ' on rota: ' . $cell['display_name'] . ' · ' . $date,
-                    $approved ? 'approved' : 'pending', $actorId, $approved ? $actorId : null,
-                    $approved ? (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s') : null]);
-                $id = (int) $this->db->lastInsertId();
-                $this->db->prepare('INSERT INTO hub_rota_hours_deductions (staff_id, shift_date, entry_type, hours_entry_id) VALUES (?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE hours_entry_id = VALUES(hours_entry_id)')->execute([$staffId, $date, $kind, $id]);
-                if (!$approved) $this->notifyReviewers($actorId, $id);
-                $scheduled = $date > $this->today()->format('Y-m-d');
-                $awaitingReply = (bool) $cell['pending_confirmation'];
-                $effect = match (true) {
-                    !$approved => 'An Administrator must approve the ' . $change . '.' . ($awaitingReply ? ' ' . self::AWAITING_REPLY_NOTICE : ''),
-                    $awaitingReply => self::AWAITING_REPLY_NOTICE,
-                    $scheduled => 'The ' . $change . ' will apply on that date.',
-                    default => 'The tracked balance has been ' . ($credit ? 'increased.' : 'reduced.'),
-                };
-                foreach (array_unique(array_filter([$creditorId, $debtorId])) as $personId) {
-                    if ($personId !== $actorId) $this->notifications->create($personId, 'leave', $label . ($approved ? ' hours recorded' : ' hours awaiting approval'),
-                        $cell['display_name'] . ': ' . intdiv($minutes, 60) . 'h ' . ($minutes % 60) . 'm for ' . $label . ' on ' . $date . '. '
-                        . $effect,
-                        '/leave?hours=1', $actorId);
-                }
-                $this->auditRotaHours($staffId, $date, $actor, $credit ? 'rota_hours_credited' : 'rota_hours_deducted',
-                    $cell['display_name'] . ' ' . $label . ': ' . $minutes . ' minutes ' . ($approved ? 'approved' : 'submitted for approval'));
+            if (!$this->sameRotaHoursLine($cell, $link, $values)) {
+                $this->replaceRotaHoursLine($staffId, $date, $cell, $link, $values, $actor);
             }
             $this->db->commit();
         } catch (Throwable $error) {
@@ -914,6 +942,89 @@ final class HoursTrackerRepository
             throw $error;
         }
         return $this->rotaHours($staffId, $date, $actor, $kind);
+    }
+
+    private function rotaHoursValues(array $payload, string $kind, bool $allowZero = false): array
+    {
+        $mode = $this->rotaHoursMode($kind);
+        $direction = $payload['direction'] ?? ($mode['increase'] === null ? 'remove' : 'add');
+        $entryType = match ($direction) {
+            'add' => $mode['increase'],
+            'remove' => $mode['deduct'],
+            default => null,
+        };
+        if ($entryType === null) {
+            throw new InvalidArgumentException('Choose an allowed Increase or Deduct action for this ' . $mode['label'] . '.');
+        }
+        $minutes = filter_var($payload['minutes'] ?? null, FILTER_VALIDATE_INT);
+        $id = filter_var($payload['entry_id'] ?? null, FILTER_VALIDATE_INT);
+        $debtor = $payload['debtor_user_id'] ?? null;
+        $debtorId = $debtor === null || $debtor === '' ? null : filter_var($debtor, FILTER_VALIDATE_INT);
+        if ($minutes === false || $minutes < ($allowZero ? 0 : 1) || $minutes > 1440 || $id === false || $id < 0
+            || $debtorId === false || ($debtorId !== null && $debtorId < 1)) {
+            throw new InvalidArgumentException('Choose a balance and a valid amount of up to 24 hours for this ' . $mode['label'] . ' line.');
+        }
+        return ['kind' => $kind, 'entry_id' => $id, 'entry_type' => $entryType, 'direction' => $direction,
+            'minutes' => $minutes, 'debtor_user_id' => $debtorId];
+    }
+
+    private function sameRotaHoursLine(array $cell, ?array $link, array $values): bool
+    {
+        return $link && in_array($link['status'], ['approved', 'pending'], true)
+            && (int) $link['creditor_user_id'] === (int) $cell['user_id']
+            && ($link['debtor_user_id'] === null ? null : (int) $link['debtor_user_id']) === $values['debtor_user_id']
+            && $link['kind'] === $values['kind'] && $link['entry_type'] === $values['entry_type']
+            && (int) $link['minutes'] === $values['minutes'];
+    }
+
+    private function replaceRotaHoursLine(int $staffId, string $date, array $cell, ?array $link, array $values, array $actor): void
+    {
+        if ($link) {
+            $this->cancelRotaHoursEntry($link, $staffId, $date, $actor, $this->rotaHoursLabel($link['kind']) . ' hours replaced or removed');
+        }
+        $minutes = $values['minutes'];
+        if ($minutes === 0) return;
+        $kind = $values['kind'];
+        $label = $this->rotaHoursLabel($kind);
+        $credit = $values['direction'] === 'add';
+        $change = $credit ? 'credit' : 'deduction';
+        $creditorId = (int) $cell['user_id'];
+        $debtorId = $values['debtor_user_id'];
+        $approved = ($actor['position'] ?? '') === 'Administrator';
+        $actorId = (int) $actor['id'];
+        $this->db->prepare('INSERT INTO hub_leave_hours_entries
+            (creditor_user_id, debtor_user_id, entry_type, minutes, occurred_on, note, status,
+             submitted_by_user_id, reviewed_by_user_id, reviewed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([
+                $creditorId, $debtorId, $values['entry_type'], $minutes, $date,
+                $label . ($credit ? ' hours increase' : ' hours deduction') . ' on rota: ' . $cell['display_name'] . ' · ' . $date,
+                $approved ? 'approved' : 'pending', $actorId, $approved ? $actorId : null,
+                $approved ? (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s') : null,
+            ]);
+        $id = (int) $this->db->lastInsertId();
+        if ($link) {
+            $this->db->prepare('UPDATE hub_rota_hours_deductions SET entry_type = ?, hours_entry_id = ? WHERE id = ?')
+                ->execute([$kind, $id, $link['link_id']]);
+        } else {
+            $this->db->prepare('INSERT INTO hub_rota_hours_deductions (staff_id, shift_date, entry_type, hours_entry_id) VALUES (?, ?, ?, ?)')
+                ->execute([$staffId, $date, $kind, $id]);
+        }
+        if (!$approved) $this->notifyReviewers($actorId, $id);
+        $scheduled = $date > $this->today()->format('Y-m-d');
+        $awaitingReply = (bool) $cell['pending_confirmation'];
+        $effect = match (true) {
+            !$approved => 'An Administrator must approve the ' . $change . '.' . ($awaitingReply ? ' ' . self::AWAITING_REPLY_NOTICE : ''),
+            $awaitingReply => self::AWAITING_REPLY_NOTICE,
+            $scheduled => 'The ' . $change . ' will apply on that date.',
+            default => 'The tracked balance has been ' . ($credit ? 'increased.' : 'reduced.'),
+        };
+        foreach (array_unique(array_filter([$creditorId, $debtorId])) as $personId) {
+            if ($personId !== $actorId) $this->notifications->create($personId, 'leave', $label . ($approved ? ' hours recorded' : ' hours awaiting approval'),
+                $cell['display_name'] . ': ' . intdiv($minutes, 60) . 'h ' . ($minutes % 60) . 'm for ' . $label . ' on ' . $date . '. ' . $effect,
+                '/leave?hours=1', $actorId);
+        }
+        $this->auditRotaHours($staffId, $date, $actor, $credit ? 'rota_hours_credited' : 'rota_hours_deducted',
+            $cell['display_name'] . ' ' . $label . ': ' . $minutes . ' minutes ' . ($approved ? 'approved' : 'submitted for approval'));
     }
 
     /** Cancels incompatible hours and publishes changes to retained hours within the cell transaction. */
@@ -925,11 +1036,10 @@ final class HoursTrackerRepository
         $previousFlag = $lock->fetchColumn();
         $replyChanged = $pendingConfirmation !== null && $previousFlag !== false && (bool) $previousFlag !== $pendingConfirmation;
         $changed = false;
-        foreach (array_keys(self::ROTA_HOURS) as $kind) {
+        foreach ($this->rotaHoursLinks($staffId, $date, lock: true) as $link) {
+            $kind = $link['kind'];
             $keep = in_array($kind, $keepKinds, true);
             if ($keep && !$replyChanged) continue;
-            $link = $this->rotaHoursLink($staffId, $date, $kind, true);
-            if (!$link || !in_array($link['status'], ['approved', 'pending'], true)) continue;
             if (($actor['position'] ?? '') === 'Observer') {
                 throw new InvalidArgumentException('This shift has linked tracked hours. Ask an authorised rota editor to change it.');
             }
@@ -996,13 +1106,13 @@ final class HoursTrackerRepository
             : 're.' . $mode['flag'] . ' = 1';
     }
 
-    private function rotaHoursCell(int $staffId, string $date, string $kind, bool $lock = false): array
+    private function rotaHoursCell(int $staffId, string $date, ?string $kind = null, bool $lock = false): array
     {
-        // Saves lock participants in ID order via lockPeople(); do not acquire
-        // an extra account-row lock here ahead of that shared ordering.
+        // Save operations lock participants together in ID order after loading the shift.
         $accountFields = $lock ? '' : ', owner.active AS account_active, owner.position AS account_position';
         $accountJoin = $lock ? '' : 'LEFT JOIN users owner ON owner.id = rsa.user_id';
-        $statement = $this->db->prepare("SELECT rsa.user_id, rsa.display_name, rsa.is_vacant, re.pending_confirmation$accountFields
+        $statement = $this->db->prepare("SELECT rsa.user_id, rsa.display_name, rsa.is_vacant, re.pending_confirmation,
+            re.id AS shift_id, st.code AS type_code, re.extra_duty, re.shift_swap, re.pattern_changed$accountFields
             FROM rota_entries re JOIN rota_shift_types st ON st.id = re.shift_type_id
             JOIN rota_staff rs ON rs.id = re.staff_id AND rs.active = 1
             JOIN rota_staff_assignments rsa ON rsa.id = (
@@ -1011,20 +1121,77 @@ final class HoursTrackerRepository
                   AND (current_assignment.ends_on IS NULL OR current_assignment.ends_on >= re.shift_date)
                 ORDER BY current_assignment.starts_on DESC, current_assignment.id DESC LIMIT 1)
             $accountJoin
-            WHERE re.staff_id = ? AND re.shift_date = ? AND " . $this->rotaHoursPredicate($kind) . ($lock ? ' FOR UPDATE' : ''));
+            WHERE re.staff_id = ? AND re.shift_date = ?" . ($lock ? ' FOR UPDATE' : ''));
         $statement->execute([$staffId, $date]);
         $row = $statement->fetch();
-        if (!$row) throw new InvalidArgumentException('Set and save ' . $this->rotaHoursLabel($kind) . ' on this rota cell before choosing its hours.');
+        if (!$row || ($kind !== null && !in_array($kind, self::rotaHoursKindsForEntry($row), true))) {
+            throw new InvalidArgumentException($kind === null ? 'Save this rota shift before setting its tracked hours.'
+                : 'Set and save ' . $this->rotaHoursLabel($kind) . ' on this rota cell before choosing its hours.');
+        }
         return $row;
     }
 
-    private function rotaHoursLink(int $staffId, string $date, string $kind, bool $lock = false): ?array
+    private function rotaHoursOwner(array $cell): int
     {
-        $statement = $this->db->prepare('SELECT h.* FROM hub_rota_hours_deductions link
-            JOIN hub_leave_hours_entries h ON h.id = link.hours_entry_id WHERE link.staff_id = ? AND link.shift_date = ? AND link.entry_type = ?'
-            . ($lock ? ' FOR UPDATE' : ''));
-        $statement->execute([$staffId, $date, $kind]);
-        return $statement->fetch() ?: null;
+        if ($cell['user_id'] === null || $cell['is_vacant']) {
+            throw new InvalidArgumentException('Link this rota person to an active Hub account before using their tracked hours.');
+        }
+        return (int) $cell['user_id'];
+    }
+
+    private function canSetRotaHours(array $cell): bool
+    {
+        return $cell['user_id'] !== null && !$cell['is_vacant'] && !empty($cell['account_active']) && $cell['account_position'] !== 'Observer';
+    }
+
+    private function rotaHoursLinks(int $staffId, string $date, ?string $kind = null, bool $lock = false): array
+    {
+        // The older per-type editor reads one line. Prefer a current entry when there are several.
+        $filter = $kind === null ? " AND h.status IN ('approved', 'pending') ORDER BY link.id"
+            : " AND link.entry_type = ? ORDER BY CASE WHEN h.status IN ('approved', 'pending') THEN 0 ELSE 1 END, link.id DESC LIMIT 1";
+        $statement = $this->db->prepare('SELECT h.*, link.id AS link_id, link.entry_type AS kind FROM hub_rota_hours_deductions link
+            JOIN hub_leave_hours_entries h ON h.id = link.hours_entry_id WHERE link.staff_id = ? AND link.shift_date = ?'
+            . $filter . ($lock ? ' FOR UPDATE' : ''));
+        $statement->execute($kind === null ? [$staffId, $date] : [$staffId, $date, $kind]);
+        return $statement->fetchAll();
+    }
+
+    private function rotaHoursLineApplies(array $link, array $cell): bool
+    {
+        return in_array($link['kind'], self::rotaHoursKindsForEntry($cell), true)
+            && in_array($link['entry_type'], [self::ROTA_HOURS[$link['kind']]['increase'], self::ROTA_HOURS[$link['kind']]['deduct']], true)
+            && !$cell['is_vacant'] && $cell['user_id'] !== null && (int) $link['creditor_user_id'] === (int) $cell['user_id'];
+    }
+
+    private function editableRotaHoursLinks(int $staffId, string $date, array $cell, bool $lock = false): array
+    {
+        $links = array_filter($this->rotaHoursLinks($staffId, $date, lock: $lock), fn (array $link): bool => $this->rotaHoursLineApplies($link, $cell));
+        return array_column($links, null, 'id');
+    }
+
+    private function rotaHoursRevision(array $cell, array $links): string
+    {
+        return hash('sha256', json_encode([
+            (int) $cell['shift_id'], (int) $cell['user_id'], (bool) $cell['is_vacant'], (bool) $cell['pending_confirmation'],
+            $cell['type_code'], self::rotaHoursKindsForEntry($cell), array_keys($links), array_column($links, 'status'),
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private function rotaHoursOptions(int $userId, string $date, array $excludeIds, array $existingDebtors = []): array
+    {
+        $active = "u.active = 1 AND u.position <> 'Observer'";
+        $existingDebtors = array_values(array_unique(array_filter($existingDebtors)));
+        $existing = $existingDebtors ? ' OR u.id IN (' . implode(',', array_fill(0, count($existingDebtors), '?')) . ')' : '';
+        $people = $this->db->prepare("SELECT u.id, COALESCE(NULLIF(u.display_name, ''), u.username) AS name,
+            ($active) AS selectable FROM users u WHERE u.id <> ? AND ($active$existing) ORDER BY name, u.id");
+        $people->execute([$userId, ...$existingDebtors]);
+        $options = [];
+        foreach ([['id' => null, 'name' => 'Company', 'selectable' => true], ...$people->fetchAll()] as $person) {
+            $debtorId = $person['id'] === null ? null : (int) $person['id'];
+            $options[] = ['debtor_user_id' => $debtorId, 'name' => $person['name'], 'selectable' => (bool) $person['selectable'],
+                ...$this->balanceProjection($userId, $debtorId, true, $date, $excludeIds)];
+        }
+        return $options;
     }
 
     private function validRotaHoursSql(): string

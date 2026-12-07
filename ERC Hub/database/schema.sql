@@ -617,7 +617,7 @@ SELECT
     END,
     '1900-01-01'
 FROM rota_staff rs
-WHERE rs.merged_into_staff_id IS NULL AND NOT EXISTS (
+WHERE rs.is_temporary = 0 AND rs.merged_into_staff_id IS NULL AND NOT EXISTS (
     SELECT 1 FROM rota_staff_assignments rsa WHERE rsa.staff_id = rs.id
 );
 
@@ -1156,11 +1156,13 @@ CREATE TABLE IF NOT EXISTS hub_leave_hours_cancellations (
 -- The link type identifies the shift/modifier; its ledger entry records direction.
 -- The original link table name is retained to preserve existing DO history.
 CREATE TABLE IF NOT EXISTS hub_rota_hours_deductions (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     staff_id BIGINT UNSIGNED NOT NULL,
     shift_date DATE NOT NULL,
     entry_type VARCHAR(16) NOT NULL DEFAULT 'rota_do',
     hours_entry_id BIGINT UNSIGNED NOT NULL,
-    PRIMARY KEY (staff_id, shift_date, entry_type),
+    PRIMARY KEY (id),
+    KEY idx_hub_rota_hours_cell (staff_id, shift_date, entry_type),
     UNIQUE KEY uq_hub_rota_hours_entry (hours_entry_id),
     CONSTRAINT fk_hub_rota_hours_staff FOREIGN KEY (staff_id) REFERENCES rota_staff(id) ON DELETE RESTRICT,
     CONSTRAINT fk_hub_rota_hours_entry FOREIGN KEY (hours_entry_id) REFERENCES hub_leave_hours_entries(id) ON DELETE RESTRICT
@@ -1170,8 +1172,10 @@ ALTER TABLE hub_rota_hours_deductions
     ADD COLUMN IF NOT EXISTS entry_type VARCHAR(16) NOT NULL DEFAULT 'rota_do' AFTER shift_date;
 SET @erc_rota_hours_key_sql = IF(EXISTS(
     SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
-      AND TABLE_NAME = 'hub_rota_hours_deductions' AND INDEX_NAME = 'PRIMARY' AND COLUMN_NAME = 'entry_type'
-), 'SELECT 1', 'ALTER TABLE hub_rota_hours_deductions DROP PRIMARY KEY, ADD PRIMARY KEY (staff_id, shift_date, entry_type)');
+      AND TABLE_NAME = 'hub_rota_hours_deductions' AND INDEX_NAME = 'PRIMARY' AND COLUMN_NAME = 'id'
+), 'SELECT 1', 'ALTER TABLE hub_rota_hours_deductions DROP PRIMARY KEY,
+    ADD COLUMN id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT FIRST, ADD PRIMARY KEY (id),
+    ADD KEY idx_hub_rota_hours_cell (staff_id, shift_date, entry_type)');
 PREPARE erc_rota_hours_key_upgrade FROM @erc_rota_hours_key_sql;
 EXECUTE erc_rota_hours_key_upgrade;
 DEALLOCATE PREPARE erc_rota_hours_key_upgrade;
@@ -3255,6 +3259,7 @@ DEALLOCATE PREPARE erc_dossier_type_upgrade;
 ALTER TABLE hub_dossier_entries
     ADD COLUMN IF NOT EXISTS parent_id BIGINT UNSIGNED NULL AFTER id,
     ADD COLUMN IF NOT EXISTS is_tab TINYINT(1) NOT NULL DEFAULT 1 AFTER parent_id,
+    ADD COLUMN IF NOT EXISTS is_dossier TINYINT(1) NOT NULL DEFAULT 0 AFTER is_tab,
     ADD INDEX IF NOT EXISTS idx_dossier_parent_title (parent_id, archived_at, title, id);
 
 SET @erc_dossier_type_fk_sql = IF(EXISTS(

@@ -133,8 +133,9 @@
   async function api(path, options = {}) {
     const method = String(options.method || 'GET').toUpperCase();
     const replySeen = method === 'POST' && /^\/api\/notices\/[1-9]\d*\/replies\/seen$/.test(path);
+    const personalRotaResize = method === 'POST' && path === '/api/rota/day-note-rows/height';
     if (body.dataset.observerReadonly === '1' && method !== 'GET' && method !== 'HEAD'
-        && path !== '/api/session/activity' && !replySeen) {
+        && path !== '/api/session/activity' && !replySeen && !personalRotaResize) {
       throw new Error('Your Observer access to this module is read-only.');
     }
     const request = {

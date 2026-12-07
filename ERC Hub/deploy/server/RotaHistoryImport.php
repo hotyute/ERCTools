@@ -152,7 +152,7 @@ final class RotaHistoryImport
             'SELECT * FROM rota_shift_types ORDER BY id','SELECT * FROM rota_private_notes ORDER BY id',
             'SELECT * FROM rota_private_note_replies ORDER BY id','SELECT * FROM rota_private_note_reads ORDER BY note_id,user_id',
             'SELECT * FROM rota_supplementary_day_notes ORDER BY row_id,shift_date','SELECT * FROM hub_leave_rota_changes ORDER BY id',
-            'SELECT * FROM hub_leave_hours_entries ORDER BY id','SELECT * FROM hub_rota_hours_deductions ORDER BY staff_id,shift_date,entry_type',
+            'SELECT * FROM hub_leave_hours_entries ORDER BY id','SELECT * FROM hub_rota_hours_deductions ORDER BY staff_id,shift_date,entry_type,hours_entry_id',
             'SELECT * FROM hub_rota_sick_leave ORDER BY staff_id,shift_date','SELECT * FROM hub_leave_entitlements ORDER BY user_id,leave_year',
             'SELECT * FROM hub_leave_balance_audit ORDER BY id','SELECT * FROM hub_leave_hours_cancellations ORDER BY hours_entry_id',
             'SELECT * FROM hub_notifications ORDER BY id'];

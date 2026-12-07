@@ -182,6 +182,13 @@ final class NotificationRepository
         return $ids === [] ? 0 : $this->markRead($userId, $ids);
     }
 
+    public function deleteNoticeReplyAlert(int $userId, string $link): void
+    {
+        $statement = $this->db->prepare("DELETE FROM hub_notifications WHERE user_id = ? AND type = 'notice_reply' AND link_url = ?");
+        $statement->execute([$userId, $link]);
+        if ($statement->rowCount() > 0) $this->touchUser($userId);
+    }
+
     public function markRead(int $userId, array $ids = [], bool $all = false): int
     {
         if ($all) {

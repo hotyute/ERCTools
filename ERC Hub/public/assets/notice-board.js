@@ -54,6 +54,25 @@
   let replySeenFrame = 0;
   let replySeenTimer = 0;
   const replySeenResize = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleReplySeen) : null;
+  const replyReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const replyPulses = new Map();
+  const replyPulseObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!replyPulses.has(target)) continue;
+      const animation = replyPulses.get(target);
+      if (!isIntersecting) {
+        animation?.cancel();
+        replyPulses.set(target, null);
+      } else if (!animation) {
+        replyPulses.set(target, target.animate?.([
+          { backgroundColor: '#e6f6f0', boxShadow: '0 0 0 0 rgb(13 141 116 / 0%)' },
+          { backgroundColor: '#bfe9dc', boxShadow: '0 0 0 2px rgb(13 141 116 / 40%)', offset: .25 },
+          { backgroundColor: '#e6f6f0', boxShadow: '0 0 0 5px rgb(13 141 116 / 0%)', offset: .65 },
+          { backgroundColor: '#e6f6f0', boxShadow: '0 0 0 0 rgb(13 141 116 / 0%)' },
+        ], { id: 'notice-reply-pulse', duration: 1800, iterations: Infinity, easing: 'ease-in-out' }));
+      }
+    }
+  }) : null;
   const authorLinkDialog = document.querySelector('[data-notice-author-link-dialog]');
   const authorLinkForm = authorLinkDialog?.querySelector('[data-notice-author-link-form]');
   const importedAuthorLabel = authorLinkDialog?.querySelector('[data-imported-author-label]');
@@ -142,7 +161,6 @@
   let lastValidEditorHtml = '';
   let editorLimitNotified = false;
   let activeReplyNoticeId = 0;
-  let activeReplyButton = null;
   const statFilters = {
     pinned: { active: false, label: 'Pinned', description: 'pinned notices', emptyTitle: 'No matching pinned notices',
       matches: (card) => card.classList.contains('pinned') },
@@ -571,6 +589,11 @@
       byId.clear();
       [...(state.notices || []), ...(state.sticky_notices || [])]
         .forEach((notice) => byId.set(Number(notice.id), notice));
+      // An open discussion can update its buttons before the board is refreshed.
+      root.querySelectorAll('[data-notice-replies]').forEach((summary) => {
+        const notice = byId.get(Number(summary.dataset.noticeReplies));
+        if (notice) renderReplySummary(summary, notice.reply_count, notice.unread_reply_count);
+      });
       people = Array.isArray(state.people) ? state.people : [];
       syncTaxonomyOptions();
     } catch { /* The rendered board still works without its optional state cache. */ }
@@ -590,6 +613,7 @@
     updateStatFilters();
     updateFavouritesFilter();
     filterNotices();
+    syncReplyPulses();
     refreshOpenReplies();
   });
   root.addEventListener('erc:live-revision', refreshOpenReplies);
@@ -721,6 +745,8 @@
   updateStatFilters();
   updateFavouritesFilter();
   filterNotices();
+  syncReplyPulses();
+  replyReducedMotion.addEventListener('change', syncReplyPulses);
   root.addEventListener('erc:notice-view-changed', filterNotices);
 
   function chosenAudienceIds() {
@@ -1578,21 +1604,49 @@
     return (words.length > 1 ? `${words[0][0]}${words.at(-1)[0]}` : String(words[0] || '—').slice(0, 2)).toUpperCase();
   }
 
-  function updateReplySummary(button, count) {
-    if (!button) return;
+  function syncReplyPulses() {
+    if (!replyPulseObserver) return;
+    const unread = replyReducedMotion.matches ? new Set()
+      : new Set(root.querySelectorAll('[data-notice-replies][data-unread-replies]:not([data-live-exiting] *)'));
+    for (const [button, animation] of replyPulses) {
+      if (unread.has(button)) continue;
+      animation?.cancel();
+      replyPulseObserver.unobserve(button);
+      replyPulses.delete(button);
+    }
+    for (const button of unread) {
+      if (replyPulses.has(button)) continue;
+      replyPulses.set(button, null);
+      replyPulseObserver.observe(button);
+    }
+  }
+
+  function isUnseenReply(reply) {
+    return reply.seen_by_viewer === false && !reply.is_viewer;
+  }
+
+  function renderReplySummary(summary, count, unreadCount = 0) {
     const replyCount = Math.max(0, Number(count || 0));
-    const card = button.closest('[data-notice-card]');
-    const summaries = card?.querySelectorAll('[data-notice-replies]') || [button];
-    summaries.forEach((summary) => {
-      summary.dataset.replyCount = String(replyCount);
-      const label = summary.querySelector('strong');
-      if (label) label.textContent = summary.classList.contains('notice-classic-reply')
-        ? String(replyCount) : `${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`;
-      const canReply = summary.dataset.canReply === '1';
-      summary.setAttribute('aria-label', `${canReply ? 'Open discussion and reply' : 'View discussion'}: ${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`);
-    });
-    const notice = byId.get(Number(button.dataset.noticeReplies));
-    if (notice) notice.reply_count = replyCount;
+    const replyLabel = `${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`;
+    const unreadLabel = unreadCount ? `, ${unreadCount} unread` : '';
+    summary.dataset.replyCount = String(replyCount);
+    if (unreadCount) summary.dataset.unreadReplies = String(unreadCount);
+    else delete summary.dataset.unreadReplies;
+    const label = summary.querySelector('strong');
+    const visibleText = summary.classList.contains('notice-classic-reply') ? String(replyCount) : replyLabel;
+    if (label && label.textContent !== visibleText) label.textContent = visibleText;
+    const canReply = summary.dataset.canReply === '1';
+    summary.setAttribute('aria-label', `${canReply ? 'Open discussion and reply' : 'View discussion'}: ${replyLabel}${unreadLabel}`);
+  }
+
+  function updateReplySummary(noticeId, count, unreadCount) {
+    root.querySelectorAll(`[data-notice-replies="${noticeId}"]`).forEach((summary) => renderReplySummary(summary, count, unreadCount));
+    const notice = byId.get(noticeId);
+    if (notice) {
+      notice.reply_count = count;
+      notice.unread_reply_count = unreadCount;
+    }
+    syncReplyPulses();
   }
 
   function syncReplyComposer({ animate = false } = {}) {
@@ -1611,8 +1665,9 @@
       if (replyCharacters) replyCharacters.textContent = String(replyForm.elements.reply.value.length);
       repliesBody.querySelectorAll('[data-notice-reply-id]').forEach((row) => {
         row.classList.toggle('is-editing', Number(row.dataset.noticeReplyId) === editingReplyId);
-        const edit = row.querySelector('[data-notice-reply-edit]');
-        if (edit) edit.disabled = replySubmitting || editing;
+        row.querySelectorAll('[data-notice-reply-edit], [data-notice-reply-delete]').forEach((button) => {
+          button.disabled = replySubmitting || editing;
+        });
       });
     };
     if (replySize) replySize.change(update, { animate });
@@ -1704,6 +1759,7 @@
       await noticeApi(`/api/notices/${session.noticeId}/replies/seen`, { method: 'POST', body: { ids } });
       ids.forEach((id) => session.sent.add(id));
       if (session === replySeenSession) refreshOpenReplies();
+      else void window.ERCHubLive?.refresh();
     } catch (error) {
       if (error.status >= 400 && error.status < 500) ids.forEach((id) => session.sent.add(id));
       else session.retryAt = performance.now() + 3000;
@@ -1741,14 +1797,20 @@
       }
       header.append(author, detail);
       if (reply.can_edit && repliesDialog.dataset.noticeRepliesReadonly !== '1') {
+        const actions = element('span', 'notice-reply-row-actions');
         const edit = element('button', 'button ghost small notice-reply-edit', 'Edit');
         edit.type = 'button';
         edit.dataset.noticeReplyEdit = String(reply.id);
         edit.setAttribute('aria-label', 'Edit your reply');
-        header.append(edit);
+        const remove = element('button', 'button ghost small danger-text', 'Delete');
+        remove.type = 'button';
+        remove.dataset.noticeReplyDelete = String(reply.id);
+        remove.setAttribute('aria-label', 'Delete your reply');
+        actions.append(edit, remove);
+        header.append(actions);
       }
       const body = element('p', '', reply.body || '');
-      if (reply.seen_by_viewer === false && !reply.is_viewer) body.dataset.noticeReplyUnseen = String(reply.id);
+      if (isUnseenReply(reply)) body.dataset.noticeReplyUnseen = String(reply.id);
       if (linkPreviewsEnabled) {
         window.ERCHubLinkPreviews.linkifyPlainText(body, reply.body || '', 'notice-auto-link');
       }
@@ -1799,7 +1861,7 @@
           : 'Only the author and people selected as required readers can reply to this notice.';
       }
     }
-    updateReplySummary(activeReplyButton, data.reply_count ?? items.length);
+    updateReplySummary(activeReplyNoticeId, data.reply_count ?? items.length, items.filter(isUnseenReply).length);
     syncReplyComposer();
     if (replySeenSession) {
       replySeenSession.targets = [...repliesBody.querySelectorAll('[data-notice-reply-unseen]')]
@@ -1836,10 +1898,48 @@
     else void refreshReplies({ silent: true });
   }
 
+  function finishReplySubmission() {
+    replySubmitting = false;
+    syncReplyComposer();
+    if (replyRefreshQueued) {
+      replyRefreshQueued = false;
+      refreshOpenReplies();
+    }
+  }
+
+  async function deleteNoticeReply(replyId, button) {
+    const noticeId = activeReplyNoticeId;
+    replySubmitting = true;
+    syncReplyComposer();
+    try {
+      const confirmed = await hub.confirm({
+        title: 'Delete this reply?',
+        message: 'Your reply will be permanently removed from the discussion.',
+        confirmLabel: 'Delete reply',
+        danger: true,
+      });
+      if (!confirmed || activeReplyNoticeId !== noticeId || !repliesDialog.open) return;
+      replyRequestRevision++;
+      const { data } = await noticeApi(`/api/notices/${noticeId}/replies/${replyId}`, { method: 'DELETE' });
+      replyRequestRevision++;
+      if (activeReplyNoticeId === noticeId && repliesDialog.open) renderReplies(data);
+      else void window.ERCHubLive?.refresh();
+      hub.toast('Reply deleted');
+    } catch (error) {
+      hub.toast('Reply not deleted', error.message, 'error', 5000);
+    } finally {
+      finishReplySubmission();
+      if (activeReplyNoticeId === noticeId && repliesDialog.open) {
+        const focusTarget = button.isConnected ? button : replyComposer.hidden
+          ? repliesDialog.querySelector('[data-dialog-close]') : replyForm.elements.reply;
+        focusTarget?.focus({ preventScroll: true });
+      }
+    }
+  }
+
   async function openReplies(id, button, { targetReplyId = '', highlightReply = false } = {}) {
     if (!repliesDialog || !repliesBody) return;
     activeReplyNoticeId = id;
-    activeReplyButton = button;
     editingReplyId = 0;
     editingReplyOriginal = '';
     replyNewDraft = '';
@@ -1870,10 +1970,14 @@
     if (replyCharacters) replyCharacters.textContent = String(replyForm.elements.reply.value.length);
   });
   repliesBody?.addEventListener('click', (event) => {
-    const edit = event.target.closest('[data-notice-reply-edit]');
-    if (!edit || replySubmitting || editingReplyId || repliesDialog.dataset.noticeRepliesReadonly === '1') return;
-    const reply = replyItems.get(Number(edit.dataset.noticeReplyEdit));
+    const button = event.target.closest('[data-notice-reply-edit], [data-notice-reply-delete]');
+    if (!button || replySubmitting || editingReplyId || repliesDialog.dataset.noticeRepliesReadonly === '1') return;
+    const reply = replyItems.get(Number(button.dataset.noticeReplyDelete || button.dataset.noticeReplyEdit));
     if (!reply?.can_edit) return;
+    if (button.hasAttribute('data-notice-reply-delete')) {
+      void deleteNoticeReply(reply.id, button);
+      return;
+    }
     replyNewDraft = replyForm.elements.reply.value;
     editingReplyId = Number(reply.id);
     editingReplyOriginal = String(reply.body || '');
@@ -1911,9 +2015,7 @@
     } catch (error) {
       hub.toast(editId ? 'Reply not updated' : 'Reply not posted', error.message, 'error', 5000);
     } finally {
-      replySubmitting = false;
-      syncReplyComposer();
-      if (replyRefreshQueued) { replyRefreshQueued = false; refreshOpenReplies(); }
+      finishReplySubmission();
     }
   });
 
@@ -1924,7 +2026,6 @@
     replySize?.cancel();
     stopReplySeenTracking();
     activeReplyNoticeId = 0;
-    activeReplyButton = null;
   });
   repliesBody?.addEventListener('scroll', scheduleReplySeen, { passive: true });
   document.addEventListener('visibilitychange', () => {

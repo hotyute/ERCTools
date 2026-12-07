@@ -33,7 +33,10 @@
         <div class="input-wrap"><input id="username" name="username" type="text" value="<?= e($username ?? '') ?>" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></div>
         <label for="password">Password</label>
         <div class="input-wrap"><input id="password" name="password" type="password" autocomplete="current-password" required><button type="button" data-toggle-password aria-label="Show password">Show</button></div>
-        <button class="button primary login-submit" type="submit"><span>Sign in</span><b>→</b></button>
+        <button class="button primary login-submit" type="submit">
+          <span class="login-submit-label">Sign in</span>
+          <span class="login-submit-icon" aria-hidden="true"><?= \ERCHub\HubIcon::svg('arrow-right') ?></span>
+        </button>
       </form>
       <p class="login-help">Having trouble signing in? Ask the Office Manager to check that your account is active.</p>
     </div>

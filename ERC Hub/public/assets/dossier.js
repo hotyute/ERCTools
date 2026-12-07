@@ -1,15 +1,21 @@
 (() => {
   const root = document.querySelector('[data-dossier]');
-  if (!root) return;
-
   const hub = window.ERCHub;
+  if (!root || !hub) return;
+
+  let workspace = root.querySelector('[data-dossier-workspace]');
+  let navigation;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const reader = root.querySelector('[data-dossier-reader]');
+  const readerSheet = reader.querySelector('[data-dossier-reader-sheet]');
+  const readerContent = reader.querySelector('[data-dossier-reader-content]');
+  const readerError = reader.querySelector('[data-dossier-reader-error]');
   const dialog = root.querySelector('[data-dossier-dialog]');
   const form = dialog?.querySelector('[data-dossier-form]');
   const typeDialog = root.querySelector('[data-dossier-type-dialog]');
   const typeForm = typeDialog?.querySelector('[data-dossier-type-form]');
   const typeList = typeForm?.querySelector('[data-dossier-type-list]');
   const typeEditor = typeForm?.querySelector('[data-dossier-type-editor]');
-  const pageError = root.querySelector('[data-dossier-error]');
   const typeData = root.querySelector('[data-dossier-type-data]');
   const types = typeData ? JSON.parse(typeData.textContent) : {};
   const inputFields = form?.querySelector('[data-dossier-custom-fields]');
@@ -17,44 +23,204 @@
   const fieldList = typeForm?.querySelector('[data-dossier-field-list]');
   let editing = null;
   let editingType = null;
+  let editorKind = 'paper';
   let answers = {};
+  let paperSource = null;
+  let readerAnimation = null;
+
+  function shelfUrl() {
+    return new URL(root.dataset.url, window.location.href);
+  }
 
   function fileUrl(id) {
-    const url = new URL(root.dataset.url, window.location.href);
+    const url = shelfUrl();
     if (id) url.searchParams.set('parent', id);
+    else url.searchParams.set('view', 'general');
     return url;
   }
 
-  for (const activeTab of root.querySelectorAll('[data-dossier-file-tabs] [aria-current="page"], .dossier-tabs [aria-current="page"]')) {
-    const tabs = activeTab.parentElement;
-    const left = activeTab.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
-    if (left + activeTab.offsetWidth > tabs.clientWidth) tabs.scrollLeft = left - 8;
+  function entryKind(entry) {
+    if (Number(entry.is_dossier)) return 'dossier';
+    return Number(entry.is_file) ? 'tab' : 'paper';
   }
+
+  function revealCurrentTab() {
+    const tab = workspace.querySelector('[data-dossier-tab-rail] [aria-current]');
+    if (!tab) return;
+    const rail = tab.parentElement;
+    const right = tab.getBoundingClientRect().right - rail.getBoundingClientRect().right;
+    if (right > 0) rail.scrollLeft += right + 8;
+  }
+  revealCurrentTab();
 
   function showError(target, message = '') {
     target.textContent = message;
     target.hidden = message === '';
   }
 
+  async function openFolder(destination, { history = 'push', filedId = null } = {}) {
+    navigation?.abort();
+    const request = new AbortController();
+    navigation = request;
+    workspace.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch(destination, { cache: 'no-store', signal: request.signal });
+      const parsed = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const next = parsed.querySelector('[data-dossier-workspace]');
+      if (request.signal.aborted) return false;
+      if (!response.ok || response.redirected || !next) throw new Error('Could not load the Dossier.');
+
+      hub.closeDialog(reader);
+      workspace.replaceWith(next);
+      workspace = next;
+      if (history === 'push' && destination.href !== window.location.href) window.history.pushState(null, '', destination);
+      if (history === 'replace') window.history.replaceState(null, '', destination);
+      revealCurrentTab();
+      workspace.classList.add('dossier-workspace--arrived');
+
+      const filed = filedId && workspace.querySelector(`[data-dossier-read="${CSS.escape(String(filedId))}"]`);
+      if (filed) {
+        filed.closest('.dossier-sheet-slot').classList.add('dossier-sheet-slot--filed');
+        filed.focus({ preventScroll: true });
+        filed.scrollIntoView({ block: 'nearest' });
+      } else if (history !== 'pop') {
+        const heading = workspace.querySelector('[data-dossier-heading]');
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: 'nearest' });
+      }
+      return true;
+    } catch (error) {
+      if (request.signal.aborted) return false;
+      if (history === 'push') window.location.assign(destination);
+      else window.location.replace(destination);
+      return false;
+    } finally {
+      if (navigation === request) {
+        navigation = null;
+        workspace.removeAttribute('aria-busy');
+      }
+    }
+  }
+
+  function paperPosition(source, sheet) {
+    if (!source?.width || source.bottom < 0 || source.top > reader.clientHeight) return 'translateY(35px) scale(.94)';
+    const scale = Math.min(source.width / sheet.width, source.height / sheet.height, .95);
+    const x = source.left + (source.width - sheet.width * scale) / 2 - sheet.left;
+    const y = source.top + (source.height - sheet.height * scale) / 2 - sheet.top;
+    return `translate(${x}px, ${y}px) scale(${scale}) rotate(-3deg)`;
+  }
+
+  function openPaper(link) {
+    const template = link.parentElement.querySelector('[data-dossier-paper]');
+    if (!template || reader.open) return;
+    const source = link.getBoundingClientRect();
+    paperSource = link;
+    link.classList.add('dossier-paper-preview--lifted');
+    readerContent.replaceChildren(template.content.cloneNode(true));
+    showError(readerError);
+    hub.showDialog(reader);
+    readerSheet.scrollTop = 0;
+    if (!reduceMotion.matches && readerSheet.animate) {
+      const start = paperPosition(source, readerSheet.getBoundingClientRect());
+      readerAnimation = readerSheet.animate([
+        { transform: start, opacity: .7 },
+        { transform: 'translateY(-7px) scale(1.015) rotate(.35deg)', opacity: 1, offset: .79 },
+        { transform: 'none', opacity: 1 },
+      ], { duration: 530, easing: 'cubic-bezier(.21,.7,.23,1)' });
+    }
+  }
+
+  async function returnPaper() {
+    if (!reader.open || reader.classList.contains('dossier-reader--returning')) return;
+    if (reduceMotion.matches || !readerSheet.animate) {
+      hub.closeDialog(reader);
+      return;
+    }
+    const { transform, opacity } = getComputedStyle(readerSheet);
+    const start = { transform, opacity };
+    readerAnimation?.cancel();
+    const source = paperSource?.getBoundingClientRect();
+    const end = paperPosition(source, readerSheet.getBoundingClientRect());
+    reader.classList.add('dossier-reader--returning');
+    const animation = readerSheet.animate([start, { transform: end, opacity: .18 }], {
+      duration: 340, easing: 'cubic-bezier(.49,.02,.78,.49)', fill: 'forwards',
+    });
+    readerAnimation = animation;
+    try {
+      await animation.finished;
+      hub.closeDialog(reader);
+    } catch {
+      // Folder navigation can close the paper while it is returning.
+    }
+  }
+
+  reader.querySelector('[data-dossier-return]').addEventListener('click', returnPaper);
+  reader.addEventListener('cancel', event => {
+    event.preventDefault();
+    void returnPaper();
+  });
+  let pointerOnBackdrop = false;
+  reader.addEventListener('pointerdown', event => { pointerOnBackdrop = event.target === reader; });
+  reader.addEventListener('pointercancel', () => { pointerOnBackdrop = false; });
+  reader.addEventListener('click', event => {
+    if (event.target === reader && pointerOnBackdrop) void returnPaper();
+    pointerOnBackdrop = false;
+  });
+  reader.addEventListener('close', () => {
+    if (reader.open) return;
+    readerAnimation?.cancel();
+    readerAnimation = null;
+    reader.classList.remove('dossier-reader--returning');
+    readerContent.replaceChildren();
+    paperSource?.classList.remove('dossier-paper-preview--lifted');
+    paperSource = null;
+  });
+
+  root.addEventListener('click', event => {
+    const link = event.target.closest('a[data-dossier-link], a[data-dossier-read]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (link.hasAttribute('data-dossier-read')) openPaper(link);
+    else void openFolder(new URL(link.href));
+  });
+
+  root.addEventListener('submit', event => {
+    if (!event.target.matches('.dossier-search')) return;
+    event.preventDefault();
+    const destination = new URL(event.target.action);
+    for (const [name, value] of new FormData(event.target)) {
+      if (value.trim() && (name !== 'section' || value !== 'all')) destination.searchParams.set(name, value.trim());
+    }
+    void openFolder(destination);
+  });
+  root.addEventListener('change', event => {
+    if (event.target.matches('.dossier-filter select')) event.target.form.requestSubmit();
+  });
+  window.addEventListener('popstate', () => {
+    const destination = new URL(window.location.href);
+    if (destination.pathname !== shelfUrl().pathname) return;
+    if (dialog?.open) hub.closeDialog(dialog);
+    if (typeDialog?.open) hub.closeDialog(typeDialog);
+    void openFolder(destination, { history: 'pop' });
+  });
+
   function updateFields() {
     Object.assign(answers, readAnswers());
-    const type = form.elements.entry_type.value;
+    const type = form.elements.entry_type.disabled ? 'section' : form.elements.entry_type.value;
     const definition = types[type];
     const fields = definition?.fields ?? [];
     const abbreviation = type === 'abbreviation';
-    form.querySelector('[data-dossier-title-label]').textContent = abbreviation ? 'Abbreviation' : definition?.title_label ?? 'Title';
+    form.querySelector('[data-dossier-title-label]').textContent = type === 'section' ? (editorKind === 'dossier' ? 'Dossier name' : 'Tab name')
+      : abbreviation ? 'Abbreviation' : definition?.title_label ?? 'Title';
     form.elements.title.maxLength = abbreviation ? 40 : 160;
     form.querySelector('[data-dossier-expansion]').hidden = !abbreviation;
     form.elements.expansion.disabled = !abbreviation;
     form.elements.expansion.required = abbreviation;
-    form.querySelector('[data-dossier-body-label]').textContent = type === 'reference'
-      ? 'Reference note' : abbreviation ? 'Notes (optional)' : type === 'section' ? 'Overview (optional)' : 'Details (optional)';
+    form.querySelector('[data-dossier-body-label]').textContent = editorKind === 'dossier' ? 'Description (optional)'
+      : type === 'reference' ? 'Note' : type === 'section' ? 'Tab note (optional)' : 'Notes (optional)';
     form.elements.body.disabled = fields.length > 0 && form.elements.body.value.trim() === '';
     form.querySelector('[data-dossier-body]').hidden = form.elements.body.disabled;
     form.elements.body.required = type === 'reference';
-    const showPlacement = editing !== null && type !== 'section';
-    form.querySelector('[data-dossier-placement]').hidden = !showPlacement;
-    form.elements.is_tab.disabled = !showPlacement;
     inputFields.replaceChildren(...fields.map(answerField));
   }
 
@@ -105,27 +271,39 @@
     return label;
   }
 
-  function openEditor(entry = null, mode = 'entry') {
+  function openEditor(entry = null, mode = 'paper') {
     editing = entry;
+    editorKind = entry ? entryKind(entry) : mode;
+    const kind = editorKind;
     form.reset();
     showError(form.querySelector('[data-dossier-form-error]'));
-    const filedUnder = entry ? entry.parent_title : root.dataset.parentTitle;
+    const filedUnder = entry ? entry.parent_title : workspace.dataset.parentTitle;
     const context = form.querySelector('[data-dossier-parent-note]');
-    context.hidden = !filedUnder;
-    context.textContent = filedUnder ? `Filed under ${filedUnder}` : '';
-    const asTab = mode === 'tab';
-    dialog.querySelector('h2').textContent = entry ? 'Edit entry' : asTab ? 'Add tab' : 'Add entry';
+    context.hidden = kind !== 'tab';
+    context.textContent = `Inside ${filedUnder || 'General'}`;
+    dialog.querySelector('h2').textContent = `${entry ? 'Edit' : 'New'} ${kind}`;
+    form.querySelector('[type="submit"]').textContent = entry ? 'Save changes' : kind === 'paper' ? 'File paper' : `Create ${kind}`;
     const deleteButton = form.querySelector('[data-dossier-delete-entry]');
     if (deleteButton) deleteButton.hidden = !entry;
-    const parentId = entry ? entry.parent_id : root.dataset.parentId;
+    const parentId = kind === 'dossier' ? '' : String((entry ? entry.parent_id : workspace.dataset.parentId) ?? '');
     const type = form.elements.entry_type;
-    const sectionOption = type.querySelector('option[value="section"]');
-    sectionOption.hidden = sectionOption.disabled = !entry && Boolean(parentId) && !asTab;
-    const preferredType = asTab ? 'section' : root.dataset.section;
-    const defaultOption = [...type.options].find(option => option.value === preferredType && !option.disabled);
-    type.value = entry?.entry_type ?? defaultOption?.value ?? (parentId ? 'abbreviation' : 'section');
-    form.elements.parent_id.value = entry?.parent_id ?? parentId ?? '';
-    form.elements.is_tab.checked = entry ? Number(entry.is_tab) === 1 : asTab;
+    type.disabled = kind !== 'paper' && (!entry || entry.entry_type === 'section');
+    form.querySelector('[data-dossier-type-field]').hidden = type.disabled;
+    const preferredType = workspace.dataset.section;
+    const defaultOption = [...type.options].find(option => option.value === preferredType);
+    type.value = type.disabled ? '' : (entry?.entry_type ?? defaultOption?.value ?? 'reference');
+    form.elements.parent_id.value = parentId;
+    const filing = form.elements.file_parent_id;
+    filing.disabled = kind !== 'paper';
+    form.querySelector('[data-dossier-filing-field]').hidden = filing.disabled;
+    if (!filing.disabled) {
+      const options = workspace.querySelector('[data-dossier-filing-options]');
+      filing.replaceChildren(options.content.cloneNode(true));
+      if (![...filing.options].some(option => option.value === parentId)) {
+        filing.add(new Option(filedUnder, parentId));
+      }
+      filing.value = parentId;
+    }
     form.elements.title.value = entry?.title ?? '';
     form.elements.expansion.value = entry?.expansion ?? '';
     form.elements.body.value = entry?.body ?? '';
@@ -133,6 +311,7 @@
     answers = Object.fromEntries(Object.entries(entry?.fields ?? {}).map(([id, field]) => [id, field.value]));
     updateFields();
     hub.showDialog(dialog);
+    form.elements.title.focus();
   }
 
   function setTypeEditor(open) {
@@ -144,7 +323,7 @@
     if (deleteButton) deleteButton.hidden = !open || !editingType;
     typeForm.elements.name.required = open;
     typeDialog.querySelector('h2').textContent = open
-      ? (editingType ? 'Edit entry type' : 'New entry type') : 'Entry types';
+      ? (editingType ? 'Edit paper type' : 'New paper type') : 'Paper types';
   }
 
   function openTypeEditor(type = null) {
@@ -219,7 +398,7 @@
     const submit = editor.querySelector('[type="submit"]');
     if (!record || button.disabled || submit.disabled) return;
     const errorLine = editor.querySelector(isType ? '[data-dossier-type-error]' : '[data-dossier-form-error]');
-    const label = isType ? 'entry type' : 'entry';
+    const label = isType ? 'paper type' : entryKind(record);
     const key = isType ? record.type_key : record.id;
     const name = isType ? record.name : record.title;
     button.disabled = true;
@@ -238,20 +417,22 @@
       const resource = isType ? 'types' : 'entries';
       await hub.api(`/api/dossier/${resource}/${key}`, { method: 'DELETE', body: { version: record.version } });
 
-      if (!isType && String(key) === root.dataset.parentId) {
-        deleted = true;
-        window.location.assign(fileUrl(record.parent_id));
-        return;
-      }
       const destination = new URL(window.location.href);
       if (isType && destination.searchParams.get('section') === key) {
         destination.searchParams.delete('section');
-      } else if (!isType && destination.hash === `#dossier-entry-${key}`) {
-        destination.hash = '';
       }
-      if (destination.href !== window.location.href) window.history.replaceState(window.history.state, '', destination);
       deleted = true;
-      window.location.reload();
+      if (isType) {
+        window.location.replace(destination);
+      } else {
+        if (destination.hash === `#dossier-entry-${key}`) destination.hash = '';
+        hub.closeDialog(dialog);
+        const parent = label === 'dossier' ? shelfUrl() : fileUrl(record.parent_id);
+        const removingCurrent = String(key) === workspace.dataset.parentId;
+        if (await openFolder(removingCurrent ? parent : destination, { history: 'replace' })) {
+          hub.toast(`${label[0].toUpperCase()}${label.slice(1)} deleted`, '', 'success');
+        }
+      }
     } catch (error) {
       showError(errorLine, error.message);
     } finally {
@@ -272,25 +453,28 @@
     const errorLine = form.querySelector('[data-dossier-form-error]');
     showError(errorLine);
     const entry = editing;
+    const kind = editorKind;
+    const isPaper = kind === 'paper';
     const payload = Object.fromEntries(new FormData(form));
-    payload.is_tab = payload.entry_type === 'section' || form.elements.is_tab.checked;
+    payload.entry_type ??= 'section';
+    payload.is_tab = !isPaper;
+    payload.is_dossier = kind === 'dossier';
     payload.fields = readAnswers();
     payload.type_version = types[payload.entry_type].version;
+    const filing = isPaper ? payload.file_parent_id : payload.parent_id;
+    const refiled = entry && isPaper && filing !== String(entry.parent_id ?? '');
+    if (!refiled) delete payload.file_parent_id;
     if (entry) payload.version = entry.version;
+    else payload.parent_id = filing;
 
     try {
       const endpoint = entry ? `/api/dossier/entries/${entry.id}` : '/api/dossier/entries';
       const response = await hub.api(endpoint, { method: 'POST', body: payload });
-      const section = root.dataset.section;
-      if (!entry && payload.parent_id && !payload.is_tab) {
-        const destination = fileUrl(payload.parent_id);
-        destination.hash = `dossier-entry-${response.id}`;
-        window.history.replaceState(window.history.state, '', destination);
-        window.location.reload();
-      } else if (entry && (root.dataset.parentId || section === 'all' || section === payload.entry_type)) {
-        window.location.reload();
-      } else {
-        window.location.assign(fileUrl(response.id));
+      const destination = entry && !refiled ? new URL(window.location.href) : fileUrl(isPaper ? filing : response.id);
+      hub.closeDialog(dialog);
+      if (await openFolder(destination, { filedId: isPaper ? response.id : null })) {
+        const action = entry && !refiled ? 'saved' : isPaper ? 'filed' : 'created';
+        hub.toast(`${kind[0].toUpperCase()}${kind.slice(1)} ${action}`, '', 'success');
       }
     } catch (error) {
       showError(errorLine, error.message);
@@ -319,14 +503,8 @@
 
     try {
       const endpoint = type ? `/api/dossier/types/${type.type_key}` : '/api/dossier/types';
-      const response = await hub.api(endpoint, { method: 'POST', body: payload });
-      if (type || root.dataset.parentId || root.dataset.section === 'archive') {
-        window.location.reload();
-      } else {
-        const destination = new URL(root.dataset.url, window.location.href);
-        destination.searchParams.set('section', response.type_key);
-        window.location.assign(destination);
-      }
+      await hub.api(endpoint, { method: 'POST', body: payload });
+      window.location.reload();
     } catch (error) {
       showError(errorLine, error.message);
       submit.disabled = false;
@@ -341,6 +519,7 @@
     } else if (button.dataset.dossierEdit) {
       openEditor(JSON.parse(button.dataset.dossierEdit));
     } else if (button.hasAttribute('data-dossier-types')) {
+      showError(typeForm.querySelector('[data-dossier-type-error]'));
       setTypeEditor(false);
       hub.showDialog(typeDialog);
     } else if (button.hasAttribute('data-dossier-new-type')) {
@@ -355,18 +534,22 @@
     } else if (button.hasAttribute('data-dossier-delete-type')) {
       await deleteEdited(button, editingType, true);
     } else if (button.dataset.dossierMove && !button.disabled) {
-      const { dossierMove, entryId, version } = button.dataset;
-      showError(pageError);
+      const { dossierMove, entryId, version, entryParent, entryKind: kind } = button.dataset;
+      const errorLine = reader.open ? readerError : workspace.querySelector('[data-dossier-error]');
+      showError(errorLine);
       button.disabled = true;
       try {
         await hub.api(`/api/dossier/entries/${entryId}/${dossierMove}`, { method: 'POST', body: { version } });
-        if (entryId === root.dataset.parentId) {
-          window.location.assign(fileUrl(dossierMove === 'restore' ? entryId : root.dataset.upId));
-        } else {
-          window.location.reload();
+        const restore = dossierMove === 'restore';
+        const isPaper = kind === 'paper';
+        let destination = new URL(window.location.href);
+        if (restore) destination = fileUrl(isPaper ? entryParent : entryId);
+        else if (entryId === workspace.dataset.parentId) destination = kind === 'dossier' ? shelfUrl() : fileUrl(workspace.dataset.upId);
+        if (await openFolder(destination, { history: 'replace', filedId: restore && isPaper ? entryId : null })) {
+          hub.toast(`${kind[0].toUpperCase()}${kind.slice(1)} ${restore ? 'restored' : 'archived'}`, '', 'success');
         }
       } catch (error) {
-        showError(pageError, error.message);
+        showError(errorLine, error.message);
         button.disabled = false;
       }
     }

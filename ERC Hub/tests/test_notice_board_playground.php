@@ -84,6 +84,8 @@ check($discussion['replies'][0]['body'] === 'A corrected test reply', 'The playg
 try { $lab->editReply($notice['id'], $ownReply['id'], 'A stale edit', $ownReply['body']); throw new RuntimeException('A stale playground edit was accepted.'); }
 catch (InvalidArgumentException) { }
 check(!$lab->editReply($notice['id'], $ownReply['id'], 'A corrected test reply')['updated'], 'An unchanged playground reply must not be marked updated.');
+$afterDeletion = $lab->deleteReply($notice['id'], $ownReply['id']);
+check($afterDeletion['reply_count'] === 0 && $afterDeletion['replies'] === [], 'A deleted playground reply remained in the discussion.');
 
 $ownNotice = $lab->saveNotice(null, [
     'kind' => 'standard', 'title' => 'Author follow-up', 'body' => 'A notice for another reader',

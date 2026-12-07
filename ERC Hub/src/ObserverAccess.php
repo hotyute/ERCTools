@@ -233,6 +233,9 @@ final class ObserverAccess
             return true;
         }
         $modules = $user['observer_modules'] ?? [];
+        if ($method === 'POST' && $path === '/api/rota/day-note-rows/height') {
+            return in_array('rota', $modules, true);
+        }
         if ($method === 'POST' && preg_match('#^/api/notices/[1-9]\d*/replies/seen$#D', $path)) {
             return in_array('notices', $modules, true);
         }
@@ -283,7 +286,7 @@ final class ObserverAccess
         }
         if ($method === 'POST') {
             $routes = [
-                'rota' => '#^/api/rota/(?:entry|cell|cells/batch|entries/batch|day|day-note|day-note-rows(?:/height|/\d+/remove)?|staff(?:/temporary|/reorder|/\d+(?:/(?:vacate|fill|position-change/cancel))?)?|shift-types(?:/\d+(?:/archive)?)?|month)$#D',
+                'rota' => '#^/api/rota/(?:entry|cell|cells/batch|entries/batch|day|day-note|day-note-rows(?:/shared-height|/\d+/remove)?|staff(?:/temporary|/reorder|/\d+(?:/(?:vacate|fill|position-change/cancel))?)?|shift-types(?:/\d+(?:/archive)?)?|month)$#D',
                 'notices' => '#^/api/notices(?:/(?:composing|read|preferences|\d+(?:/(?:read|favourite|archive|replies(?:/\d+)?))?))?$#D',
                 'training' => '#^/api/training/\d+/read$#D',
                 'tests' => '#^/api/tests/(?:assignments/\d+/start|attempts/\d+/(?:answer|event|submit))$#D',
@@ -303,6 +306,7 @@ final class ObserverAccess
         }
         if ($method === 'DELETE') {
             if (preg_match('#^/api/templates/(?:categories/)?\d+$#D', $path)) return 'templates';
+            if (preg_match('#^/api/notices/\d+/replies/\d+$#D', $path)) return 'notices';
             if (preg_match('#^/api/threat-levels/\d+$#D', $path)) return 'threat_levels';
         }
         return null;

@@ -28,6 +28,7 @@ const mount = async (fixture, width, readonly = false, reducedMotion = 'no-prefe
     };
     window.__rows = { data: structuredClone(data), writes: [], nextId: 1, accept: false, confirms: [] };
     const model = window.__rows.data;
+    model.note_row_heights = { desktop: {}, mobile: {} };
     model.day_notes = { [model.days[0].date]: { shift_date: model.days[0].date, note_ends_on: model.days[2].date, note: 'Main day details stay unchanged', note_font_size_px: 13 } };
     if (readonly) model.day_note_rows = [{ id: 88, month_start: `${model.month}-01`, display_name: 'Additional notes 1', display_order: 1,
       notes: { [model.days[0].date]: { shift_date: model.days[0].date, note: 'Public supplementary note', note_font_size_px: 14 } } }];
@@ -51,10 +52,17 @@ const mount = async (fixture, width, readonly = false, reducedMotion = 'no-prefe
       }
       if (path === '/api/rota/day-note-rows/height') {
         if (state.failResize) throw new Error('Test resize failure');
-        if (options.body.row_id) model.day_note_rows.find(row => row.id === options.body.row_id).height_px = options.body.height_px;
-        else model.month_record.day_note_height_px = options.body.height_px;
+        const { layout, row_id, height_px } = options.body;
+        model.note_row_heights[layout][row_id] = height_px;
+        return { layout, row_id, height_px, month: model.month };
+      }
+      if (path === '/api/rota/day-note-rows/shared-height') {
+        const { row_id, height_px } = options.body;
+        if (row_id) model.day_note_rows.find(row => row.id === row_id).height_px = height_px;
+        else model.month_record.day_note_height_px = height_px;
+        for (const layout of Object.values(model.note_row_heights)) delete layout[row_id];
         model.revision++;
-        return { row_id: options.body.row_id, height_px: options.body.height_px, month: model.month };
+        return { row_id, height_px, month: model.month };
       }
       const rename = path.match(/^\/api\/rota\/day-note-rows\/(\d+)\/rename$/);
       if (rename) {
@@ -161,6 +169,10 @@ try {
       await page.waitForFunction(id => document.querySelector(`[data-resize-note-row="${id}"]`)?.getAttribute('aria-disabled') === 'false', id);
     };
     const height = async id => (await page.locator(`.note-label[data-note-row-id="${id}"]`).boundingBox()).height;
+    const heightLayout = width === 390 ? 'mobile' : 'desktop';
+    const savedHeight = (id, mode = heightLayout) => page.evaluate(({ id, mode }) => window.__rows.data.note_row_heights[mode][id], { id, mode });
+    const waitForSavedHeight = (id, value) => page.waitForFunction(({ id, mode, value }) => window.__rows.data.note_row_heights[mode][id] === value,
+      { id, mode: heightLayout, value });
     const initialHeight = await height(1);
     await dragHeight(1, -1000);
     assert.equal(await height(1), 32, 'Supplementary rows must compact to the new 32px minimum.');
@@ -170,12 +182,12 @@ try {
     if (process.env.ERC_ROTA_NOTE_ROWS_OUTPUT) await page.locator('.note-label[data-note-row-id="1"]').screenshot({ path: resolve(process.env.ERC_ROTA_NOTE_ROWS_OUTPUT, `rota-note-name-minimum-${layout}-${width}.png`) });
     await page.keyboard.press('Escape');
     await page.locator('[data-resize-note-row="1"]').focus(); await page.keyboard.press('Home');
-    await page.waitForFunction(() => window.__rows.data.day_note_rows[0].height_px === null);
+    await waitForSavedHeight(1, null);
     await dragHeight(1, 56);
     assert.ok(Math.abs(await height(1) - initialHeight - 56) <= 1, 'Dragging must directly adjust the row height.');
     const sizedHeight = await height(1);
-    const savedHeight = await page.evaluate(() => window.__rows.data.day_note_rows[0].height_px);
-    assert.equal(savedHeight, Math.round(sizedHeight));
+    const savedSize = await savedHeight(1);
+    assert.equal(savedSize, Math.round(sizedHeight));
     assert.equal(await page.locator('[data-note-row-id="1"]').evaluateAll(nodes => nodes.every(node => Math.abs(node.getBoundingClientRect().height - nodes[0].getBoundingClientRect().height) <= 1)), true, 'The fixed label and every day cell must resize together.');
     assert.equal(await page.evaluate(() => {
       const lastNotes = document.querySelector('.note-label[data-note-row-id="1"]').getBoundingClientRect();
@@ -186,17 +198,28 @@ try {
     await dragHeight(1, 16);
     assert.ok(Math.abs(await height(1) - sizedHeight) <= 1, 'Failed saves must restore the previous height.');
     await page.evaluate(() => { window.__rows.failResize = false; });
+    if (width === 1440) {
+      const noteRow = page.locator('.note-label[data-note-row-id="1"]');
+      await page.setViewportSize({ width: 390, height: 1000 });
+      await page.waitForFunction(() => !document.querySelector('.note-label[data-note-row-id="1"]').dataset.noteRowHeight);
+      await dragHeight(1, 16);
+      assert.equal(await savedHeight(1, 'mobile'), Math.round(await height(1)));
+      assert.equal(await savedHeight(1, 'desktop'), savedSize, 'The mobile layout must not overwrite the desktop height.');
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.waitForFunction(size => document.querySelector('.note-label[data-note-row-id="1"]').dataset.noteRowHeight === String(size), savedSize);
+      assert.equal(await noteRow.getAttribute('data-note-row-height'), String(savedSize));
+    }
     await page.locator('[data-fit-month]').click();
     await page.waitForFunction(() => document.querySelector('#rotaApp').classList.contains('rota-fit-month'));
     await page.waitForTimeout(250);
     await assertDayBadges(page);
     const scale = await page.locator('#rotaApp').evaluate(node => Number.parseFloat(node.style.getPropertyValue('--rota-fit-scale')));
     await dragHeight(1, 20);
-    const fittedSaved = await page.evaluate(() => window.__rows.data.day_note_rows[0].height_px);
+    const fittedSaved = await savedHeight(1);
     assert.ok(Math.abs(await height(1) - fittedSaved * scale) <= 1, 'Fit Month must use a scaled display height and retain a canonical saved size.');
     await page.locator('[data-resize-note-row="1"]').focus();
     await page.keyboard.press('Home');
-    await page.waitForFunction(() => window.__rows.data.day_note_rows[0].height_px === null);
+    await waitForSavedHeight(1, null);
     await page.locator('[data-fit-month]').click();
     await page.waitForTimeout(250);
     const mainBefore = await height(0);
@@ -204,22 +227,25 @@ try {
     assert.ok(Math.abs(await height(0) - mainBefore - 24) <= 1, 'The main Day details row must also be resizable.');
     await page.locator('[data-resize-note-row="0"]').focus();
     await page.keyboard.press('Home');
-    await page.waitForFunction(() => window.__rows.data.month_record.day_note_height_px === null);
+    await waitForSavedHeight(0, null);
     await dragHeight(1, 8);
     await page.locator('[data-resize-note-row="1"]').dblclick();
-    await page.waitForFunction(() => window.__rows.data.day_note_rows[0].height_px === null);
-    await page.evaluate(() => {
+    await waitForSavedHeight(1, null);
+    await page.evaluate(mode => {
       const model = window.__rows.data;
-      model.day_note_rows[0].height_px = 180; model.revision++;
+      model.note_row_heights[mode][1] = 180; model.revision++;
       window.__streams.at(-1).listeners.rota({ data: JSON.stringify({ revision: model.revision }) });
-    });
+    }, heightLayout);
     await page.waitForFunction(() => document.querySelector('.note-label[data-note-row-id="1"]').dataset.noteRowHeight === '180');
-    assert.ok(Math.abs(await height(1) - 180) <= 1, 'A size saved by another editor must update live.');
+    assert.ok(Math.abs(await height(1) - 180) <= 1, 'Reloaded rota data must restore the account’s saved height.');
     if (process.env.ERC_ROTA_NOTE_ROWS_OUTPUT && width === 1440) await page.locator('[data-rota-card]').screenshot({ path: resolve(process.env.ERC_ROTA_NOTE_ROWS_OUTPUT, `rota-resized-notes-${layout}.png`), animations: 'disabled' });
     await page.locator('[data-resize-note-row="1"]').focus();
     await page.keyboard.press('Home');
-    await page.waitForFunction(() => window.__rows.data.day_note_rows[0].height_px === null);
+    await waitForSavedHeight(1, null);
     await assertDayBadges(page);
+    const grip = page.locator('[data-resize-note-row="1"]');
+    const resizeForAll = page.getByRole('menuitem', { name: 'Resize for all', exact: true });
+    const sharedWrites = () => page.evaluate(() => window.__rows.writes.filter(write => write.path.endsWith('/shared-height')));
     if (width === 390) {
       const touchSession = await page.context().newCDPSession(page);
       await touchSession.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
@@ -231,12 +257,65 @@ try {
       await touchSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await page.waitForFunction(() => document.querySelector('[data-resize-note-row="1"]').getAttribute('aria-disabled') === 'false');
       assert.ok(Math.abs(await height(1) - touchHeight - 24) <= 1, 'Touch dragging must resize notes without scrolling or painting shifts.');
+      const resetHandle = await page.locator('[data-resize-note-row="1"]').boundingBox();
+      const resetPoint = { x: resetHandle.x + resetHandle.width / 2, y: resetHandle.y + resetHandle.height / 2 };
+      for (let tap = 0; tap < 2; tap++) {
+        await touchSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [resetPoint] });
+        await touchSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+      await waitForSavedHeight(1, null);
+      const gripBox = await grip.boundingBox();
+      const hold = { x: gripBox.x + gripBox.width / 2, y: gripBox.y + gripBox.height / 2 };
+      await touchSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [hold] });
+      await resizeForAll.waitFor();
+      await touchSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      assert.equal((await sharedWrites()).length, 0, 'Holding the grip must only open the menu.');
+      await resizeForAll.tap();
+      assert.equal(await grip.evaluate(node => node.classList.contains('resize-for-all')), true);
+      const otherGrip = page.locator('[data-resize-note-row="0"]');
+      assert.equal(await otherGrip.evaluate(node => node.classList.contains('resize-for-all')), false, 'Only the selected grip should be green.');
+      const armedBox = await grip.boundingBox();
+      const armed = { x: armedBox.x + armedBox.width / 2, y: armedBox.y + armedBox.height / 2 };
+      await touchSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [armed] });
+      await touchSession.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...armed, y: armed.y + 30 }] });
+      await touchSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForFunction(() => window.__rows.writes.some(write => write.path.endsWith('/shared-height')));
       await touchSession.send('Emulation.setTouchEmulationEnabled', { enabled: false });
       await touchSession.detach();
-      await page.locator('[data-resize-note-row="1"]').focus();
-      await page.keyboard.press('Home');
-      await page.waitForFunction(() => window.__rows.data.day_note_rows[0].height_px === null);
+    } else {
+      await grip.click({ button: 'right' });
+      await resizeForAll.click();
+      assert.equal(await grip.evaluate(node => node.classList.contains('resize-for-all')), true);
+      await page.keyboard.press('Escape');
+      assert.equal(await grip.evaluate(node => node.classList.contains('resize-for-all')), false);
+      await grip.click({ button: 'right' });
+      await resizeForAll.click();
+      await dragHeight(1, 18);
+      assert.equal((await sharedWrites()).length, 1, 'Right-click must enable one global drag.');
+      await grip.hover();
+      const normalColour = await grip.evaluate(node => getComputedStyle(node).backgroundColor);
+      await page.keyboard.down('Control');
+      assert.notEqual(await grip.evaluate(node => getComputedStyle(node).backgroundColor), normalColour, 'Holding Ctrl should change the grip colour.');
+      const gripBox = await grip.boundingBox();
+      await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2 + 28);
+      await page.keyboard.up('Control');
+      await page.mouse.up();
+      assert.equal((await sharedWrites()).length, 1, 'Releasing Ctrl before dropping must cancel the global resize.');
+      await page.keyboard.down('Control');
+      await dragHeight(1, 24);
+      await page.keyboard.up('Control');
+      assert.equal((await sharedWrites()).length, 2, 'Ctrl-drag should resize for all.');
     }
+    const global = (await sharedWrites()).at(-1).body;
+    assert.equal(global.row_id, 1);
+    assert.equal(global.height_px, Math.round(await height(1)), 'The current view should use the new height after the global save.');
+    assert.equal(await savedHeight(1, 'desktop'), undefined);
+    assert.equal(await savedHeight(1, 'mobile'), undefined);
+    assert.equal(await grip.evaluate(node => node.classList.contains('resize-for-all')), false, 'The next drag must return to personal sizing.');
+    await dragHeight(1, 8);
+    assert.equal(await savedHeight(1), global.height_px + 8, 'A regular drag should save a new personal height after the global resize.');
     const first = page.locator(`.note-cell[data-note-row-id="1"][data-date="${dates[0]}"]`);
     await first.dispatchEvent('click');
     const dialog = page.locator('[data-day-note-dialog]'); const form = dialog.locator('form');
@@ -307,16 +386,28 @@ try {
     });
     await page.waitForFunction(() => !document.querySelector('[data-day-note-dialog]').open && !document.querySelector('[data-remove-day-note-row]'));
     await page.close();
-    console.log(`Day-details rows ${layout} ${width}px: add, independent blocks/formatting, aligned rows, full reader, stable live updates/drafts, confirmed removal and remote deletion passed.`);
+    console.log(`Day-details rows ${layout} ${width}px: personal and global resizing, aligned rows, formatting, live updates and removal passed.`);
   }
   for (const layout of ['classic', 'sticky']) {
     const page = await mount(source(layout), 390, true);
     await page.locator('.note-label[data-note-row-id="88"]').waitFor();
     assert.equal(await page.locator('[data-add-day-note-row],[data-remove-day-note-row]').count(), 0);
-    assert.equal(await page.locator('[data-resize-note-row]').count(), 0, 'Read-only users must not get resize handles.');
+    assert.equal(await page.locator('[data-resize-note-row]').count(), 2, 'Read-only users can resize both notes rows in their own view.');
     assert.equal(await page.locator('[data-rename-note-row]').count(), 0, 'Read-only users must not get name editors.');
     assert.equal(await page.locator('.note-cell[data-note-row-id="88"] .day-note-text').first().textContent(), 'Public supplementary note');
-    assert.equal(await page.evaluate(() => window.__rows.writes.length), 0);
+    await page.locator('[data-resize-note-row="88"]').press('ArrowDown');
+    await page.waitForFunction(() => Number.isFinite(window.__rows.data.note_row_heights.mobile[88]));
+    assert.deepEqual(await page.evaluate(() => window.__rows.writes.map(write => write.path)), ['/api/rota/day-note-rows/height']);
+    await page.locator('[data-resize-note-row="88"]').dispatchEvent('contextmenu');
+    assert.equal(await page.getByRole('menuitem', { name: 'Resize for all' }).isVisible(), false);
+    await page.evaluate(() => {
+      const model = window.__rows.data;
+      model.day_note_rows[0].height_px = 152;
+      delete model.note_row_heights.mobile[88];
+      model.revision++;
+      window.__streams.at(-1).listeners.rota({ data: JSON.stringify({ revision: model.revision }) });
+    });
+    await page.waitForFunction(() => document.querySelector('.note-label[data-note-row-id="88"]').dataset.noteRowHeight === '152');
     await page.close();
     const reduced = await mount(source(layout), 390, false, 'reduce');
     await reduced.locator('[data-add-day-note-row]').click();

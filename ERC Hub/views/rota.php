@@ -161,15 +161,25 @@ $rotaScheduleTitle = $rotaScheduleDate && $rotaScheduleDate->format('Y-m') === $
           <details class="rota-do-hours" data-rota-hours-disclosure hidden>
             <summary class="rota-hours-heading"><strong>Tracked hours</strong><span class="badge" data-rota-hours-status hidden></span><span class="disclosure-chevron" aria-hidden="true"><span class="ui-chevron"></span></span></summary>
             <div class="rota-do-hours-content" id="rota-tracked-hours-body">
-              <div class="rota-hours-picker">
-                <label for="rota-tracked-hours-mode">Hours type</label>
-                <select id="rota-tracked-hours-mode" data-rota-hours-mode disabled>
-                  <?php foreach ($hoursModes as $hoursMode): ?>
-                  <option value="<?= e($hoursMode['prefix']) ?>"><?= e($hoursMode['prefix'] === 'cs' ? 'Pattern change' : $hoursMode['label']) ?></option>
-                  <?php endforeach; ?>
-                </select>
+              <div class="rota-hours-columns" data-rota-hours-columns aria-hidden="true" hidden>
+                <span>Hours type</span><span>Balance</span><span>Amount</span>
               </div>
-              <?php foreach ($hoursModes as $hoursMode) require __DIR__ . '/_rota-tracked-hours.php'; ?>
+              <div data-rota-hours-lines></div>
+              <div class="rota-hours-footer">
+                <div class="rota-hours-summary">
+                  <div class="rota-hours-projection" data-rota-hours-projection hidden>
+                    <span id="rota-hours-projection-label" data-rota-hours-projection-label></span>
+                    <ul data-rota-hours-balances aria-labelledby="rota-hours-projection-label"></ul>
+                  </div>
+                  <p class="rota-hours-feedback" data-rota-hours-help role="status" hidden></p>
+                </div>
+                <div class="rota-do-hours-actions">
+                  <button class="button" type="button" data-rota-hours-reload hidden>Reload hours</button>
+                  <button class="button" type="button" data-rota-hours-add hidden><span aria-hidden="true">+</span> Add Line</button>
+                  <button class="button primary" type="button" data-rota-hours-save hidden>Save hours</button>
+                </div>
+              </div>
+              <?php require __DIR__ . '/_rota-tracked-hours.php'; ?>
             </div>
           </details>
           <?php endif; ?>
@@ -410,5 +420,11 @@ $rotaScheduleTitle = $rotaScheduleDate && $rotaScheduleDate->format('Y-m') === $
   <?php if (!empty($canViewRotaStats)) require __DIR__ . '/_rota-stats.php'; ?>
 
   <div class="context-menu" data-rota-context hidden role="menu" aria-label="Rota quick actions"><div data-context-heading></div><div class="context-shifts" data-context-shifts></div><button type="button" data-context-copy><span><?= ERCHub\HubIcon::svg('copy') ?></span>Copy cell</button><button type="button" data-context-paste><span><?= ERCHub\HubIcon::svg('clipboard') ?></span>Paste copied cell</button><button type="button" data-context-private-note><span class="private-note-context-mark">P</span>Private note</button><button type="button" data-context-details><span>✎</span>Edit full details</button><?php if (($user['position'] ?? '') === 'Administrator'): ?><button type="button" data-context-reminder><span><?= ERCHub\HubIcon::module('admin-reminders') ?></span>Set reminder</button><?php endif; ?><button class="danger-text" type="button" data-context-clear><span>×</span>Clear cell</button></div>
+  <?php if ($user['can_edit_rota']): ?>
+    <div class="context-menu rota-note-resize-menu" data-note-resize-menu hidden role="menu" aria-label="Row height options">
+      <div data-note-resize-heading></div>
+      <button type="button" role="menuitem" data-note-resize-for-all>Resize for all</button>
+    </div>
+  <?php endif; ?>
   <div class="hover-card" data-hover-card hidden></div>
 </div>

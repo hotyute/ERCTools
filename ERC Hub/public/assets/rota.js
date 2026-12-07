@@ -98,8 +98,6 @@
     temporaryReuse: app.querySelector('[data-temporary-reuse]'),
     temporaryReuseCard: app.querySelector('[data-temporary-reuse-card]'),
     temporaryFields: app.querySelector('[data-temporary-fields]'),
-    temporaryShiftGrid: app.querySelector('[data-temporary-shift-grid]'),
-    temporaryShiftSummary: app.querySelector('[data-temporary-shift-summary]'),
     vacatePositionDialog: app.querySelector('[data-vacate-position-dialog]'),
     vacatePositionForm: app.querySelector('[data-vacate-position-form]'),
     fillPositionDialog: app.querySelector('[data-fill-position-dialog]'),
@@ -107,6 +105,9 @@
     context: app.querySelector('[data-rota-context]'),
     contextHeading: app.querySelector('[data-context-heading]'),
     contextShifts: app.querySelector('[data-context-shifts]'),
+    noteResizeMenu: app.querySelector('[data-note-resize-menu]'),
+    noteResizeHeading: app.querySelector('[data-note-resize-heading]'),
+    noteResizeForAll: app.querySelector('[data-note-resize-for-all]'),
     hoverCard: app.querySelector('[data-hover-card]'),
     moreButton: app.querySelector('[data-rota-more]'),
     fullscreenButton: app.querySelector('[data-rota-fullscreen]'),
@@ -127,11 +128,12 @@
   const initialView = ['day', 'week', 'month'].includes(storedView)
     ? storedView
     : (window.matchMedia('(max-width: 720px)').matches ? 'week' : 'month');
+  const noteRowLayoutQuery = window.matchMedia('(max-width: 720px), (hover: none) and (pointer: coarse)');
+  const noteRowLayout = () => noteRowLayoutQuery.matches ? 'mobile' : 'desktop';
 
   const state = {
     month: app.dataset.rotaMonth,
     data: null,
-    temporaryShifts: new Map(),
     temporaryStaff: null,
     temporaryStaffRequest: null,
     temporaryPersonId: null,
@@ -211,29 +213,26 @@
   const shiftNoteClearControl = hub.createInputClearControl(ui.entryForm?.elements.namedItem('note'), app.querySelector('[data-clear-shift-note]'));
   const trackedHoursGroup = ui.entryForm?.querySelector('[data-rota-hours-disclosure]');
   const trackedHoursDisclosure = trackedHoursGroup ? hub.createDisclosure(trackedHoursGroup) : null;
-  const trackedHoursMode = trackedHoursGroup?.querySelector('[data-rota-hours-mode]');
-  const trackedHoursStatus = trackedHoursGroup?.querySelector('[data-rota-hours-status]');
-  let activeTrackedHours = null;
-  const trackedHours = Array.from(trackedHoursGroup?.querySelectorAll('[data-rota-hours-panel]') ?? [], (panel) => {
-    const prefix = panel.dataset.rotaHoursPanel;
-    const field = (name) => panel.querySelector(`[data-${prefix}-hours-${name}]`);
-    const directionGroup = field('direction');
-    return {
-      panel, label: panel.dataset.rotaHoursLabel, flag: panel.dataset.rotaHoursFlag,
-      option: trackedHoursMode.querySelector(`option[value="${prefix}"]`),
-      codes: (panel.dataset.rotaHoursCodes || '').split(',').filter(Boolean),
-      api: panel.dataset.rotaHoursApi, directionGroup,
-      direction: directionGroup ? ui.entryForm.elements.namedItem(`rota_${prefix}_hours_direction`) : null,
-      get credit() { return this.direction ? this.direction.value === 'add' : panel.dataset.rotaHoursDirection === 'add'; },
-      key: null, data: null, sequence: 0, busy: false,
-      fields: field('fields'), source: field('source'), hours: field('hours'), minutes: field('minutes'),
-      sourceLabel: field('source-label'),
-      help: field('help'), available: field('available'),
-      save: panel.querySelector(`[data-save-${prefix}-hours]`),
-      remove: panel.querySelector(`[data-remove-${prefix}-hours]`),
-      retry: panel.querySelector(`[data-retry-${prefix}-hours]`),
-    };
-  });
+  const trackedHoursField = (name) => trackedHoursGroup?.querySelector(`[data-rota-hours-${name}]`);
+  const trackedHours = {
+    data: null, available: new Set(), sequence: 0, serial: 0, loading: false, busy: false, error: '',
+    columns: trackedHoursField('columns'), container: trackedHoursField('lines'), template: trackedHoursField('template'), status: trackedHoursField('status'),
+    projection: trackedHoursField('projection'), projectionLabel: trackedHoursField('projection-label'), balances: trackedHoursField('balances'),
+    add: trackedHoursField('add'), save: trackedHoursField('save'), reload: trackedHoursField('reload'), help: trackedHoursField('help'),
+  };
+  const trackedHoursModes = Array.from(trackedHours.template?.content.querySelectorAll('option') ?? [], (option) => ({
+    kind: option.value, flag: option.dataset.flag, codes: option.dataset.codes.split(','),
+  }));
+  const trackedHoursEditor = trackedHoursGroup ? hub.createLineEditor({
+    container: trackedHours.container, selector: '[data-rota-hours-line]', createRow: createTrackedHoursLine,
+    addButton: trackedHours.add, removeSelector: '[data-rota-hours-remove]',
+    focusSelector: '[data-rota-hours-mode]:not(:disabled), [data-rota-hours-hours]',
+    newValue: () => {
+      const lastKind = trackedHoursEditor.rows().at(-1)?.querySelector('[data-rota-hours-mode]').value;
+      return trackedHours.available.has(lastKind) ? { kind: lastKind } : {};
+    },
+    onChange: updateTrackedHoursControls,
+  }) : null;
   const privateThread = { staffId: 0, date: '', noteId: 0, sequence: 0, controller: null, signature: null, stale: false, busy: false, savingNote: false };
   const privateReadCursors = new Map();
   const privateReadRequests = new Map();
@@ -338,6 +337,10 @@
   const noteRowDisplayName = (row) => row.display_name.replace(/^Additional notes (\d+)$/, 'Notes $1');
   let noteRowDrag = null;
   let noteRowNameEdit = null;
+  let noteRowTap = null;
+  let armedNoteRow = null;
+  let noteResizeMenuGrip = null;
+  let noteResizeControlHeld = false;
 
   function restoreNoteRowName(edit, focus = false) {
     if (edit.input.isConnected) edit.input.replaceWith(edit.label);
@@ -426,38 +429,111 @@
     return fitMonthActive() ? Number.parseFloat(app.style.getPropertyValue('--rota-fit-scale')) || 1 : 1;
   }
 
+  function noteRowHeight(rowId, layout = noteRowLayout()) {
+    const personal = state.data?.note_row_heights?.[layout];
+    return personal && Object.hasOwn(personal, rowId) ? personal[rowId] : hub.rotaNoteRowHeight(state.data, rowId);
+  }
+
   function applyNoteRowHeights() {
     if (!state.data) return;
     const scale = noteRowScale();
     app.querySelectorAll('.note-label[data-note-row-id],.note-cell[data-note-row-id]').forEach(node => {
       const id = Number(node.dataset.noteRowId);
-      const height = noteRowDrag?.rowId === id ? noteRowDrag.height : hub.rotaNoteRowHeight(state.data, id);
+      const height = noteRowDrag?.rowId === id ? noteRowDrag.height : noteRowHeight(id);
       hub.applyRotaNoteRowHeight(node, height, scale);
       const handle = node.querySelector('[data-resize-note-row]');
       if (handle) handle.setAttribute('aria-valuenow', String(height ?? Math.round(node.getBoundingClientRect().height / scale)));
     });
   }
 
-  function setNoteRowHeight(rowId, height) {
-    if (!rowId) state.data.month_record.day_note_height_px = height;
-    else if (noteRowFor(rowId)) noteRowFor(rowId).height_px = height;
+  function setPersonalNoteRowHeight(layout, rowId, height) {
+    const heights = state.data.note_row_heights ??= {};
+    const rows = { ...heights[layout] };
+    if (height === undefined) delete rows[rowId];
+    else rows[rowId] = height;
+    heights[layout] = rows;
   }
 
-  async function saveNoteRowHeight(rowId, height, month = state.month) {
-    if (!canEdit || state.noteRowsBusy || month !== state.month || !state.data) return;
-    const previous = hub.rotaNoteRowHeight(state.data, rowId);
-    if (height === previous) { applyNoteRowHeights(); return; }
+  function updateNoteResizeGrip(grip) {
+    const forAll = noteRowDrag?.handle === grip ? noteRowDrag.forAll : armedNoteRow === Number(grip.dataset.resizeNoteRow);
+    grip.classList.toggle('resize-for-all', forAll);
+    grip.setAttribute('aria-label', `Resize ${grip.dataset.noteResizeLabel} row ${forAll ? 'for all' : 'in your view'}`);
+    grip.title = forAll ? 'Drag or use arrow keys to resize for all · Home resets'
+      : 'Drag or use arrow keys to resize your view · Double-click, double-tap or Home to reset';
+    if (canManage && !forAll) grip.title += ' · Ctrl-drag, right-click or touch and hold to resize for all';
+  }
+
+  function armNoteRowResize(rowId = null) {
+    armedNoteRow = rowId;
+    noteRowTap = null;
+    app.querySelectorAll('[data-resize-note-row]').forEach(updateNoteResizeGrip);
+  }
+
+  function updateNoteResizeControl(held = noteResizeControlHeld) {
+    noteResizeControlHeld = canManage && held;
+    app.classList.toggle('rota-note-resize-control', noteResizeControlHeld && !noteRowDrag);
+  }
+
+  function closeNoteResizeMenu(restoreFocus = false) {
+    if (!noteResizeMenuGrip) return;
+    const grip = noteResizeMenuGrip;
+    noteResizeMenuGrip = null;
+    ui.noteResizeMenu.hidden = true;
+    grip.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) grip.focus({ preventScroll: true });
+  }
+
+  function openNoteResizeMenu(grip) {
+    if (!canManage || !ui.noteResizeMenu || state.noteRowsBusy || !grip.isConnected) return;
+    closeNoteResizeMenu();
+    hideContextMenu();
+    const more = app.querySelector('[data-more-menu]');
+    if (more) more.hidden = true;
+    noteResizeMenuGrip = grip;
+    grip.setAttribute('aria-expanded', 'true');
+    ui.noteResizeHeading.textContent = grip.dataset.noteResizeLabel;
+    ui.noteResizeForAll.textContent = armedNoteRow === Number(grip.dataset.resizeNoteRow) ? 'Cancel resize for all' : 'Resize for all';
+    const menu = ui.noteResizeMenu;
+    menu.hidden = false;
+    const rect = grip.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+    const below = rect.bottom + 6;
+    const top = below + menu.offsetHeight <= window.innerHeight - 8 ? below : rect.top - menu.offsetHeight - 6;
+    menu.style.top = `${Math.max(8, top)}px`;
+    ui.noteResizeForAll.focus({ preventScroll: true });
+  }
+
+  async function saveNoteRowHeight(rowId, height, { month = state.month, layout = noteRowLayout(), forAll = false } = {}) {
+    if (state.noteRowsBusy || month !== state.month || !state.data || (forAll && !canManage)) return;
+    if (!forAll && height === noteRowHeight(rowId, layout)) { applyNoteRowHeights(); return; }
+    const data = state.data;
+    const previous = data.note_row_heights?.[layout]?.[rowId];
     setNoteRowsBusy(true);
-    setNoteRowHeight(rowId, height);
-    applyNoteRowHeights();
-    scheduleRotaContentMeasure();
-    scheduleStickyMeasure();
+    if (forAll) {
+      if (armedNoteRow === rowId) armNoteRowResize();
+    } else {
+      setPersonalNoteRowHeight(layout, rowId, height);
+      applyNoteRowHeights();
+      scheduleRotaContentMeasure();
+      scheduleStickyMeasure();
+    }
     try {
-      const response = await hub.api('/api/rota/day-note-rows/height', { method: 'POST', body: { month, row_id: rowId, height_px: height } });
-      if (month === state.month) setNoteRowHeight(rowId, response.height_px);
+      const body = { month, row_id: rowId, height_px: height };
+      if (!forAll) body.layout = layout;
+      const endpoint = forAll ? 'shared-height' : 'height';
+      const response = await hub.api(`/api/rota/day-note-rows/${endpoint}`, { method: 'POST', body });
+      if (month === state.month) {
+        if (forAll) {
+          if (rowId === 0) state.data.month_record.day_note_height_px = response.height_px;
+          else if (noteRowFor(rowId)) noteRowFor(rowId).height_px = response.height_px;
+          setPersonalNoteRowHeight('desktop', rowId, undefined);
+          setPersonalNoteRowHeight('mobile', rowId, undefined);
+        } else setPersonalNoteRowHeight(layout, rowId, response.height_px);
+      }
+      if (forAll) hub.toast('Row height set for everyone');
     } catch (error) {
-      if (month === state.month) setNoteRowHeight(rowId, previous);
-      hub.toast('Could not resize notes row', error.message, 'error', 4500);
+      if (!forAll && state.data === data) setPersonalNoteRowHeight(layout, rowId, previous);
+      hub.toast('Could not save row height', error.message, 'error', 4500);
     } finally {
       setNoteRowsBusy(false);
       applyNoteRowHeights();
@@ -470,18 +546,43 @@
   function finishNoteRowDrag(event, cancel = false) {
     if (!noteRowDrag || event && event.pointerId !== noteRowDrag.pointerId) return;
     const drag = noteRowDrag;
+    window.clearTimeout(drag.holdTimer);
     noteRowDrag = null;
     state.noteRowResizing = false;
     drag.handle.classList.remove('resizing');
+    updateNoteResizeGrip(drag.handle);
+    updateNoteResizeControl();
     if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
-    if (cancel || drag.month !== state.month) {
+    if (cancel || drag.month !== state.month || (drag.requiresControl && !event?.ctrlKey)) {
+      noteRowTap = null;
       applyNoteRowHeights();
       scheduleRotaContentMeasure();
       scheduleStickyMeasure();
       if (state.pendingRevision) scheduleLiveReload(state.pendingRevision);
-    } else if (drag.moved && drag.height !== Math.round(drag.startHeight)) saveNoteRowHeight(drag.rowId, drag.height, drag.month);
-    else applyNoteRowHeights();
+    } else if (drag.moved) {
+      noteRowTap = null;
+      if (drag.forAll || drag.height !== Math.round(drag.startHeight)) saveNoteRowHeight(drag.rowId, drag.height, drag);
+      else applyNoteRowHeights();
+    } else {
+      applyNoteRowHeights();
+      if (event?.pointerType === 'touch') {
+        const now = performance.now();
+        const doubleTap = noteRowTap?.handle === drag.handle && now - noteRowTap.time < 350;
+        noteRowTap = doubleTap ? null : { handle: drag.handle, time: now };
+        if (doubleTap) saveNoteRowHeight(drag.rowId, null, drag);
+      }
+    }
   }
+
+  noteRowLayoutQuery.addEventListener('change', () => {
+    finishNoteRowDrag(null, true);
+    closeNoteResizeMenu();
+    armNoteRowResize();
+    applyNoteRowHeights();
+    scheduleFitMonthLayout();
+    scheduleRotaContentMeasure();
+    scheduleStickyMeasure();
+  });
   const dayNotesFor = (rowId = 0) => (rowId ? noteRowFor(rowId)?.notes : state.data?.day_notes) || {};
   const daySettingsFor = (date, rowId = 0) => dayNotesFor(rowId)[date] || null;
   const dayNoteEnd = (settings) => {
@@ -1128,6 +1229,8 @@
     const previousMonth = state.data ? state.month : null;
     if (!background) {
       finishNoteRowDrag(null, true);
+      closeNoteResizeMenu();
+      armNoteRowResize();
       if (noteRowNameEdit && !noteRowNameEdit.saving) finishNoteRowNameEdit(false);
       stopLiveTransport();
       window.clearTimeout(state.liveReloadTimer);
@@ -1255,7 +1358,7 @@
     if (!live) renderViewMode();
     if (changed('shift_types')) { renderPalette(); renderLegend(); }
     const noteHeightChanged = previous?.month_record?.day_note_height_px !== state.data.month_record?.day_note_height_px;
-    const patchCells = live && sameGeometry && !noteHeightChanged && !['days', 'calendar_days', 'staff', 'shift_types', 'day_notes', 'day_note_rows', 'bank_holidays', 'calendar_events', 'can_view_event_calendar', 'can_view_stripped_event_calendar'].some(changed);
+    const patchCells = live && sameGeometry && !noteHeightChanged && !['days', 'calendar_days', 'staff', 'shift_types', 'day_notes', 'day_note_rows', 'note_row_heights', 'bank_holidays', 'calendar_events', 'can_view_event_calendar', 'can_view_stripped_event_calendar'].some(changed);
     if (patchCells) {
       const keys = new Set(['entries', 'cell_notes', 'private_notes'].flatMap((name) => [
         ...Object.keys(previous?.[name] || {}), ...Object.keys(state.data[name] || {}),
@@ -1743,7 +1846,9 @@
     }
     noteLabel.append(name);
     noteLabel.title = label;
-    hub.applyRotaNoteRowHeight(noteLabel, hub.rotaNoteRowHeight(state.data, rowId), noteRowScale());
+    const height = noteRowHeight(rowId);
+    const scale = noteRowScale();
+    hub.applyRotaNoteRowHeight(noteLabel, height, scale);
     if (canManage) {
       const action = create('button', 'rota-note-row-action', rowId ? '×' : '+');
       action.type = 'button';
@@ -1753,19 +1858,23 @@
       if (rowId) action.dataset.removeDayNoteRow = String(rowId);
       else action.dataset.addDayNoteRow = '';
       noteLabel.append(action);
-      const resize = create('div', 'rota-note-row-resize');
-      resize.dataset.resizeNoteRow = String(rowId);
-      resize.tabIndex = 0;
-      resize.setAttribute('role', 'separator');
-      resize.setAttribute('aria-orientation', 'horizontal');
-      resize.setAttribute('aria-label', `Resize ${label} row`);
-      resize.setAttribute('aria-valuemin', String(noteRowHeightLimits().min));
-      resize.setAttribute('aria-valuemax', String(noteRowHeightLimits().max));
-      resize.setAttribute('aria-valuenow', String(hub.rotaNoteRowHeight(state.data, rowId) || 108));
-      resize.setAttribute('aria-disabled', String(state.noteRowsBusy));
-      resize.title = 'Drag to resize · Arrow keys adjust · Double-click or Home resets';
-      noteLabel.append(resize);
     }
+    const resize = create('div', 'rota-note-row-resize');
+    resize.dataset.resizeNoteRow = String(rowId);
+    resize.dataset.noteResizeLabel = label;
+    resize.tabIndex = 0;
+    resize.setAttribute('role', 'separator');
+    resize.setAttribute('aria-orientation', 'horizontal');
+    updateNoteResizeGrip(resize);
+    resize.setAttribute('aria-valuemin', String(noteRowHeightLimits().min));
+    resize.setAttribute('aria-valuemax', String(noteRowHeightLimits().max));
+    resize.setAttribute('aria-valuenow', String(height ?? 108));
+    resize.setAttribute('aria-disabled', String(state.noteRowsBusy));
+    if (canManage) {
+      resize.setAttribute('aria-haspopup', 'menu');
+      resize.setAttribute('aria-expanded', 'false');
+    }
+    noteLabel.append(resize);
     (fixedFragment || fragment).append(noteLabel);
     for (let dayIndex = 0; dayIndex < days.length;) {
       const day = days[dayIndex];
@@ -1797,7 +1906,7 @@
       if (visibleSpan > 1) noteCell.style.gridColumn = `span ${visibleSpan}`;
       applyDayColour(noteCell, day.date, rowId && daySettings?.background_color ? daySettings.background_color : dayColourFor(day.date));
       noteCell.dataset.noteRowId = String(rowId);
-      hub.applyRotaNoteRowHeight(noteCell, hub.rotaNoteRowHeight(state.data, rowId), noteRowScale());
+      hub.applyRotaNoteRowHeight(noteCell, height, scale);
       noteCell.dataset.date = settingsDate;
       noteCell.dataset.liveKey = rowId ? `note:${rowId}:${day.date}` : `note:${day.date}`;
       if (dayBlock) {
@@ -1862,6 +1971,7 @@
   }
 
   function renderGrid({ live = false, sameGeometry = false } = {}) {
+    closeNoteResizeMenu();
     if (!live) closeDayNoteReader();
     const fragment = document.createDocumentFragment();
     const fixedFragment = stickyLayout && ui.fixedGrid ? document.createDocumentFragment() : null;
@@ -3199,105 +3309,186 @@
     panel.querySelector('[data-rota-annual-leave-status]').textContent = status;
   }
 
-  const hoursText = (minutes) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  const trackedHoursApi = '/api/rota/tracked-hours';
 
   function syncTrackedHoursVisibility() {
-    if (!trackedHoursGroup || trackedHours.some((tracker) => tracker.busy)) return;
-    const form = ui.entryForm;
-    const fields = form.elements;
+    if (!trackedHoursGroup) return;
+    const fields = ui.entryForm.elements;
     const saved = entryFor(fields.namedItem('staff_id').value, fields.namedItem('date').value);
     const code = fields.namedItem('type_code').value;
     const canTrack = canEdit && app.dataset.observer !== 'true' && fields.namedItem('entry_mode').value === 'shift' && code;
-    const available = canTrack ? trackedHours.filter((tracker) => tracker.flag
-      ? saved?.[tracker.flag] && fields.namedItem(tracker.flag).checked
-      : tracker.codes.includes(saved?.type_code) && tracker.codes.includes(code)) : [];
-    const active = available.find((tracker) => tracker.option.value === trackedHoursMode.value) ?? available[0] ?? null;
-    const update = () => {
-      trackedHours.forEach((tracker) => { tracker.panel.hidden = tracker !== active; });
-      trackedHoursGroup.hidden = !active;
-      trackedHoursMode.disabled = available.length < 2;
-      if (active) {
-        const currentOptions = trackedHoursMode.options;
-        if (available.length !== currentOptions.length || available.some((tracker, index) => tracker.option !== currentOptions[index])) {
-          trackedHoursMode.replaceChildren(...available.map((tracker) => tracker.option));
-        }
-        trackedHoursMode.value = active.option.value;
-      }
-      activeTrackedHours = active;
-      if (active) updateTrackedHoursChoice(active);
-      syncTrackedHoursStatus();
-    };
-    if (active !== activeTrackedHours) entrySizeTransition.change(update, { animate: ui.entryDialog.open });
-    else update();
-    if (active && active.key !== form.dataset.cellKey) loadTrackedHours(active);
-  }
-
-  function syncTrackedHoursStatus() {
-    const data = activeTrackedHours?.data;
-    const pending = data?.status === 'pending';
-    const awaitingReply = data?.awaiting_reply;
-    const visible = pending || data?.status === 'approved';
-    trackedHoursStatus.hidden = !visible;
-    trackedHoursStatus.textContent = visible ? (awaitingReply ? 'Awaiting reply' : pending ? 'Awaiting approval' : data.is_scheduled ? 'Scheduled' : 'Approved') : '';
-    trackedHoursStatus.className = `badge ${pending || awaitingReply ? 'amber' : 'teal'}`;
-    trackedHoursStatus.title = activeTrackedHours?.label ?? '';
-  }
-
-  const canSetTrackedHours = (data) => Boolean(data?.can_set ?? data?.can_deduct);
-  const trackedBalance = option => Number(option.balance_minutes ?? option.available_minutes) || 0;
-  const trackedReplyChanged = (tracker) => Boolean(tracker.data.awaiting_reply)
-    !== ui.entryForm.elements.namedItem('pending_confirmation').checked;
-
-  function updateTrackedHoursAvailability(tracker) {
-    if (!tracker.data) return;
-    const option = tracker.data.options.find((item) => String(item.debtor_user_id ?? '') === tracker.source.value);
-    if (!option) { tracker.available.textContent = ''; return; }
-    const effectiveDate = formatDate(tracker.data.date, { day: 'numeric', month: 'short' });
-    if (tracker.data.awaiting_reply || trackedReplyChanged(tracker)) {
-      tracker.available.textContent = `Balance before these hours · ${hub.hoursBalanceLabel(trackedBalance(option), tracker.data.person_name, option.name)} · ${effectiveDate}`;
-      return;
+    trackedHours.available = new Set(canTrack ? trackedHoursModes.filter((mode) => mode.flag
+      ? saved?.[mode.flag] && fields.namedItem(mode.flag).checked
+      : mode.codes.includes(saved?.type_code) && mode.codes.includes(code)).map((mode) => mode.kind) : []);
+    const hidden = trackedHours.available.size === 0;
+    if (trackedHoursGroup.hidden !== hidden) {
+      entrySizeTransition.change(() => { trackedHoursGroup.hidden = hidden; }, { animate: ui.entryDialog.open });
     }
-    const hours = Number(tracker.hours.value || 0);
-    const minutes = Number(tracker.minutes.value || 0);
-    const amount = hours * 60 + minutes;
-    const valid = Number.isInteger(hours) && Number.isInteger(minutes) && hours >= 0 && minutes >= 0 && minutes < 60 && amount <= 1440;
-    const balance = trackedBalance(option) + (valid ? (tracker.credit ? amount : -amount) : 0);
-    tracker.available.textContent = `${valid ? 'Projected' : 'Before this change'}: ${hub.hoursBalanceLabel(balance, tracker.data.person_name, option.name)} · ${effectiveDate}`;
+    updateTrackedHoursControls();
+    if (!hidden && !trackedHours.data && !trackedHours.loading && !trackedHours.error) loadTrackedHours();
   }
 
-  function updateTrackedHoursChoice(tracker) {
-    if (!tracker.data) return;
-    const replyChanged = trackedReplyChanged(tracker);
-    const active = ['approved', 'pending'].includes(tracker.data.status);
-    tracker.save.disabled = tracker.busy || replyChanged || !canSetTrackedHours(tracker.data);
-    tracker.help.textContent = !canSetTrackedHours(tracker.data)
-      ? 'Link this rota person to an active Hub account before using their Hours Tracker balance.'
-      : replyChanged ? 'Save the shift’s reply status before saving tracked hours.'
-      : tracker.data.awaiting_reply ? 'Tracked hours are on hold until the shift is confirmed.'
-      : 'Includes pending deductions. Saved separately.';
-    tracker.sourceLabel.textContent = tracker.credit ? 'Hours owed by' : 'Deduct from';
-    tracker.save.textContent = tracker.direction ? (active ? 'Update hours' : tracker.credit ? 'Increase hours' : 'Deduct hours')
-      : tracker.credit ? (active ? 'Update credit' : 'Add hours') : (active ? 'Update deduction' : 'Deduct hours');
-    updateTrackedHoursAvailability(tracker);
-  }
-
-  function renderTrackedHours(tracker, data) {
-    tracker.data = data;
-    if (tracker.direction) tracker.direction.value = data.direction || 'add';
-    tracker.source.replaceChildren(...data.options.map((item) => {
+  function createTrackedHoursLine(line) {
+    const row = trackedHours.template.content.firstElementChild.cloneNode(true);
+    const field = (name) => row.querySelector(`[data-rota-hours-${name}]`);
+    const mode = field('mode');
+    for (const option of [...mode.options]) {
+      if (!trackedHours.data.kinds.includes(option.value)) option.remove();
+    }
+    mode.value = line.kind || trackedHours.data.kinds.find((kind) => trackedHours.available.has(kind)) || trackedHours.data.kinds[0];
+    row.dataset.entryId = String(line.entry_id ?? 0);
+    const radioName = `rota_hours_direction_${++trackedHours.serial}`;
+    field('direction').querySelectorAll('input').forEach((input) => {
+      input.name = radioName;
+      input.checked = input.value === (line.direction ?? 'add');
+    });
+    const debtor = String(line.debtor_user_id ?? '');
+    const source = field('source');
+    for (const item of trackedHours.data.options) {
+      const value = String(item.debtor_user_id ?? '');
+      if (!item.selectable && value !== debtor) continue;
       const option = create('option', '', item.name);
-      option.value = String(item.debtor_user_id ?? '');
-      return option;
-    }));
-    tracker.source.value = String(data.debtor_user_id ?? '');
-    tracker.hours.value = String(Math.floor(data.minutes / 60));
-    tracker.minutes.value = String(data.minutes % 60);
-    tracker.fields.hidden = !canSetTrackedHours(data);
-    const active = ['approved', 'pending'].includes(data.status);
-    if (tracker === activeTrackedHours) syncTrackedHoursStatus();
-    tracker.remove.hidden = !active;
-    tracker.retry.hidden = true;
-    updateTrackedHoursChoice(tracker);
+      option.value = value;
+      option.disabled = !item.selectable;
+      source.append(option);
+    }
+    source.value = debtor;
+    field('hours').value = String(Math.floor((line.minutes ?? 0) / 60));
+    field('minutes').value = String((line.minutes ?? 0) % 60);
+    return row;
+  }
+
+  function readTrackedHoursLine(row) {
+    const mode = row.querySelector('[data-rota-hours-mode]');
+    const sign = row.querySelector('[data-rota-hours-direction]');
+    const source = row.querySelector('[data-rota-hours-source]').value;
+    const hours = row.querySelector('[data-rota-hours-hours]').value.trim() || '0';
+    const minutes = row.querySelector('[data-rota-hours-minutes]').value.trim() || '0';
+    const amount = Number(hours) * 60 + Number(minutes);
+    const valid = /^\d{1,2}$/.test(hours) && /^\d{1,2}$/.test(minutes) && Number(minutes) < 60 && amount <= 1440;
+    const fixed = mode.selectedOptions[0].dataset.direction;
+    return { entry_id: Number(row.dataset.entryId), kind: mode.value, minutes: valid ? amount : NaN,
+      direction: fixed === 'choice' ? sign.querySelector('input:checked').value : fixed,
+      debtor_user_id: source === '' ? null : Number(source) };
+  }
+
+  function sameTrackedHoursLine(line, saved) {
+    return saved && ['entry_id', 'kind', 'direction', 'minutes', 'debtor_user_id'].every((key) => line[key] === saved[key]);
+  }
+
+  function trackedHoursLineStatus(line, held) {
+    if (held) return 'Awaiting reply';
+    if (line.status === 'pending') return 'Awaiting approval';
+    return line.is_scheduled ? 'Scheduled' : 'Approved';
+  }
+
+  function renderTrackedHoursProjection(data, drafts, held) {
+    const adjustments = new Map(data?.lines.map((line) => [line.debtor_user_id, 0]));
+    for (const line of drafts) {
+      const change = Number.isFinite(line.minutes) ? line.minutes : 0;
+      const net = adjustments.get(line.debtor_user_id) ?? 0;
+      adjustments.set(line.debtor_user_id, net + (line.direction === 'add' ? change : -change));
+    }
+    const options = data?.can_set ? data.options.filter((option) => adjustments.has(option.debtor_user_id)) : [];
+    const balances = options.map((option) => {
+      const balance = option.balance_minutes + (held ? 0 : adjustments.get(option.debtor_user_id));
+      const hours = Math.floor(Math.abs(balance) / 60);
+      const minutes = Math.abs(balance) % 60;
+      const duration = [hours ? `${hours}h` : '', minutes ? `${minutes}m` : ''].filter(Boolean).join(' ') || '0h';
+      const sign = balance < 0 ? '−' : balance > 0 ? '+' : '';
+      const item = create('li');
+      const name = create('span', '', option.name);
+      const amount = create('strong', '', `${sign}${duration}`);
+      const relationship = hub.hoursBalanceLabel(balance, data.person_name, option.name);
+      item.title = balance === 0 ? `${option.name} · ${relationship}` : relationship;
+      name.setAttribute('aria-hidden', 'true');
+      amount.setAttribute('aria-hidden', 'true');
+      item.append(name, amount, create('span', 'sr-only', item.title));
+      return item;
+    });
+    trackedHours.projectionLabel.textContent = held ? 'Before these hours' : 'Projected balances';
+    trackedHours.balances.replaceChildren(...balances);
+    trackedHours.projection.hidden = !balances.length;
+  }
+
+  function updateTrackedHoursControls(rows = trackedHoursEditor.rows()) {
+    const data = trackedHours.data;
+    const saved = data?.lines ?? [];
+    const available = data?.kinds.filter((kind) => trackedHours.available.has(kind)) ?? [];
+    const drafts = rows.map((row) => {
+      const mode = row.querySelector('[data-rota-hours-mode]');
+      const line = readTrackedHoursLine(row);
+      if (available.length && !line.entry_id && line.minutes === 0 && !available.includes(line.kind)) mode.value = available[0];
+      return mode.value === line.kind ? line : readTrackedHoursLine(row);
+    });
+    const submitted = drafts.filter((line) => line.entry_id || line.minutes !== 0);
+    const dirty = submitted.length !== saved.length || submitted.some((line, index) => !sameTrackedHoursLine(line, saved[index]));
+    const replyChanged = data && data.awaiting_reply !== ui.entryForm.elements.namedItem('pending_confirmation').checked;
+    const unavailableDraft = submitted.some((line) => !available.includes(line.kind)
+      && !saved.some((original) => sameTrackedHoursLine(line, original)));
+    const editable = Boolean(data?.can_set && data.kinds.length);
+    const readOnly = Boolean(trackedHours.busy || trackedHours.loading || replyChanged || !available.length || !editable);
+    const held = data?.awaiting_reply || replyChanged;
+    const savedStatuses = saved.map((line) => trackedHoursLineStatus(line, data.awaiting_reply));
+    const commonStatus = savedStatuses.every((status) => status === savedStatuses[0]) ? savedStatuses[0] : null;
+    trackedHours.columns.hidden = !rows.length;
+    renderTrackedHoursProjection(data, drafts, held);
+    rows.forEach((row, index) => {
+      const line = drafts[index];
+      const field = (name) => row.querySelector(`[data-rota-hours-${name}]`);
+      row.setAttribute('aria-label', `Tracked hours line ${index + 1}`);
+      const unavailable = !available.includes(line.kind);
+      row.querySelectorAll('button, select, input').forEach((control) => { control.disabled = readOnly || unavailable; });
+      field('remove').disabled = readOnly;
+      const mode = field('mode');
+      for (const option of mode.options) {
+        option.disabled = !available.includes(option.value);
+        option.hidden = option.disabled && option.value !== line.kind;
+      }
+      mode.disabled = readOnly || (!unavailable && available.length === 1);
+      const sign = field('direction');
+      sign.hidden = mode.selectedOptions[0].dataset.direction !== 'choice';
+      const fixedSign = field('fixed-sign');
+      fixedSign.hidden = !sign.hidden;
+      const increase = line.direction === 'add';
+      if (sign.hidden) {
+        sign.querySelector(`input[value="${line.direction}"]`).checked = true;
+        fixedSign.textContent = increase ? '+' : '−';
+        fixedSign.title = increase ? 'Increase hours' : 'Deduct hours';
+      }
+      field('source-label').textContent = increase ? 'Hours owed by' : 'Deduct from';
+      const original = commonStatus ? null : saved.find((item) => sameTrackedHoursLine(line, item));
+      const badge = field('line-status');
+      badge.hidden = !original;
+      badge.textContent = original ? trackedHoursLineStatus(original, data.awaiting_reply) : '';
+      badge.classList.toggle('amber', original?.status === 'pending');
+      badge.classList.toggle('teal', original?.status === 'approved');
+    });
+    trackedHours.status.hidden = !saved.length;
+    trackedHours.status.textContent = commonStatus || (saved.length ? `${saved.length} lines` : '');
+    trackedHours.status.title = commonStatus && saved.length > 1 ? `${saved.length} saved lines` : '';
+    trackedHours.status.className = `badge ${data?.awaiting_reply || saved.some((line) => line.status === 'pending') ? 'amber' : 'teal'}`;
+    trackedHours.reload.hidden = !trackedHours.error;
+    trackedHours.reload.disabled = trackedHours.busy || trackedHours.loading;
+    trackedHours.add.hidden = !editable;
+    trackedHours.add.disabled = readOnly;
+    trackedHours.save.hidden = !editable;
+    trackedHours.save.disabled = readOnly || !dirty || unavailableDraft;
+    const help = trackedHours.loading ? 'Loading tracked hours…' : trackedHours.error
+      || (data && !data.can_set ? 'Link this rota person to an active Hub account before recording hours.'
+        : replyChanged ? 'Save the shift’s reply status before saving tracked hours.'
+        : unavailableDraft || (data && !available.length) ? 'Save the shift details before changing tracked hours.'
+        : data?.awaiting_reply && !commonStatus ? 'Hours are on hold until the shift is confirmed.' : '');
+    trackedHours.help.textContent = help;
+    trackedHours.help.hidden = !help;
+  }
+
+  function renderTrackedHours(data) {
+    trackedHours.data = data;
+    trackedHours.error = '';
+    const lines = data.can_set && data.kinds.length ? (data.lines.length ? data.lines : [{}]) : [];
+    trackedHours.container.replaceChildren(...lines.map(createTrackedHoursLine));
+    trackedHoursEditor.refresh();
   }
 
   function textSizeRange(kind) {
@@ -3325,74 +3516,74 @@
 
   app.querySelectorAll('[data-rota-text-size]').forEach((input) => input.addEventListener('input', refreshTextSizeControls));
 
-  async function loadTrackedHours(tracker) {
-    if (tracker.panel.hidden) return;
+  async function loadTrackedHours() {
+    if (trackedHoursGroup.hidden || trackedHours.busy || trackedHours.loading) return;
     const form = ui.entryForm;
     const key = form.dataset.cellKey;
-    const sequence = ++tracker.sequence;
-    tracker.key = key;
-    tracker.data = null;
-    tracker.busy = false;
-    tracker.fields.hidden = true;
-    if (tracker === activeTrackedHours) syncTrackedHoursStatus();
-    tracker.remove.hidden = true;
-    tracker.retry.hidden = true;
-    tracker.save.disabled = true;
-    tracker.available.textContent = '';
-    tracker.help.textContent = tracker.credit ? 'Loading tracked hours…' : 'Loading available balances…';
+    const sequence = ++trackedHours.sequence;
+    const query = new URLSearchParams({
+      staff_id: form.elements.namedItem('staff_id').value, date: form.elements.namedItem('date').value,
+    });
+    trackedHours.loading = true;
+    updateTrackedHoursControls();
     try {
-      const response = await hub.api(`${tracker.api}?staff_id=${encodeURIComponent(form.elements.namedItem('staff_id').value)}&date=${encodeURIComponent(form.elements.namedItem('date').value)}`);
-      if (sequence !== tracker.sequence || key !== form.dataset.cellKey) return;
-      if (tracker === activeTrackedHours && trackedHoursGroup.open && ui.entryDialog.open) {
-        entrySizeTransition.change(() => renderTrackedHours(tracker, response.data));
-      } else renderTrackedHours(tracker, response.data);
+      const response = await hub.api(`${trackedHoursApi}?${query}`);
+      if (sequence !== trackedHours.sequence || key !== form.dataset.cellKey) return;
+      if (!Array.isArray(response.data?.lines) || !Array.isArray(response.data.kinds)) {
+        throw new Error('Tracked hours could not be loaded.');
+      }
+      trackedHours.loading = false;
+      if (trackedHoursGroup.open && ui.entryDialog.open) entrySizeTransition.change(() => renderTrackedHours(response.data));
+      else renderTrackedHours(response.data);
     } catch (error) {
-      if (sequence !== tracker.sequence || key !== form.dataset.cellKey) return;
-      tracker.help.textContent = error.message;
-      tracker.retry.hidden = false;
+      if (sequence !== trackedHours.sequence || key !== form.dataset.cellKey) return;
+      trackedHours.loading = false;
+      trackedHours.error = error.message;
+      updateTrackedHoursControls();
     }
   }
 
-  async function saveTrackedHours(tracker, { remove = false } = {}) {
-    if (!tracker.data || tracker.busy || tracker.panel.hidden || !canSetTrackedHours(tracker.data)
-      || (!remove && trackedReplyChanged(tracker))) return;
-    const key = ui.entryForm.dataset.cellKey;
-    const data = tracker.data;
-    const hourValue = tracker.hours.value.trim() || '0';
-    const minuteValue = tracker.minutes.value.trim() || '0';
-    const minutes = remove ? 0 : Number(hourValue) * 60 + Number(minuteValue);
-    if (!remove && (!/^\d{1,2}$/.test(hourValue) || !/^\d{1,2}$/.test(minuteValue)
-      || Number(minuteValue) > 59 || minutes < 1 || minutes > 1440)) {
-      hub.toast(`Check the ${tracker.label} hours`, 'Enter between 1 minute and 24 hours. Minutes must be between 0 and 59.', 'error');
-      tracker.hours.focus();
+  async function saveTrackedHours() {
+    if (trackedHours.save.disabled || trackedHoursGroup.hidden || state.saving.has(ui.entryForm.dataset.cellKey)) return;
+    const rows = trackedHoursEditor.rows();
+    const lines = rows.map(readTrackedHoursLine);
+    const invalid = lines.findIndex((line) => !Number.isFinite(line.minutes) || (line.entry_id && line.minutes === 0));
+    if (invalid !== -1) {
+      hub.toast(`Check the hours on line ${invalid + 1}`, 'Enter between 1 minute and 24 hours, or use Remove line.', 'error');
+      rows[invalid].querySelector('[data-rota-hours-hours]').focus();
       return;
     }
-    tracker.busy = true;
-    trackedHoursMode.disabled = true;
-    const controls = tracker.panel.querySelectorAll('input, select, button');
-    controls.forEach((control) => { control.disabled = true; });
-    const sequence = tracker.sequence;
+    const { staff_id, date, revision } = trackedHours.data;
+    const sequence = trackedHours.sequence;
+    trackedHours.error = '';
+    trackedHours.busy = true;
+    updateTrackedHoursControls();
     try {
-      const response = await hub.api(tracker.api, { method: 'POST', body: {
-        staff_id: data.staff_id, date: data.date, entry_id: data.entry_id, minutes,
-        debtor_user_id: tracker.source.value === '' ? null : Number(tracker.source.value),
-        ...(tracker.direction ? { direction: tracker.direction.value } : {}),
+      const response = await hub.api(trackedHoursApi, { method: 'POST', body: {
+        staff_id, date, revision, lines: lines.filter((line) => line.minutes > 0),
       } });
-      if (sequence === tracker.sequence && key === ui.entryForm.dataset.cellKey) renderTrackedHours(tracker, response.data);
-      const change = tracker.credit ? 'credit' : 'deduction';
-      hub.toast(remove ? `${tracker.label} ${change} removed` : response.data.status === 'pending' ? `${tracker.label} hours sent for approval` : `${tracker.label} hours saved`,
-        remove ? 'The shift remains on the rota.' : `${hoursText(minutes)} · ${formatDate(data.date)}${response.data.awaiting_reply ? ' · On hold until confirmed' : ''}`);
+      if (sequence === trackedHours.sequence) renderTrackedHours(response.data);
+      hub.toast('Tracked hours saved', `${formatDate(date)}${response.data.awaiting_reply ? ' · On hold until confirmed' : ''}`);
     } catch (error) {
-      hub.toast(`${tracker.label} hours were not saved`, error.message, 'error', 5500);
-      if (sequence === tracker.sequence && key === ui.entryForm.dataset.cellKey) tracker.retry.hidden = false;
-      // Keep the amount and selected balance so the editor can correct or retry it.
+      if (sequence === trackedHours.sequence) trackedHours.error = error.message;
+      hub.toast('Tracked hours were not saved', error.message, 'error', 5500);
     } finally {
-      if (sequence === tracker.sequence && key === ui.entryForm.dataset.cellKey) {
-        tracker.busy = false;
-        controls.forEach((control) => { control.disabled = false; });
-        syncTrackedHoursVisibility();
+      if (sequence === trackedHours.sequence) {
+        trackedHours.busy = false;
+        updateTrackedHoursControls();
       }
     }
+  }
+
+  function resetTrackedHours() {
+    if (!trackedHoursGroup) return;
+    ++trackedHours.sequence;
+    trackedHours.data = null;
+    trackedHours.loading = false;
+    trackedHours.busy = false;
+    trackedHours.error = '';
+    trackedHoursDisclosure.setOpen(false, { animate: false });
+    trackedHoursEditor.clear();
   }
 
   function reminderUrlFor(date, staffId = null) {
@@ -3408,17 +3599,8 @@
     const entry = entryFor(button.dataset.staffId, button.dataset.date);
     const cellNote = cellNoteFor(button.dataset.staffId, button.dataset.date);
     const form = ui.entryForm;
-    trackedHoursDisclosure?.setOpen(false, { animate: false });
-    trackedHours.forEach((tracker) => {
-      ++tracker.sequence;
-      tracker.key = null;
-      tracker.data = null;
-      tracker.busy = false;
-      tracker.panel.hidden = true;
-      tracker.panel.querySelectorAll('input, select, button').forEach((control) => { control.disabled = false; });
-    });
+    resetTrackedHours();
     form.reset();
-    if (trackedHoursMode) trackedHoursMode.value = '';
     form.dataset.cellKey = button.dataset.cellKey;
     form.elements.namedItem('staff_id').value = member.id;
     form.elements.namedItem('date').value = button.dataset.date;
@@ -3765,7 +3947,7 @@
 
   async function submitEntryForm({ clear = false } = {}) {
     if (!canEdit) return;
-    if (trackedHours.some((tracker) => tracker.busy)) return;
+    if (trackedHours.busy) return;
     if (state.historyBusy) {
       hub.toast('Please wait', 'The previous undo or redo is still being saved.', 'error', 3500);
       return;
@@ -4239,11 +4421,11 @@
   }
 
   async function loadTemporaryStaff({ force = false } = {}) {
-    if (!canManage || !state.data?.temporary_staff_enabled) return;
+    if (!canManage || !state.data?.temporary_staff_enabled) return false;
     if (state.temporaryStaffRequest) {
-      await state.temporaryStaffRequest;
-      if (!force) return;
-    } else if (!force && state.temporaryStaff !== null) return;
+      const loaded = await state.temporaryStaffRequest;
+      if (!force) return loaded;
+    } else if (!force && state.temporaryStaff !== null) return true;
     const status = app.querySelector('[data-temporary-catalog-status]');
     const retry = app.querySelector('[data-refresh-temporary-staff]');
     if (status) status.textContent = 'Loading previous temporary staff…';
@@ -4262,15 +4444,17 @@
         if (temporaryTabSelected()) updateTemporaryPerson();
         const edit = app.querySelector('[data-edit-staff-dialog][open] [data-edit-staff-form]');
         if (edit?.dataset.temporary === 'true') populateTemporaryLinkOptions(edit);
+        return true;
       } catch (error) {
         if (status) status.textContent = `Previous staff could not be loaded: ${error.message}`;
         if (retry) retry.hidden = false;
+        return false;
       } finally {
         ui.temporaryReuse.disabled = false;
         state.temporaryStaffRequest = null;
       }
     })();
-    await state.temporaryStaffRequest;
+    return state.temporaryStaffRequest;
   }
 
   function updateTemporaryDuplicateHint() {
@@ -4324,36 +4508,64 @@
     return Boolean(app.querySelector('[data-add-tab="temporary"]')?.classList.contains('active'));
   }
 
-  function renderTemporaryShiftSummary() {
-    if (!ui.temporaryShiftSummary) return;
-    const effects = [...state.temporaryShifts.values()];
-    const days = effects.filter((effect) => effect === 'day').length;
-    const nights = effects.filter((effect) => effect === 'night').length;
-    ui.temporaryShiftSummary.textContent = `${days} day shift${days === 1 ? '' : 's'} · ${nights} night shift${nights === 1 ? '' : 's'} selected`;
+  function createTemporaryCoverPlanner(fields) {
+    const planner = {
+      starts: fields.querySelector('[name="starts_on"]'), ends: fields.querySelector('[name="ends_on"]'),
+      grid: fields.querySelector('[data-temporary-shift-grid]'), summary: fields.querySelector('[data-temporary-shift-summary]'), shifts: new Map(),
+    };
+    [planner.starts, planner.ends].forEach((field) => field.addEventListener('change', () => renderTemporaryShiftGrid(planner)));
+    planner.grid.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-temporary-shift-date]');
+      if (!button) return;
+      const { temporaryShiftDate: date, effect } = button.dataset;
+      if (planner.shifts.get(date) === effect) planner.shifts.delete(date);
+      else planner.shifts.set(date, effect);
+      button.closest('.temporary-day-tile').querySelectorAll('[data-temporary-shift-date]').forEach((option) =>
+        option.setAttribute('aria-pressed', String(planner.shifts.get(date) === option.dataset.effect)));
+      renderTemporaryShiftSummary(planner);
+    });
+    return planner;
   }
 
-  function renderTemporaryShiftGrid() {
-    if (!ui.temporaryShiftGrid || !ui.addStaffForm) return;
-    const start = ui.addStaffForm.elements.namedItem('starts_on').value;
-    const end = ui.addStaffForm.elements.namedItem('ends_on').value;
-    ui.temporaryShiftGrid.replaceChildren();
+  const staffCoverPlanner = ui.temporaryFields ? createTemporaryCoverPlanner(ui.temporaryFields) : null;
+
+  function temporaryCoverPayload(planner) {
+    return { starts_on: planner.starts.value, ends_on: planner.ends.value,
+      shifts: [...planner.shifts].map(([date, effect]) => ({ date, effect })) };
+  }
+
+  function renderTemporaryShiftSummary(planner) {
+    const effects = [...planner.shifts.values()];
+    const days = effects.filter((effect) => effect === 'day').length;
+    const nights = effects.filter((effect) => effect === 'night').length;
+    planner.summary.textContent = `${days} day shift${days === 1 ? '' : 's'} · ${nights} night shift${nights === 1 ? '' : 's'} selected`;
+  }
+
+  function renderTemporaryShiftGrid(planner) {
+    const start = planner.starts.value;
+    const end = planner.ends.value;
+    planner.grid.replaceChildren();
     if (!start || !end || end < start) {
-      ui.temporaryShiftSummary.textContent = 'Choose a valid period to plan shifts.';
+      planner.summary.textContent = 'Choose a valid period to plan shifts.';
+      return;
+    }
+    if (planner.starts.validity.rangeUnderflow || planner.ends.validity.rangeOverflow) {
+      planner.summary.textContent = 'Choose cover dates within the displayed month.';
       return;
     }
     const span = Math.round((new Date(`${end}T12:00:00`) - new Date(`${start}T12:00:00`)) / 86400000) + 1;
     if (!Number.isFinite(span) || span > 366) {
-      ui.temporaryShiftSummary.textContent = 'Choose a period of 366 days or fewer.';
+      planner.summary.textContent = 'Choose a period of 366 days or fewer.';
       return;
     }
-    for (const date of state.temporaryShifts.keys()) {
-      if (date < start || date > end) state.temporaryShifts.delete(date);
+    for (const date of planner.shifts.keys()) {
+      if (date < start || date > end) planner.shifts.delete(date);
     }
     ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach((label) =>
-      ui.temporaryShiftGrid.append(create('span', 'temporary-weekday', label)));
+      planner.grid.append(create('span', 'temporary-weekday', label)));
     const weekdayOffset = (new Date(`${start}T12:00:00`).getDay() + 6) % 7;
     for (let index = 0; index < weekdayOffset; index += 1) {
-      ui.temporaryShiftGrid.append(create('span', 'temporary-day-spacer'));
+      planner.grid.append(create('span', 'temporary-day-spacer'));
     }
     for (let date = start, index = 0; date <= end && index < 366; date = addDays(date, 1), index += 1) {
       const tile = create('div', 'temporary-day-tile');
@@ -4369,13 +4581,13 @@
         button.dataset.temporaryShiftDate = date;
         button.dataset.effect = effect;
         button.setAttribute('aria-label', `${effect === 'day' ? 'Day' : 'Night'} shift on ${tile.title}`);
-        button.setAttribute('aria-pressed', state.temporaryShifts.get(date) === effect ? 'true' : 'false');
+        button.setAttribute('aria-pressed', String(planner.shifts.get(date) === effect));
         choices.append(button);
       });
       tile.append(choices);
-      ui.temporaryShiftGrid.append(tile);
+      planner.grid.append(tile);
     }
-    renderTemporaryShiftSummary();
+    renderTemporaryShiftSummary(planner);
   }
 
   function setAddStaffTab(tab) {
@@ -4412,7 +4624,7 @@
       const endInput = form.elements.namedItem('ends_on');
       if (!startInput.value) startInput.value = defaultNewPositionDate();
       if (!endInput.value) endInput.value = addDays(startInput.value, 6);
-      renderTemporaryShiftGrid();
+      renderTemporaryShiftGrid(staffCoverPlanner);
       loadTemporaryStaff();
     } else {
       const startInput = form.elements.namedItem('position_starts_on');
@@ -4492,9 +4704,7 @@
       team_label: form.elements.namedItem('team_label').value,
       description: form.elements.namedItem('description').value,
       different_person: form.elements.namedItem('different_person').checked && !form.elements.namedItem('different_person').disabled,
-      starts_on: form.elements.namedItem('starts_on').value,
-      ends_on: form.elements.namedItem('ends_on').value,
-      shifts: [...state.temporaryShifts].map(([date, effect]) => ({ date, effect })),
+      ...temporaryCoverPayload(staffCoverPlanner),
     } : {
       user_id: accountMode ? Number(form.elements.namedItem('user_id').value) || null : null,
       display_name: accountMode || vacant ? '' : form.elements.namedItem('display_name').value,
@@ -4514,7 +4724,7 @@
           ? `${response.staff.display_name} · ${response.staff.shift_count} shifts` : response.staff.display_name);
       form.reset();
       if (!vacant) {
-        state.temporaryShifts.clear();
+        staffCoverPlanner.shifts.clear();
         state.temporaryPersonId = null;
         state.newTemporaryDraft = null;
         form.elements.namedItem('team_label').value = temporary ? 'Temporary cover' : 'ERC team';
@@ -4539,6 +4749,9 @@
     }
   }
 
+  let staffEditSession = 0;
+  const canChangeCoverDates = canManage && app.dataset.observer !== 'true';
+
   function getStaffEditDialog() {
     let dialog = app.querySelector('[data-edit-staff-dialog]');
     if (dialog) return dialog;
@@ -4549,6 +4762,16 @@
       <form method="dialog" data-edit-staff-form>
         <header class="dialog-head"><div><span class="dialog-kicker">TEAM MEMBER</span><h2 data-edit-staff-title>Edit Rota Details</h2><p data-edit-staff-intro>Change how this person appears and connect their rota history to a login.</p></div><button class="dialog-close" type="button" data-local-close aria-label="Close">×</button></header>
         <div class="dialog-body"><input type="hidden" name="staff_id"><input type="hidden" name="assignment_id">
+          <section class="temporary-cover-editor" data-edit-temporary-cover hidden aria-labelledby="temporary-cover-title">
+            <div class="temporary-cover-heading">
+              <h3 id="temporary-cover-title">Cover periods</h3>
+              <button class="button ghost small" type="button" data-edit-add-cover>Add cover period</button>
+              <button class="text-button danger-text temporary-cover-remove" type="button" data-edit-remove-cover hidden></button>
+            </div>
+            <div class="temporary-cover-columns" data-edit-cover-columns hidden aria-hidden="true"><span>From</span><span>Through</span></div>
+            <div data-edit-cover-periods></div>
+            <small data-edit-cover-status role="status" hidden></small><button class="text-link" type="button" data-edit-cover-retry hidden>Reload cover dates</button>
+          </section>
           <label class="stacked-field" data-edit-temporary-link-field hidden><span>Link to previous temporary staff <em>Optional</em></span><select name="link_temporary_staff_id"><option value="">Keep this staff record</option></select><small>Choose the same person’s existing record to combine their cover history, not an ERC account.</small></label>
           <div class="temporary-reuse-card" data-temporary-link-preview hidden></div>
           <div class="form-grid" data-edit-staff-profile><label><span>Display name</span><input name="display_name" type="text" maxlength="255" required></label><label><span>Team label</span><input name="team_label" type="text" maxlength="100" required></label><label class="stacked-field temporary-description-field" data-edit-temporary-description hidden><span>Description <em>Optional</em></span><textarea name="description" maxlength="1000" rows="3" placeholder="Help identify this person for future cover"></textarea></label><label data-edit-staff-account-field><span>Linked ERC account <em>Optional</em></span><select name="user_id"><option value="">Rota only — no linked account</option></select><small data-staff-account-hint>Linking gives this rota person the selected account identity for connected tools such as Leave.</small></label></div>
@@ -4562,6 +4785,30 @@
     dialog.querySelector('[name="link_temporary_staff_id"]').addEventListener('change', () =>
       sizeTransition.change(() => updateTemporaryLinkPreview(dialog.querySelector('form'))));
     dialog.querySelectorAll('[data-local-close]').forEach((button) => button.addEventListener('click', () => hub.closeDialog(dialog)));
+    const editForm = dialog.querySelector('[data-edit-staff-form]');
+    const coverPeriods = editForm.querySelector('[data-edit-cover-periods]');
+    const onCoverDateChange = (event) => {
+      const row = event.target.closest('[data-cover-period-id]');
+      if (row) syncCoverDateSave(row);
+    };
+    coverPeriods.addEventListener('input', onCoverDateChange);
+    coverPeriods.addEventListener('change', onCoverDateChange);
+    coverPeriods.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && event.target.matches('input[type="date"]')) {
+        event.preventDefault();
+        event.target.closest('[data-cover-period-id]').querySelector('[data-save-cover-dates]').click();
+      }
+    });
+    coverPeriods.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-save-cover-dates], [data-remove-cover-period]');
+      if (!button) return;
+      const row = button.closest('[data-cover-period-id]');
+      if (button.matches('[data-remove-cover-period]')) removeTemporaryCover(editForm, button, row);
+      else saveTemporaryCoverDates(editForm, row);
+    });
+    editForm.querySelector('[data-edit-add-cover]').addEventListener('click', () => openAddCoverPeriod(editForm));
+    editForm.querySelector('[data-edit-remove-cover]').addEventListener('click', (event) => removeTemporaryCover(editForm, event.currentTarget));
+    editForm.querySelector('[data-edit-cover-retry]').addEventListener('click', () => loadEditableCoverPeriods(editForm));
     dialog.addEventListener('submit', async (event) => {
       event.preventDefault();
       const form = event.currentTarget.querySelector('form');
@@ -4626,6 +4873,275 @@
     return dialog;
   }
 
+  function coverEditorIsOpen(form, session) {
+    return form.dataset.coverSession === session && form.closest('dialog')?.open;
+  }
+
+  function formatCoverMonth(month) {
+    return formatDate(`${month}-01`, { month: 'long', year: 'numeric' });
+  }
+
+  function formatCoverRange(start, end) {
+    const options = { day: 'numeric', month: 'short' };
+    const from = formatDate(start, options);
+    return start === end ? from : `${from} to ${formatDate(end, options)}`;
+  }
+
+  function coverMonthBounds(month) {
+    return [`${month}-01`, addDays(`${shiftMonth(month, 1)}-01`, -1)];
+  }
+
+  function syncTemporaryMonthAction(form) {
+    const { coverMonth } = form.dataset;
+    const member = staffFor(form.elements.namedItem('staff_id').value);
+    const remove = form.querySelector('[data-edit-remove-cover]');
+    remove.hidden = !canChangeCoverDates || form.dataset.temporary !== 'true' || !member?.is_temporary || coverMonth !== state.month;
+    if (!remove.hidden) remove.textContent = `Remove from ${formatCoverMonth(coverMonth)}`;
+  }
+
+  function syncCoverDateSave(row) {
+    const start = row.querySelector('[data-cover-from]').value;
+    const end = row.querySelector('[data-cover-through]').value;
+    const button = row.querySelector('[data-save-cover-dates]');
+    button.hidden = !canChangeCoverDates || (start === row.dataset.startsOn && end === row.dataset.endsOn);
+    button.disabled = button.hidden || row.dataset.saving === 'true';
+  }
+
+  function setCoverPeriodDates(row, period) {
+    row.dataset.startsOn = period.starts_on;
+    row.dataset.endsOn = period.ends_on || '';
+    row.querySelector('[data-cover-from]').value = row.dataset.startsOn;
+    row.querySelector('[data-cover-through]').value = row.dataset.endsOn;
+    row.setAttribute('aria-label', `Cover period from ${formatDate(period.starts_on, { day: 'numeric', month: 'long', year: 'numeric' })}`);
+    row.querySelector('[data-remove-cover-period]').setAttribute('aria-label', `Remove cover period ${formatCoverRange(period.starts_on, period.ends_on)}`);
+    syncCoverDateSave(row);
+  }
+
+  function coverPeriodRow(period, [firstDay, lastDay]) {
+    const row = create('div', 'temporary-cover-range');
+    row.dataset.coverPeriodId = String(period.id);
+    row.setAttribute('role', 'group');
+    // The row saves separately from the staff profile form.
+    row.innerHTML = '<label><span class="sr-only">From</span><input type="date" form="" data-cover-from></label>'
+      + '<label><span class="sr-only">Through</span><input type="date" form="" data-cover-through></label>'
+      + '<button class="button ghost small temporary-cover-period-remove" type="button" data-remove-cover-period title="Remove cover period"><span aria-hidden="true">×</span></button>'
+      + '<button class="button ghost small" type="button" data-save-cover-dates>Save dates</button>';
+    row.querySelector('[data-remove-cover-period]').hidden = !canChangeCoverDates;
+    row.querySelectorAll('input').forEach((input) => {
+      input.readOnly = !canChangeCoverDates;
+      input.min = firstDay;
+      input.max = lastDay;
+    });
+    setCoverPeriodDates(row, period);
+    return row;
+  }
+
+  function placeCoverPeriodRow(list, row) {
+    const later = [...list.children].find((candidate) => candidate !== row && candidate.dataset.startsOn > row.dataset.startsOn);
+    list.insertBefore(row, later || null);
+  }
+
+  async function loadEditableCoverPeriods(form) {
+    const session = form.dataset.coverSession;
+    const staffId = Number(form.elements.namedItem('staff_id').value);
+    const status = form.querySelector('[data-edit-cover-status]');
+    const retry = form.querySelector('[data-edit-cover-retry]');
+    const add = form.querySelector('[data-edit-add-cover]');
+    status.textContent = 'Loading cover dates…';
+    status.hidden = false;
+    retry.hidden = true;
+    add.disabled = true;
+    const loaded = await loadTemporaryStaff({ force: true });
+    if (!coverEditorIsOpen(form, session)) return;
+    const member = (state.temporaryStaff || []).find((candidate) => candidate.id === staffId) || staffFor(staffId);
+    const bounds = coverMonthBounds(form.dataset.coverMonth);
+    const [firstDay, lastDay] = bounds;
+    const periods = (member?.assignments || []).filter((period) =>
+      period.starts_on <= lastDay && (!period.ends_on || period.ends_on >= firstDay)).map((period) => ({
+      ...period,
+      starts_on: period.starts_on < firstDay ? firstDay : period.starts_on,
+      ends_on: period.ends_on && period.ends_on < lastDay ? period.ends_on : lastDay,
+    }));
+    const list = form.querySelector('[data-edit-cover-periods]');
+    const existing = new Map([...list.children].map((row) => [Number(row.dataset.coverPeriodId), row]));
+    list.replaceChildren(...periods.map((period) => {
+      const row = existing.get(period.id);
+      if (row?.dataset.startsOn === period.starts_on && row.dataset.endsOn === period.ends_on
+        && !row.querySelector('[data-save-cover-dates]').disabled) return row;
+      return coverPeriodRow(period, bounds);
+    }));
+    form.querySelector('[data-edit-cover-columns]').hidden = !periods.length;
+    status.textContent = loaded ? 'No cover booked this month.' : 'Cover dates could not be refreshed.';
+    status.hidden = loaded && periods.length > 0;
+    retry.hidden = loaded;
+    add.disabled = false;
+  }
+
+  async function saveTemporaryCoverDates(form, row) {
+    const button = row.querySelector('[data-save-cover-dates]');
+    if (button.disabled || form.dataset.coverRemoving === 'true') return;
+    const start = row.querySelector('[data-cover-from]');
+    const end = row.querySelector('[data-cover-through]');
+    if (!start.value || !end.value || end.value < start.value) {
+      hub.toast('Check the cover dates', 'Choose a From and Through date in order.', 'error');
+      (!start.value ? start : end).focus();
+      return;
+    }
+    const { coverMonth: month, coverSession: session } = form.dataset;
+    if (start.value < start.min || end.value > end.max) {
+      hub.toast('Check the cover dates', `Choose dates within ${formatCoverMonth(month)}.`, 'error');
+      (start.value < start.min ? start : end).focus();
+      return;
+    }
+    const staffId = form.elements.namedItem('staff_id').value;
+    const remove = row.querySelector('[data-remove-cover-period]');
+    row.dataset.saving = 'true';
+    start.disabled = end.disabled = button.disabled = remove.disabled = true;
+    try {
+      const response = await hub.api(`/api/rota/staff/${staffId}/temporary-cover/${row.dataset.coverPeriodId}`, {
+        method: 'POST', body: { month, starts_on: start.value, ends_on: end.value,
+          previous_starts_on: row.dataset.startsOn, previous_ends_on: row.dataset.endsOn || null },
+      });
+      if (coverEditorIsOpen(form, session)) {
+        setCoverPeriodDates(row, response.period);
+        placeCoverPeriodRow(form.querySelector('[data-edit-cover-periods]'), row);
+      }
+      clearHistory();
+      hub.toast('Cover dates saved');
+      await loadMonth(state.month, { preserveScroll: true });
+      if (coverEditorIsOpen(form, session)) syncTemporaryMonthAction(form);
+      await loadTemporaryStaff({ force: true });
+    } catch (error) {
+      hub.toast('Cover dates were not saved', error.message, 'error', 5500);
+    } finally {
+      row.dataset.saving = 'false';
+      start.disabled = end.disabled = remove.disabled = false;
+      syncCoverDateSave(row);
+    }
+  }
+
+  async function removeTemporaryCover(form, remove, row = null) {
+    if (remove.disabled || remove.hidden || form.dataset.coverRemoving === 'true') return;
+    const { coverMonth: month, coverSession: session } = form.dataset;
+    const staffId = form.elements.namedItem('staff_id').value;
+    const path = `/api/rota/staff/${staffId}/temporary-cover${row ? `/${row.dataset.coverPeriodId}` : ''}`;
+    const monthLabel = formatCoverMonth(month);
+    form.dataset.coverRemoving = 'true';
+    try {
+      const { cover } = await hub.api(`${path}?month=${encodeURIComponent(month)}`);
+      if (!coverEditorIsOpen(form, session)) return;
+      if (row && (!row.isConnected || cover.starts_on !== row.dataset.startsOn || cover.ends_on !== row.dataset.endsOn)) {
+        await loadEditableCoverPeriods(form);
+        throw new Error('The saved cover dates changed. Review the current dates and try again.');
+      }
+      const periodLabel = row ? formatCoverRange(cover.starts_on, cover.ends_on) : monthLabel;
+      const entries = [
+        [cover.shifts, 'shift', 'shifts'], [cover.text_notes, 'text note', 'text notes'],
+        [cover.private_notes, 'private note', 'private notes'], [cover.replies, 'private reply', 'private replies'],
+      ].filter(([count]) => count > 0).map(([count, single, plural]) => `${count} ${count === 1 ? single : plural}`);
+      const listedEntries = new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(entries);
+      const confirmed = await hub.confirm({
+        title: row ? `Remove ${cover.display_name}’s cover for ${periodLabel}?` : `Remove ${cover.display_name} from ${monthLabel}?`,
+        message: `This removes their cover dates${entries.length ? ` and ${listedEntries}` : ''} ${row ? `for ${periodLabel}` : `in ${monthLabel}`}. You can reuse ${cover.display_name} for future cover.`,
+        confirmLabel: row ? 'Remove cover period' : `Remove from ${monthLabel}`,
+        danger: true,
+      });
+      if (!confirmed || !coverEditorIsOpen(form, session)) return;
+      await hub.api(`${path}/remove`, { method: 'POST', body: { month, revision: cover.revision } });
+      clearHistory();
+      if (coverEditorIsOpen(form, session)) {
+        if (row) {
+          const nextRow = row.nextElementSibling || row.previousElementSibling;
+          row.remove();
+          if (!form.querySelector('[data-edit-cover-periods]').children.length) {
+            form.querySelector('[data-edit-cover-columns]').hidden = true;
+            const status = form.querySelector('[data-edit-cover-status]');
+            status.textContent = 'No cover booked this month.';
+            status.hidden = false;
+          }
+          (nextRow?.querySelector('[data-cover-from]') || form.querySelector('[data-edit-add-cover]')).focus();
+        } else hub.closeDialog(form.closest('dialog'));
+      }
+      hub.toast('Temporary cover removed', `${cover.display_name} · ${periodLabel}`);
+      await loadMonth(state.month, { preserveScroll: true });
+      if (row && coverEditorIsOpen(form, session)) syncTemporaryMonthAction(form);
+      await loadTemporaryStaff({ force: true });
+    } catch (error) {
+      hub.toast('Temporary cover was not removed', error.message, 'error', 5500);
+    } finally {
+      if (form.dataset.coverSession === session) delete form.dataset.coverRemoving;
+    }
+  }
+
+  function openAddCoverPeriod(editForm) {
+    const staffId = Number(editForm.elements.namedItem('staff_id').value);
+    const { coverMonth: month, coverSession: session } = editForm.dataset;
+    if (!staffId || editForm.dataset.coverRemoving === 'true' || app.querySelector('[data-add-cover-dialog][open]')) return;
+    const dialog = create('dialog', 'overlay-dialog small-dialog temporary-cover-dialog');
+    dialog.dataset.addCoverDialog = '';
+    dialog.setAttribute('aria-labelledby', 'add-cover-period-title');
+    dialog.innerHTML = `
+      <form method="dialog">
+        <header class="dialog-head"><div><span class="dialog-kicker">TEMPORARY COVER</span><h2 id="add-cover-period-title"></h2><p></p></div><button class="dialog-close" type="button" data-close-cover-planner aria-label="Close">×</button></header>
+        <div class="dialog-body"></div>
+        <footer class="dialog-foot"><button class="button ghost" type="button" data-close-cover-planner>Cancel</button><button class="button primary" type="submit">Add cover period</button></footer>
+      </form>`;
+    dialog.querySelector('h2').textContent = `Add cover for ${editForm.dataset.staffName}`;
+    dialog.querySelector('.dialog-head p').textContent = formatCoverMonth(month);
+    const fields = ui.temporaryFields.cloneNode(true);
+    fields.hidden = false;
+    dialog.querySelector('.dialog-body').append(fields);
+    const planner = createTemporaryCoverPlanner(fields);
+    const bounds = coverMonthBounds(month);
+    const [firstDay, lastDay] = bounds;
+    [planner.starts, planner.ends].forEach((input) => {
+      input.disabled = false;
+      input.required = true;
+      input.min = firstDay;
+      input.max = lastDay;
+    });
+    const today = localDateString();
+    planner.starts.value = today.startsWith(month) ? today : firstDay;
+    const suggestedEnd = addDays(planner.starts.value, 6);
+    planner.ends.value = suggestedEnd < lastDay ? suggestedEnd : lastDay;
+    renderTemporaryShiftGrid(planner);
+    const save = dialog.querySelector('[type="submit"]');
+    dialog.querySelectorAll('[data-close-cover-planner]').forEach((button) => button.addEventListener('click', () => hub.closeDialog(dialog)));
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (save.disabled) return;
+      if (!event.target.reportValidity()) return;
+      const payload = { reuse_staff_id: staffId, month, ...temporaryCoverPayload(planner) };
+      if (payload.ends_on < payload.starts_on || !payload.shifts.length) {
+        hub.toast('Check the cover period', 'Choose a valid date range and at least one day or night shift.', 'error');
+        return;
+      }
+      save.disabled = true;
+      try {
+        const { staff } = await hub.api('/api/rota/staff/temporary', { method: 'POST', body: payload });
+        hub.closeDialog(dialog);
+        if (coverEditorIsOpen(editForm, session)) {
+          placeCoverPeriodRow(editForm.querySelector('[data-edit-cover-periods]'), coverPeriodRow({
+            id: staff.period_id, starts_on: staff.starts_on, ends_on: staff.ends_on,
+          }, bounds));
+          editForm.querySelector('[data-edit-cover-columns]').hidden = false;
+          editForm.querySelector('[data-edit-cover-status]').hidden = true;
+        }
+        hub.toast('Cover period added', staff.display_name);
+        await loadMonth(state.month, { preserveScroll: true });
+        if (coverEditorIsOpen(editForm, session)) syncTemporaryMonthAction(editForm);
+        await loadTemporaryStaff({ force: true });
+      } catch (error) {
+        hub.toast('Cover period was not added', error.message, 'error', 5500);
+      } finally {
+        save.disabled = false;
+      }
+    });
+    app.append(dialog);
+    hub.showDialog(dialog);
+  }
+
   function populateTemporaryLinkOptions(form) {
     const select = form.elements.namedItem('link_temporary_staff_id');
     const selected = select.value;
@@ -4657,7 +5173,7 @@
     if (temporary) {
       form.querySelector('[data-edit-staff-help]').textContent = target
         ? 'The selected person’s details will be kept. Both records must have separate cover periods; existing shifts and notes are never overwritten.'
-        : 'Descriptions help identify this person when reusing them. Cover dates and all existing shifts remain unchanged; this does not create a login.';
+        : 'A short description helps colleagues identify this person when arranging cover.';
     }
   }
 
@@ -4697,6 +5213,10 @@
     const catalogMember = member.is_temporary && (state.temporaryStaff || []).find((candidate) => candidate.id === member.id);
     if (catalogMember) member = { ...member, ...catalogMember };
     form.dataset.temporary = member.is_temporary ? 'true' : 'false';
+    form.dataset.coverSession = String(++staffEditSession);
+    delete form.dataset.coverRemoving;
+    form.dataset.coverMonth = state.month;
+    form.dataset.staffName = member.display_name;
     form.elements.namedItem('staff_id').value = member.id;
     form.elements.namedItem('assignment_id').value = member.assignment_id || '';
     form.elements.namedItem('display_name').value = member.display_name;
@@ -4707,21 +5227,26 @@
     dialog.querySelector('[data-edit-temporary-link-field]').hidden = !member.is_temporary;
     dialog.querySelector('[data-edit-temporary-description]').hidden = !member.is_temporary;
     dialog.querySelector('[data-edit-staff-intro]').textContent = member.is_temporary
-      ? 'Edit identification details or link this person to previous temporary cover.'
+      ? 'Manage cover periods or update this person’s details.'
       : 'Change how this person appears and connect their rota history to a login.';
     dialog.querySelector('[data-edit-staff-account-field]').hidden = Boolean(member.is_temporary);
+    dialog.querySelector('[data-edit-temporary-cover]').hidden = !member.is_temporary;
+    if (member.is_temporary) dialog.querySelector('#temporary-cover-title').textContent = `Cover in ${formatCoverMonth(state.month)}`;
+    dialog.querySelector('[data-edit-cover-periods]').replaceChildren();
+    dialog.querySelector('[data-edit-cover-columns]').hidden = true;
+    syncTemporaryMonthAction(form);
     dialog.querySelector('[data-edit-staff-help]').textContent = member.is_temporary
-      ? 'Descriptions help identify this person when reusing them. Cover dates and all existing shifts remain unchanged.'
+      ? 'A short description helps colleagues identify this person when arranging cover.'
       : 'The account follows this person through scheduled position moves. Existing rota entries and earlier position history remain in place.';
     updateTemporaryLinkPreview(form);
     if (member.is_temporary) {
       form.elements.namedItem('user_id').value = '';
       populateTemporaryLinkOptions(form);
-      loadTemporaryStaff({ force: true });
     }
     else populateStaffAccountOptions(form, member);
     dialog.querySelector('[data-edit-staff-title]').textContent = `Edit ${member.display_name}`;
     hub.showDialog(dialog);
+    if (member.is_temporary) loadEditableCoverPeriods(form);
   }
 
   const vacateSize = ui.vacatePositionForm ? hub.createSizeTransition(ui.vacatePositionForm.querySelector('.position-dialog-body')) : null;
@@ -5006,6 +5531,7 @@
 
   function showContextMenu(button, clientX, clientY) {
     if (button?.disabled) return;
+    closeNoteResizeMenu();
     if (canEdit && !selectionContains(button)) selectSingle(button);
     state.contextCell = button;
     const member = staffForDate(button.dataset.staffId, button.dataset.date);
@@ -5367,23 +5893,45 @@
 
   app.addEventListener('pointerdown', event => {
     const handle = event.target.closest('[data-resize-note-row]');
-    if (!handle || !canEdit || state.noteRowsBusy || noteRowDrag || event.button !== 0) return;
+    if (!handle || state.noteRowsBusy || noteRowDrag || event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
+    closeNoteResizeMenu();
+    const rowId = Number(handle.dataset.resizeNoteRow);
+    if (armedNoteRow !== null && armedNoteRow !== rowId) armNoteRowResize();
+    const armed = canManage && armedNoteRow === rowId;
+    const usingControl = canManage && event.pointerType !== 'touch' && event.ctrlKey;
     const label = handle.closest('.note-label');
     const scale = noteRowScale();
-    noteRowDrag = { handle, pointerId: event.pointerId, rowId: Number(handle.dataset.resizeNoteRow), month: state.month,
-      startY: event.clientY, startHeight: label.getBoundingClientRect().height / scale,
-      height: Math.round(label.getBoundingClientRect().height / scale), scale, moved: false };
+    const startHeight = label.getBoundingClientRect().height / scale;
+    const drag = { handle, pointerId: event.pointerId, rowId, month: state.month, layout: noteRowLayout(),
+      startX: event.clientX, startY: event.clientY, startHeight, height: Math.round(startHeight), scale,
+      moved: false, holdTimer: null, forAll: armed || usingControl, requiresControl: usingControl && !armed };
+    noteRowDrag = drag;
     state.noteRowResizing = true;
     handle.focus({ preventScroll: true });
     handle.classList.add('resizing');
+    updateNoteResizeGrip(handle);
+    updateNoteResizeControl(usingControl);
     handle.setPointerCapture(event.pointerId);
+    if (canManage && event.pointerType === 'touch') {
+      drag.holdTimer = window.setTimeout(() => {
+        if (noteRowDrag !== drag) return;
+        finishNoteRowDrag(null, true);
+        openNoteResizeMenu(handle);
+      }, 500);
+    }
   }, true);
   app.addEventListener('pointermove', event => {
     if (!noteRowDrag || event.pointerId !== noteRowDrag.pointerId) return;
     event.preventDefault();
     event.stopPropagation();
+    if (noteRowDrag.holdTimer !== null) {
+      const distance = Math.hypot(event.clientX - noteRowDrag.startX, event.clientY - noteRowDrag.startY);
+      if (distance < 6) return;
+      window.clearTimeout(noteRowDrag.holdTimer);
+      noteRowDrag.holdTimer = null;
+    }
     const limits = noteRowHeightLimits();
     if (Math.abs(event.clientY - noteRowDrag.startY) >= 2) noteRowDrag.moved = true;
     noteRowDrag.height = Math.max(limits.min, Math.min(limits.max, Math.round(noteRowDrag.startHeight + (event.clientY - noteRowDrag.startY) / noteRowDrag.scale)));
@@ -5398,7 +5946,27 @@
   }, true);
   app.addEventListener('pointercancel', event => finishNoteRowDrag(event, true), true);
   app.addEventListener('lostpointercapture', event => finishNoteRowDrag(event, true), true);
-  window.addEventListener('blur', () => finishNoteRowDrag(null, true));
+  window.addEventListener('blur', () => {
+    updateNoteResizeControl(false);
+    finishNoteRowDrag(null, true);
+    closeNoteResizeMenu();
+    armNoteRowResize();
+  });
+  app.addEventListener('contextmenu', event => {
+    const handle = event.target.closest('[data-resize-note-row]');
+    if (!handle || !canManage) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (noteRowDrag?.moved) return;
+    finishNoteRowDrag(null, true);
+    openNoteResizeMenu(handle);
+  }, true);
+  ui.noteResizeForAll?.addEventListener('click', () => {
+    if (!noteResizeMenuGrip || !canManage || state.noteRowsBusy) return;
+    const rowId = Number(noteResizeMenuGrip.dataset.resizeNoteRow);
+    armNoteRowResize(armedNoteRow === rowId ? null : rowId);
+    closeNoteResizeMenu(true);
+  });
   app.addEventListener('dblclick', event => {
     const name = event.target.closest('[data-rename-note-row]');
     if (name) {
@@ -5408,10 +5976,11 @@
       return;
     }
     const handle = event.target.closest('[data-resize-note-row]');
-    if (!handle || !canEdit) return;
+    if (!handle) return;
     event.preventDefault();
     event.stopPropagation();
-    saveNoteRowHeight(Number(handle.dataset.resizeNoteRow), null);
+    const rowId = Number(handle.dataset.resizeNoteRow);
+    saveNoteRowHeight(rowId, null, { forAll: canManage && (armedNoteRow === rowId || event.ctrlKey) });
   }, true);
   app.addEventListener('keydown', event => {
     const name = event.target.closest('[data-rename-note-row]');
@@ -5422,16 +5991,23 @@
       return;
     }
     const handle = event.target.closest('[data-resize-note-row]');
-    if (!handle || !canEdit || !['ArrowUp', 'ArrowDown', 'Home', 'Escape'].includes(event.key)) return;
+    if (!handle) return;
+    if (canManage && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+      event.preventDefault();
+      event.stopPropagation();
+      openNoteResizeMenu(handle);
+      return;
+    }
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'Escape'].includes(event.key) || (event.key !== 'Escape' && (event.ctrlKey || event.metaKey))) return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.key === 'Escape') { finishNoteRowDrag(null, true); return; }
+    if (event.key === 'Escape') { finishNoteRowDrag(null, true); armNoteRowResize(); return; }
     if (state.noteRowsBusy || noteRowDrag) return;
     const limits = noteRowHeightLimits();
     const id = Number(handle.dataset.resizeNoteRow);
-    const current = hub.rotaNoteRowHeight(state.data, id) ?? Math.round(handle.closest('.note-label').getBoundingClientRect().height / noteRowScale());
+    const current = noteRowHeight(id) ?? Math.round(handle.closest('.note-label').getBoundingClientRect().height / noteRowScale());
     const height = event.key === 'Home' ? null : Math.max(limits.min, Math.min(limits.max, current + (event.key === 'ArrowDown' ? 1 : -1) * (event.shiftKey ? 32 : 8)));
-    saveNoteRowHeight(id, height);
+    saveNoteRowHeight(id, height, { forAll: canManage && armedNoteRow === id });
   }, true);
 
   ui.grid.addEventListener('click', (event) => {
@@ -5646,19 +6222,20 @@
     workStartTime.focus({ preventScroll: true });
     updateWorkingHoursSummary();
   });
-  trackedHoursMode?.addEventListener('change', syncTrackedHoursVisibility);
-  trackedHours.forEach((tracker) => {
-    tracker.directionGroup?.addEventListener('change', () => updateTrackedHoursChoice(tracker));
-    tracker.source.addEventListener('change', () => updateTrackedHoursAvailability(tracker));
-    [tracker.hours, tracker.minutes].forEach(input => input.addEventListener('input', () => updateTrackedHoursAvailability(tracker)));
-    tracker.save.addEventListener('click', () => saveTrackedHours(tracker));
-    tracker.remove.addEventListener('click', () => saveTrackedHours(tracker, { remove: true }));
-    tracker.retry.addEventListener('click', () => loadTrackedHours(tracker));
-    tracker.panel.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' || !event.target.matches('input')) return;
-      event.preventDefault();
-      if (event.target === tracker.hours || event.target === tracker.minutes) saveTrackedHours(tracker);
-    });
+  const trackedHoursAmountField = '[data-rota-hours-hours], [data-rota-hours-minutes]';
+  trackedHours.save?.addEventListener('click', saveTrackedHours);
+  trackedHours.reload?.addEventListener('click', loadTrackedHours);
+  trackedHours.container?.addEventListener('change', () => updateTrackedHoursControls());
+  trackedHours.container?.addEventListener('input', (event) => {
+    if (event.target.matches(trackedHoursAmountField)) updateTrackedHoursControls();
+  });
+  trackedHours.container?.addEventListener('click', (event) => {
+    if (event.target.closest('[data-rota-hours-remove]')) trackedHours.add.focus({ preventScroll: true });
+  });
+  trackedHours.container?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || !event.target.matches('input')) return;
+    event.preventDefault();
+    if (event.target.matches(trackedHoursAmountField)) saveTrackedHours();
   });
   ui.entryModeButtons.forEach((button) => button.addEventListener('click', () => {
     if (canEdit) setEntryMode(button.dataset.entryMode);
@@ -5684,7 +6261,9 @@
     });
   }
   ui.entryDialog?.addEventListener('close', () => {
-    if (!ui.entryDialog.open) shiftLinks.forEach((link) => link.draft?.controller?.abort());
+    if (ui.entryDialog.open) return;
+    shiftLinks.forEach((link) => link.draft?.controller?.abort());
+    resetTrackedHours();
   });
   ui.entryForm?.addEventListener('submit', (event) => { event.preventDefault(); submitEntryForm(); });
   ui.entryForm?.elements.namedItem('sick_leave_counted')?.addEventListener('change', syncSickLeaveVisibility);
@@ -5919,19 +6498,6 @@
     if (member) editStaff(member);
   });
   app.querySelectorAll('[data-add-tab]').forEach((tab) => tab.addEventListener('click', () => temporaryPersonTransition.change(() => setAddStaffTab(tab.dataset.addTab))));
-  ['starts_on', 'ends_on'].forEach((field) =>
-    ui.addStaffForm?.elements.namedItem(field)?.addEventListener('change', renderTemporaryShiftGrid));
-  ui.temporaryShiftGrid?.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-temporary-shift-date]');
-    if (!button) return;
-    const { temporaryShiftDate: date, effect } = button.dataset;
-    if (state.temporaryShifts.get(date) === effect) state.temporaryShifts.delete(date);
-    else state.temporaryShifts.set(date, effect);
-    const tile = button.closest('.temporary-day-tile');
-    tile.querySelectorAll('[data-temporary-shift-date]').forEach((option) =>
-      option.setAttribute('aria-pressed', state.temporaryShifts.get(date) === option.dataset.effect ? 'true' : 'false'));
-    renderTemporaryShiftSummary();
-  });
 
   ui.moreButton?.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -5944,13 +6510,22 @@
       menu.style.top = `${rect.bottom + 7}px`;
     }
   });
+  document.addEventListener('pointerdown', (event) => {
+    if (ui.noteResizeMenu?.contains(event.target)) return;
+    const grip = event.target.closest?.('[data-resize-note-row]');
+    if (grip !== noteResizeMenuGrip) closeNoteResizeMenu();
+    if (armedNoteRow !== null && Number(grip?.dataset.resizeNoteRow) !== armedNoteRow) armNoteRowResize();
+  }, true);
   document.addEventListener('click', (event) => {
     if (!ui.context.contains(event.target)) hideContextMenu();
     const more = app.querySelector('[data-more-menu]');
     if (more && !more.contains(event.target) && event.target !== ui.moreButton) more.hidden = true;
   });
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Control') updateNoteResizeControl(event.ctrlKey);
     if (event.key === 'Escape') {
+      if (noteResizeMenuGrip) { event.preventDefault(); closeNoteResizeMenu(true); return; }
+      if (armedNoteRow !== null) { event.preventDefault(); armNoteRowResize(); return; }
       hideContextMenu();
       if (ui.hoverCard.contains(document.activeElement)) hoverSourceButton()?.focus({ preventScroll: true });
       hideHoverCard();
@@ -5967,6 +6542,11 @@
     event.preventDefault();
     performHistory(direction);
   });
+  document.addEventListener('keyup', (event) => {
+    if (event.key !== 'Control') return;
+    updateNoteResizeControl(event.ctrlKey);
+    if (!event.ctrlKey && noteRowDrag?.requiresControl) finishNoteRowDrag(null, true);
+  });
   document.addEventListener('keydown', (event) => {
     if (!canEdit || !state.editing || state.selectionMode || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key !== '[' && event.key !== ']') return;
@@ -5976,7 +6556,7 @@
     cyclePaintCode(event.key === ']' ? 1 : -1);
   });
   document.addEventListener('fullscreenchange', () => { closeDayNoteReader(); updateFullscreenUi(); });
-  window.addEventListener('resize', () => { closeDayNoteReader(); hideContextMenu(); hideHoverCard(); scheduleFitMonthLayout(); scheduleStickyMeasure(); });
+  window.addEventListener('resize', () => { closeDayNoteReader(); closeNoteResizeMenu(); hideContextMenu(); hideHoverCard(); scheduleFitMonthLayout(); scheduleStickyMeasure(); });
   window.addEventListener('erc:workspace-navigation-change', () => { scheduleFitMonthLayout(); scheduleStickyMeasure(); });
   window.addEventListener('beforeunload', stopLiveTransport);
   ui.dayClip?.addEventListener('scroll', () => {
@@ -5991,7 +6571,7 @@
     event.preventDefault();
     setPanOffset((ui.dayClip?.scrollLeft || 0) + delta);
   }, { passive: false });
-  ui.scroll.addEventListener('scroll', () => { hideContextMenu(); hideHoverCard({ keepPending: true }); }, { passive: true });
+  ui.scroll.addEventListener('scroll', () => { closeNoteResizeMenu(); hideContextMenu(); hideHoverCard({ keepPending: true }); }, { passive: true });
   ui.scroll.addEventListener('selectstart', (event) => event.preventDefault());
   ui.scroll.addEventListener('dragstart', (event) => event.preventDefault());
   ui.scroll.addEventListener('pointerdown', () => window.getSelection()?.removeAllRanges(), { passive: true });

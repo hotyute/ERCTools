@@ -14,8 +14,7 @@ $db = new class ('sqlite::memory:') extends PDO {
         $query = str_replace([' FOR UPDATE', '<=>', 'NOW()', 'UTC_TIMESTAMP()', 'staff.is_temporary = 0 OR ? = 1'],
             ['', 'IS', 'CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP', 'staff.is_temporary = 0 OR CAST(? AS INTEGER) = 1'], $query);
         if (str_contains($query, 'ON DUPLICATE KEY UPDATE')) {
-            $key = str_contains($query, 'INSERT INTO hub_live_revisions') ? 'channel'
-                : (str_contains($query, 'INSERT INTO hub_rota_hours_deductions') ? 'staff_id, shift_date, entry_type' : 'staff_id, shift_date');
+            $key = str_contains($query, 'INSERT INTO hub_live_revisions') ? 'channel' : 'staff_id, shift_date';
             $query = str_replace('ON DUPLICATE KEY UPDATE', 'ON CONFLICT(' . $key . ') DO UPDATE SET', $query);
             $query = preg_replace('/VALUES\((\w+)\)/', 'excluded.$1', $query);
         }
@@ -75,8 +74,8 @@ $db->exec("CREATE TABLE rota_private_note_reads (note_id INTEGER, user_id INTEGE
     FOREIGN KEY(note_id) REFERENCES rota_private_notes(id) ON DELETE CASCADE)");
 $db->exec("CREATE TABLE rota_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT, staff_id INTEGER,
     shift_date TEXT, summary TEXT, actor_user_id INTEGER, actor_username TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
-$db->exec("CREATE TABLE hub_rota_hours_deductions (staff_id INTEGER, shift_date TEXT, entry_type TEXT DEFAULT 'rota_do', hours_entry_id INTEGER UNIQUE,
-    PRIMARY KEY(staff_id, shift_date, entry_type))");
+$db->exec("CREATE TABLE hub_rota_hours_deductions (id INTEGER PRIMARY KEY AUTOINCREMENT, staff_id INTEGER,
+    shift_date TEXT, entry_type TEXT DEFAULT 'rota_do', hours_entry_id INTEGER UNIQUE)");
 $repo = new HoursTrackerRepository($db, new NotificationRepository($db), 'Europe/London');
 $admin = ['id' => 1, 'position' => 'Administrator'];
 $alice = ['id' => 2, 'position' => 'ERC'];

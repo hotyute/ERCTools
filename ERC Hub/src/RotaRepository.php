@@ -22,6 +22,8 @@ final class RotaRepository
     private const ROTA_EFFECTS = ['none', 'day', 'night', 'leave', 'vacancy'];
     public const NOTE_ROW_HEIGHT_MIN = 32;
     public const NOTE_ROW_HEIGHT_MAX = 640;
+    private const NOTE_ROW_HEIGHT_KEY = 'rota-note-height:';
+    private const NOTE_ROW_LAYOUTS = ['desktop', 'mobile'];
 
     private readonly DateTimeZone $timezone;
     private readonly array $textSizeLimits;
@@ -540,6 +542,7 @@ final class RotaRepository
 
         $this->db->beginTransaction();
         try {
+            if ((bool) $person['is_temporary']) $this->lockTemporarySlot((int) $staffId, $date);
             if ($content === '') {
                 $delete = $this->db->prepare('DELETE FROM rota_private_notes WHERE staff_id = ? AND shift_date = ?');
                 $delete->execute([$staffId, $date]);
@@ -701,6 +704,7 @@ final class RotaRepository
             throw new InvalidArgumentException('Choose a saved private rota note to open its replies.');
         }
         $person = $this->assertPrivateNoteAccess((int) $staffId, $date, $actor);
+        if ($lock && (bool) $person['is_temporary']) $this->lockTemporarySlot((int) $staffId, $date);
         $statement = $this->db->prepare(
             'SELECT id, staff_id, created_by_user_id, updated_by_user_id, DATE_FORMAT(shift_date, "%Y-%m-%d") AS shift_date
              FROM rota_private_notes WHERE id = ? AND staff_id = ? AND shift_date = ?' . ($lock ? ' FOR UPDATE' : '')
@@ -867,14 +871,9 @@ final class RotaRepository
             $this->db->beginTransaction();
         }
         try {
-            $this->hoursTracker?->cancelRotaHours((int) $staffId, $date, $actor);
-            $this->sickLeave?->syncEntry((int) $staffId, $date, '', [], $actor);
-            $this->leave?->syncRotaLeave($staffId, $date, null, false, $payload, $actor);
-            $this->shiftSwaps->unlinkCell((int) $staffId, $date, $actor);
-            $this->daysOwedLinks?->unlinkMatching('re.staff_id = ? AND re.shift_date = ?', [$staffId, $date], $actor);
+            if ((bool) $staff['is_temporary']) $this->lockTemporarySlot((int) $staffId, $date);
             if ($content === '') {
-                $this->db->prepare('DELETE FROM rota_cell_notes WHERE staff_id = ? AND shift_date = ?')->execute([$staffId, $date]);
-                $this->db->prepare('DELETE FROM rota_entries WHERE staff_id = ? AND shift_date = ?')->execute([$staffId, $date]);
+                $this->clearRotaCellContents((int) $staffId, $date, $payload, $actor);
                 $this->audit('cell_cleared', (int) $staffId, $date, $staff['display_name'] . ' cell cleared', $actor);
                 if ($manageTransaction) {
                     $this->db->commit();
@@ -882,6 +881,11 @@ final class RotaRepository
                 return ['kind' => 'clear', 'deleted' => true, 'staff_id' => (int) $staffId, 'shift_date' => $date];
             }
 
+            $this->hoursTracker?->cancelRotaHours((int) $staffId, $date, $actor);
+            $this->sickLeave?->syncEntry((int) $staffId, $date, '', [], $actor);
+            $this->leave?->syncRotaLeave($staffId, $date, null, false, $payload, $actor);
+            $this->shiftSwaps->unlinkCell((int) $staffId, $date, $actor);
+            $this->daysOwedLinks?->unlinkMatching('re.staff_id = ? AND re.shift_date = ?', [$staffId, $date], $actor);
             $this->db->prepare('DELETE FROM rota_entries WHERE staff_id = ? AND shift_date = ?')->execute([$staffId, $date]);
             $statement = $this->db->prepare(
                 'INSERT INTO rota_cell_notes
@@ -926,6 +930,18 @@ final class RotaRepository
         return $cellNote;
     }
 
+    /** Clear a dated cell and reconcile the records it is linked to within the caller's transaction. */
+    private function clearRotaCellContents(int $staffId, string $date, array $payload, array $actor): void
+    {
+        $this->hoursTracker?->cancelRotaHours($staffId, $date, $actor);
+        $this->sickLeave?->syncEntry($staffId, $date, '', [], $actor);
+        $this->leave?->syncRotaLeave($staffId, $date, null, false, $payload, $actor);
+        $this->shiftSwaps->unlinkCell($staffId, $date, $actor);
+        $this->daysOwedLinks?->unlinkMatching('re.staff_id = ? AND re.shift_date = ?', [$staffId, $date], $actor);
+        $this->db->prepare('DELETE FROM rota_entries WHERE staff_id = ? AND shift_date = ?')->execute([$staffId, $date]);
+        $this->db->prepare('DELETE FROM rota_cell_notes WHERE staff_id = ? AND shift_date = ?')->execute([$staffId, $date]);
+    }
+
     private function saveEntryInternal(array $payload, array $actor, bool $manageTransaction = true): array
     {
         $staffId = filter_var($payload['staff_id'] ?? null, FILTER_VALIDATE_INT);
@@ -960,6 +976,16 @@ final class RotaRepository
             $this->db->beginTransaction();
         }
         try {
+            if ((bool) $staff['is_temporary']) $this->lockTemporarySlot((int) $staffId, $date);
+            if ($typeCode === '') {
+                $this->clearRotaCellContents((int) $staffId, $date, $payload, $actor);
+                $this->audit('entry_cleared', $staffId, $date, $staff['display_name'] . ' cell cleared', $actor);
+                if ($manageTransaction) {
+                    $this->db->commit();
+                }
+                return ['deleted' => true, 'staff_id' => $staffId, 'shift_date' => $date];
+            }
+
             $flags = [];
             foreach (['confirmed', 'extra_duty', 'shift_swap', 'pattern_changed', 'pending_confirmation'] as $flag) {
                 $flags[$flag] = filter_var($payload[$flag] ?? false, FILTER_VALIDATE_BOOL) ? 1 : 0;
@@ -968,21 +994,6 @@ final class RotaRepository
                 $this->hoursTracker->cancelRotaHours((int) $staffId, $date, $actor,
                     HoursTrackerRepository::rotaHoursKindsForEntry($payload), (bool) $flags['pending_confirmation']);
             }
-            if ($typeCode === '') {
-                $this->sickLeave?->syncEntry((int) $staffId, $date, '', [], $actor);
-                $this->leave?->syncRotaLeave($staffId, $date, null, false, $payload, $actor);
-                $this->shiftSwaps->unlinkCell($staffId, $date, $actor);
-                $this->daysOwedLinks?->unlinkMatching('re.staff_id = ? AND re.shift_date = ?', [$staffId, $date], $actor);
-                $delete = $this->db->prepare('DELETE FROM rota_entries WHERE staff_id = ? AND shift_date = ?');
-                $delete->execute([$staffId, $date]);
-                $this->db->prepare('DELETE FROM rota_cell_notes WHERE staff_id = ? AND shift_date = ?')->execute([$staffId, $date]);
-                $this->audit('entry_cleared', $staffId, $date, $staff['display_name'] . ' cell cleared', $actor);
-                if ($manageTransaction) {
-                    $this->db->commit();
-                }
-                return ['deleted' => true, 'staff_id' => $staffId, 'shift_date' => $date];
-            }
-
             $typeStatement = $this->db->prepare(
                 'SELECT id, code, name, rota_effect, color, text_color FROM rota_shift_types WHERE code = ? AND active = 1'
             );
@@ -1402,10 +1413,35 @@ final class RotaRepository
         }
     }
 
-    public function resizeDayNoteRow(array $payload, array $actor): array
+    public function noteRowHeights(string $month, int $userId): array
     {
-        $this->assertDayNoteManager($actor);
-        $month = $this->normaliseMonth((string) ($payload['month'] ?? ''))->format('Y-m-d');
+        $prefix = self::NOTE_ROW_HEIGHT_KEY . $this->normaliseMonth($month)->format('Y-m') . ':';
+        $statement = $this->db->prepare(
+            'SELECT preference_key, preference_value FROM hub_user_preferences WHERE user_id = ? AND preference_key LIKE ?'
+        );
+        $statement->execute([$userId, $prefix . '%']);
+        $heights = array_fill_keys(self::NOTE_ROW_LAYOUTS, []);
+        foreach ($statement->fetchAll(PDO::FETCH_KEY_PAIR) as $key => $value) {
+            [$layout, $rowId] = explode(':', substr($key, strlen($prefix)), 2) + [null, null];
+            if (!isset($heights[$layout]) || $rowId === null || !ctype_digit($rowId)) continue;
+            $height = filter_var($value, FILTER_VALIDATE_INT, ['options' => [
+                'min_range' => self::NOTE_ROW_HEIGHT_MIN, 'max_range' => self::NOTE_ROW_HEIGHT_MAX,
+            ]]);
+            if ($value === 'auto' || $height !== false) $heights[$layout][(int) $rowId] = $value === 'auto' ? null : $height;
+        }
+        return $heights;
+    }
+
+    private static function noteRowHeightKey(string $month, string $layout, int $rowId): string
+    {
+        return self::NOTE_ROW_HEIGHT_KEY . $month . ':' . $layout . ':' . $rowId;
+    }
+
+    private function dayNoteRowHeightChange(array $payload): array
+    {
+        $month = $payload['month'] ?? null;
+        if (!is_string($month) || !preg_match('/^\d{4}-\d{2}$/D', $month)) throw new InvalidArgumentException('Choose a valid month.');
+        $month = $this->normaliseMonth($month)->format('Y-m');
         $rowId = filter_var($payload['row_id'] ?? null, FILTER_VALIDATE_INT);
         if ($rowId === false || $rowId < 0) throw new InvalidArgumentException('Choose a valid day-details row.');
         if (!array_key_exists('height_px', $payload)) throw new InvalidArgumentException('Choose a row height or reset it to automatic.');
@@ -1413,26 +1449,72 @@ final class RotaRepository
         if ($height === false || $height !== null && ($height < self::NOTE_ROW_HEIGHT_MIN || $height > self::NOTE_ROW_HEIGHT_MAX)) {
             throw new InvalidArgumentException('Notes row heights must be between ' . self::NOTE_ROW_HEIGHT_MIN . ' and ' . self::NOTE_ROW_HEIGHT_MAX . ' pixels.');
         }
-        $this->ensureMonth($month);
+        return [$month, $rowId, $height];
+    }
+
+    private function lockDayNoteHeightRow(string $monthStart, int $rowId): string
+    {
+        if ($rowId > 0) return $this->dayNoteRow($rowId, $monthStart, true)['display_name'];
+        $lock = $this->db->prepare('SELECT month_start FROM rota_months WHERE month_start = ? FOR UPDATE');
+        $lock->execute([$monthStart]);
+        $lock->closeCursor();
+        return 'Day Details';
+    }
+
+    private function clearPersonalNoteRowHeights(string $month, int $rowId): void
+    {
+        $keys = array_map(static fn (string $layout): string => self::noteRowHeightKey($month, $layout, $rowId), self::NOTE_ROW_LAYOUTS);
+        $this->db->prepare('DELETE FROM hub_user_preferences WHERE preference_key IN (?, ?)')->execute($keys);
+    }
+
+    public function resizeDayNoteRow(array $payload, array $actor): array
+    {
+        $userId = (int) ($actor['id'] ?? 0);
+        if ($userId < 1 || in_array('rota', $actor['disabled_modules'] ?? [], true) || !ObserverAccess::allows($actor, '/rota', 'GET')) {
+            throw new InvalidArgumentException('You do not have permission to view the rota.');
+        }
+        [$month, $rowId, $height] = $this->dayNoteRowHeightChange($payload);
+        $layout = $payload['layout'] ?? null;
+        if (!in_array($layout, self::NOTE_ROW_LAYOUTS, true)) throw new InvalidArgumentException('Refresh the Rota to save a mobile or desktop row height.');
         $this->db->beginTransaction();
         try {
-            $lock = $this->db->prepare('SELECT month_start FROM rota_months WHERE month_start = ? FOR UPDATE');
-            $lock->execute([$month]);
-            if ($rowId > 0) {
-                $row = $this->dayNoteRow($rowId, $month, true);
-                $this->db->prepare('UPDATE rota_day_note_rows SET height_px = ? WHERE id = ?')->execute([$height, $rowId]);
-                $label = $row['display_name'];
-            } else {
-                $this->db->prepare('UPDATE rota_months SET day_note_height_px = ? WHERE month_start = ?')->execute([$height, $month]);
-                $label = 'Day details';
-            }
-            $this->audit('day_note_row_resized', null, $month, $label . ' height ' . ($height === null ? 'reset to automatic' : 'set to ' . $height . 'px'), $actor);
+            $this->lockDayNoteHeightRow($month . '-01', $rowId);
+            $this->db->prepare(
+                'INSERT INTO hub_user_preferences (user_id, preference_key, preference_value) VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE preference_value = VALUES(preference_value)'
+            )->execute([$userId, self::noteRowHeightKey($month, $layout, $rowId), $height === null ? 'auto' : (string) $height]);
             $this->db->commit();
         } catch (Throwable $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $error;
         }
-        return ['row_id' => $rowId, 'height_px' => $height, 'month' => substr($month, 0, 7)];
+        return ['row_id' => $rowId, 'height_px' => $height, 'month' => $month, 'layout' => $layout];
+    }
+
+    public function resizeSharedDayNoteRow(array $payload, array $actor): array
+    {
+        $this->assertDayNoteManager($actor);
+        [$month, $rowId, $height] = $this->dayNoteRowHeightChange($payload);
+        $monthStart = $month . '-01';
+        $this->db->beginTransaction();
+        try {
+            if ($rowId === 0) $this->ensureMonth($monthStart);
+            // Serialise the replacement with personal saves on the same row.
+            $label = $this->lockDayNoteHeightRow($monthStart, $rowId);
+            if ($rowId === 0) {
+                $this->db->prepare('UPDATE rota_months SET day_note_height_px = ? WHERE month_start = ?')->execute([$height, $monthStart]);
+            } else {
+                $this->db->prepare('UPDATE rota_day_note_rows SET height_px = ? WHERE id = ?')->execute([$height, $rowId]);
+            }
+            $this->clearPersonalNoteRowHeights($month, $rowId);
+            $change = $height === null ? 'reset to automatic' : 'set to ' . $height . 'px';
+            $this->audit('day_note_row_resized', null, $monthStart, $label . ' height ' . $change . ' for everyone', $actor);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+        return ['row_id' => $rowId, 'height_px' => $height, 'month' => $month];
     }
 
     public function removeDayNoteRow(int $rowId, array $actor): void
@@ -1441,6 +1523,7 @@ final class RotaRepository
         $this->db->beginTransaction();
         try {
             $row = $this->dayNoteRow($rowId, lock: true);
+            $this->clearPersonalNoteRowHeights(substr((string) $row['month_start'], 0, 7), $rowId);
             $this->db->prepare('DELETE FROM rota_supplementary_day_notes WHERE row_id = ?')->execute([$rowId]);
             $this->db->prepare('DELETE FROM rota_day_note_rows WHERE id = ?')->execute([$rowId]);
             $this->audit('day_note_row_removed', null, (string) $row['month_start'], $row['display_name'] . ' removed', $actor);
@@ -1728,22 +1811,13 @@ final class RotaRepository
         $name = trim((string) ($payload['display_name'] ?? ''));
         $teamLabel = trim((string) ($payload['team_label'] ?? 'Temporary cover')) ?: 'Temporary cover';
         $description = $this->temporaryDescription($payload['description'] ?? '');
-        $start = $this->normaliseDate((string) ($payload['starts_on'] ?? ''));
-        $end = $this->normaliseDate((string) ($payload['ends_on'] ?? ''));
         if ($name === '' && $reuseStaffId === null) {
             throw new InvalidArgumentException('Enter a name for the temporary team member.');
         }
-        if ($start === null || $end === null || $end < $start) {
-            throw new InvalidArgumentException('Choose a valid start and end date for the temporary period.');
+        [$start, $end, $span] = $this->temporaryCoverDates($payload);
+        if (array_key_exists('month', $payload)) {
+            $this->assertTemporaryCoverWithinMonth($start, $end, $this->temporaryCoverMonthBounds($payload['month']));
         }
-        $this->normaliseMonth(substr($start, 0, 7));
-        $this->normaliseMonth(substr($end, 0, 7));
-        $span = (new DateTimeImmutable($start, $this->timezone))
-            ->diff(new DateTimeImmutable($end, $this->timezone))->days + 1;
-        if ($span > 366) {
-            throw new InvalidArgumentException('A temporary rota period can cover up to 366 days.');
-        }
-
         $selections = $payload['shifts'] ?? null;
         if (!is_array($selections) || $selections === [] || count($selections) > $span) {
             throw new InvalidArgumentException('Choose at least one temporary day or night shift within the period.');
@@ -1787,18 +1861,12 @@ final class RotaRepository
         $this->db->beginTransaction();
         try {
             if ($reuseStaffId !== null) {
-                $member = $this->lockTemporaryStaff($reuseStaffId);
+                $member = $this->temporaryStaffMember($reuseStaffId, true);
                 $staffId = $reuseStaffId;
                 $name = (string) $member['display_name'];
                 $teamLabel = (string) $member['team_label'];
                 $description = (string) $member['description'];
-                $overlap = $this->db->prepare(
-                    'SELECT id FROM rota_staff_assignments
-                     WHERE staff_id = ? AND starts_on <= ? AND (ends_on IS NULL OR ends_on >= ?)
-                     LIMIT 1 FOR UPDATE'
-                );
-                $overlap->execute([$staffId, $end, $start]);
-                if ($overlap->fetchColumn() !== false) {
+                if ($this->temporaryCoverOverlaps($staffId, $start, $end)) {
                     throw new InvalidArgumentException('This person already has a temporary cover period on these dates. Edit their existing shifts or choose a separate period.');
                 }
                 $existingEntry = $this->db->prepare(
@@ -1836,6 +1904,7 @@ final class RotaRepository
                  VALUES (?, ?, ?, 0, ?, ?, ?)'
             );
             $assignment->execute([$staffId, $name, $teamLabel, $start, $end, (int) $actor['id']]);
+            $periodId = (int) $this->db->lastInsertId();
             $entry = $this->db->prepare(
                 'INSERT INTO rota_entries (staff_id, shift_date, shift_type_id, display_code, updated_by_user_id)
                  VALUES (?, ?, ?, ?, ?)'
@@ -1866,8 +1935,97 @@ final class RotaRepository
             'reused' => $reuseStaffId !== null,
             'starts_on' => $start,
             'ends_on' => $end,
+            'period_id' => $periodId,
             'shift_count' => count($shifts),
         ];
+    }
+
+    public function updateTemporaryCoverDates(int $staffId, int $periodId, array $payload, array $actor): array
+    {
+        $this->assertTemporaryStaffManager($actor, requirePrivateNoteAccess: true);
+        $bounds = $this->temporaryCoverMonthBounds($payload['month'] ?? null);
+        [$start, $end] = $this->temporaryCoverDates($payload);
+        $this->assertTemporaryCoverWithinMonth($start, $end, $bounds);
+        $this->db->beginTransaction();
+        try {
+            $member = $this->temporaryStaffMember($staffId, true);
+            $period = $this->assignmentByIdForSlot($staffId, $periodId, true);
+            if (!$period) {
+                throw new InvalidArgumentException('This cover period has changed. Reopen Edit to load the current dates.');
+            }
+            $previousStart = max($period['starts_on'], $bounds[0]);
+            $previousEnd = min($period['ends_on'] ?? $bounds[1], $bounds[1]);
+            if ($previousStart > $previousEnd) {
+                throw new InvalidArgumentException('This cover period is outside the selected rota month.');
+            }
+            if ($previousStart !== ($payload['previous_starts_on'] ?? null) || $previousEnd !== ($payload['previous_ends_on'] ?? null)) {
+                throw new InvalidArgumentException('This cover period has changed. Reopen Edit to load the current dates.');
+            }
+            if ($start !== $previousStart || $end !== $previousEnd) {
+                if ($this->temporaryCoverOverlaps($staffId, $start, $end, $periodId)) {
+                    throw new InvalidArgumentException('These dates overlap another cover period for this person.');
+                }
+                if ($start > $previousStart || $end < $previousEnd) {
+                    $contents = $this->temporaryCoverContents($staffId, $previousStart, $previousEnd, true);
+                    foreach ($contents as $rows) {
+                        foreach ($rows as $row) {
+                            if ($row['shift_date'] < $start || $row['shift_date'] > $end) {
+                                $on = (new DateTimeImmutable($row['shift_date'], $this->timezone))->format('j M Y');
+                                throw new InvalidArgumentException("The rota has a shift or note on $on. Keep that date in the cover period, or clear the entry on the rota first.");
+                            }
+                        }
+                    }
+                }
+                $this->setTemporaryCoverInMonth($staffId, $period, $bounds, (int) $actor['id'], [$start, $end]);
+                $this->audit('temporary_cover_dates_updated', $staffId, null,
+                    "{$member['display_name']} cover changed to $start through $end (previously $previousStart through $previousEnd)", $actor);
+            }
+            $this->db->commit();
+            return array_replace($period, ['starts_on' => $start, 'ends_on' => $end]);
+        } catch (Throwable $throwable) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $throwable;
+        }
+    }
+
+    public function temporaryCoverRemovalPreview(int $staffId, string $month, array $actor, ?int $periodId = null): array
+    {
+        $this->assertTemporaryStaffManager($actor, requirePrivateNoteAccess: true);
+        $bounds = $this->temporaryCoverMonthBounds($month);
+        [$preview] = $this->temporaryCoverRemovalState($this->temporaryStaffMember($staffId), $bounds, $periodId);
+        return $preview;
+    }
+
+    public function removeTemporaryCoverMonth(int $staffId, array $payload, array $actor, ?int $periodId = null): array
+    {
+        $this->assertTemporaryStaffManager($actor, requirePrivateNoteAccess: true);
+        $bounds = $this->temporaryCoverMonthBounds($payload['month'] ?? null);
+        $this->db->beginTransaction();
+        try {
+            $member = $this->temporaryStaffMember($staffId, true);
+            [$preview, $periods, $contents] = $this->temporaryCoverRemovalState($member, $bounds, $periodId, lock: true);
+            if ($preview['revision'] !== ($payload['revision'] ?? null)) {
+                throw new InvalidArgumentException('The temporary cover or its entries changed. Open the removal confirmation again to review the latest dates and entries.');
+            }
+            $dates = array_unique([...array_column($contents['shifts'], 'shift_date'), ...array_column($contents['text_notes'], 'shift_date')]);
+            foreach ($dates as $date) {
+                $this->clearRotaCellContents($staffId, $date, [], $actor);
+            }
+            $this->db->prepare('DELETE FROM rota_private_notes WHERE staff_id = ? AND shift_date BETWEEN ? AND ?')
+                ->execute([$staffId, $preview['starts_on'], $preview['ends_on']]);
+            foreach ($periods as $period) {
+                $this->setTemporaryCoverInMonth($staffId, $period, $bounds, (int) $actor['id']);
+            }
+            $scope = $periodId === null ? $preview['month'] : $preview['starts_on'] . ' through ' . $preview['ends_on'];
+            $this->audit($periodId === null ? 'temporary_cover_month_removed' : 'temporary_cover_period_removed', $staffId, null,
+                sprintf('%s cover removed for %s (%d shifts, %d text notes, %d private notes)', $member['display_name'], $scope,
+                    $preview['shifts'], $preview['text_notes'], $preview['private_notes']), $actor);
+            $this->db->commit();
+            return $preview;
+        } catch (Throwable $throwable) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $throwable;
+        }
     }
 
     public function addStaff(array $payload, array $actor): array
@@ -2179,9 +2337,9 @@ final class RotaRepository
         ];
     }
 
-    private function assertTemporaryStaffManager(array $actor): void
+    private function assertTemporaryStaffManager(array $actor, bool $requirePrivateNoteAccess = false): void
     {
-        if (empty($actor['can_edit_rota'])) {
+        if (empty($actor['can_edit_rota']) || ($requirePrivateNoteAccess && ($actor['position'] ?? '') === 'Observer')) {
             throw new InvalidArgumentException('You do not have permission to manage temporary rota staff.');
         }
         if (!$this->temporaryStaffEnabled) {
@@ -2213,12 +2371,145 @@ final class RotaRepository
         return $description;
     }
 
-    /** Caller owns a transaction and locks identities before touching their dated data. */
-    private function lockTemporaryStaff(int $staffId): array
+    private function temporaryCoverDates(array $payload): array
+    {
+        $start = $this->normaliseDate(is_string($payload['starts_on'] ?? null) ? $payload['starts_on'] : '');
+        $end = $this->normaliseDate(is_string($payload['ends_on'] ?? null) ? $payload['ends_on'] : '');
+        if ($start === null || $end === null || $end < $start) {
+            throw new InvalidArgumentException('Choose a valid start and end date for the temporary period.');
+        }
+        $this->normaliseMonth(substr($start, 0, 7));
+        $this->normaliseMonth(substr($end, 0, 7));
+        $span = (new DateTimeImmutable($start, $this->timezone))->diff(new DateTimeImmutable($end, $this->timezone))->days + 1;
+        if ($span > 366) {
+            throw new InvalidArgumentException('A temporary rota period can cover up to 366 days.');
+        }
+        return [$start, $end, $span];
+    }
+
+    private function temporaryCoverOverlaps(int $staffId, string $start, string $end, int $excludePeriod = 0): bool
+    {
+        $overlap = $this->db->prepare('SELECT id FROM rota_staff_assignments
+            WHERE staff_id = ? AND starts_on <= ? AND (ends_on IS NULL OR ends_on >= ?) AND id <> ? LIMIT 1 FOR UPDATE');
+        $overlap->execute([$staffId, $end, $start, $excludePeriod]);
+        return $overlap->fetchColumn() !== false;
+    }
+
+    private function temporaryCoverMonthBounds(mixed $month): array
+    {
+        if (!is_string($month) || !preg_match('/^\d{4}-\d{2}$/D', $month)) throw new InvalidArgumentException('Choose a valid rota month.');
+        $first = $this->normaliseMonth($month);
+        return [$first->format('Y-m-d'), $first->modify('last day of this month')->format('Y-m-d')];
+    }
+
+    private function assertTemporaryCoverWithinMonth(string $start, string $end, array $bounds): void
+    {
+        if ($start < $bounds[0] || $end > $bounds[1]) {
+            throw new InvalidArgumentException('Choose From and Through dates within the selected rota month.');
+        }
+    }
+
+    private function temporaryCoverContents(int $staffId, string $start, string $end, bool $lock): array
+    {
+        $contents = [];
+        foreach (['shifts' => 'rota_entries', 'text_notes' => 'rota_cell_notes', 'private_notes' => 'rota_private_notes'] as $key => $table) {
+            $replyFields = $key === 'private_notes' ? ', (SELECT COUNT(*) FROM rota_private_note_replies r WHERE r.note_id = cell.id) AS replies,
+                (SELECT MAX(r.id) FROM rota_private_note_replies r WHERE r.note_id = cell.id) AS last_reply_id' : '';
+            $query = $this->db->prepare("SELECT cell.id, cell.shift_date, cell.updated_at$replyFields FROM $table cell
+                WHERE cell.staff_id = ? AND cell.shift_date BETWEEN ? AND ? ORDER BY cell.shift_date, cell.id" . ($lock ? ' FOR UPDATE' : ''));
+            $query->execute([$staffId, $start, $end]);
+            $contents[$key] = $query->fetchAll();
+        }
+        return $contents;
+    }
+
+    private function temporaryCoverRemovalState(array $member, array $bounds, ?int $periodId, bool $lock = false): array
+    {
+        [$from, $through] = $bounds;
+        $staffId = (int) $member['id'];
+        $query = $this->db->prepare('SELECT id, user_id, display_name, team_label, is_vacant, starts_on, ends_on
+            FROM rota_staff_assignments WHERE staff_id = ? AND starts_on <= ? AND (ends_on IS NULL OR ends_on >= ?)
+            ORDER BY starts_on, id' . ($lock ? ' FOR UPDATE' : ''));
+        $query->execute([$staffId, $through, $from]);
+        $periods = $query->fetchAll();
+        if (!(bool) $member['active'] || !$periods) {
+            throw new InvalidArgumentException('This person has no temporary cover in that month.');
+        }
+        if ($periodId !== null) {
+            $selected = array_column($periods, null, 'id')[$periodId] ?? null;
+            if (!$selected) {
+                throw new InvalidArgumentException('This cover period is no longer available in the selected month.');
+            }
+            $from = max($from, $selected['starts_on']);
+            $through = min($through, $selected['ends_on'] ?? $through);
+            // Shifts belong to a person and date, so overlapping cover cannot identify which period owns them.
+            foreach ($periods as $period) {
+                if ((int) $period['id'] !== $periodId && $period['starts_on'] <= $through
+                    && ($period['ends_on'] === null || $period['ends_on'] >= $from)) {
+                    throw new InvalidArgumentException('The dates overlap another cover period. Resolve the overlap before removing this period separately.');
+                }
+            }
+            $periods = [$selected];
+        }
+        $contents = $this->temporaryCoverContents($staffId, $from, $through, $lock);
+        $latestAudit = $this->db->prepare("SELECT MAX(id) FROM rota_audit_log WHERE staff_id = ? AND shift_date BETWEEN ? AND ?
+            AND action <> 'private_note_replies_read'");
+        $latestAudit->execute([$staffId, $from, $through]);
+        $preview = [
+            'month' => substr($from, 0, 7), 'display_name' => $member['display_name'],
+            'period_id' => $periodId, 'starts_on' => $from, 'ends_on' => $through,
+            'shifts' => count($contents['shifts']), 'text_notes' => count($contents['text_notes']),
+            'private_notes' => count($contents['private_notes']), 'replies' => array_sum(array_column($contents['private_notes'], 'replies')),
+            'revision' => hash('sha256', json_encode([
+                $staffId, $member['display_name'], $from, $through, $periodId, $periods, $contents, $latestAudit->fetchColumn(),
+            ], JSON_THROW_ON_ERROR)),
+        ];
+        return [$preview, $periods, $contents];
+    }
+
+    /** Retain cover on either side of the month, joining it to the edited dates where they touch. */
+    private function setTemporaryCoverInMonth(int $staffId, array $period, array $bounds, int $actorId, ?array $replacement = null): void
+    {
+        [$from, $through] = $bounds;
+        $ranges = [];
+        if ($period['starts_on'] < $from) {
+            if (($replacement[0] ?? null) === $from) {
+                $replacement[0] = $period['starts_on'];
+            } else {
+                $before = (new DateTimeImmutable($from, $this->timezone))->modify('-1 day')->format('Y-m-d');
+                $ranges[] = [$period['starts_on'], $before];
+            }
+        }
+        if ($period['ends_on'] === null || $period['ends_on'] > $through) {
+            if (($replacement[1] ?? null) === $through) {
+                $replacement[1] = $period['ends_on'];
+            } else {
+                $after = (new DateTimeImmutable($through, $this->timezone))->modify('+1 day')->format('Y-m-d');
+                $ranges[] = [$after, $period['ends_on']];
+            }
+        }
+        // The edited dates keep their row ID so an open editor can save them again.
+        if ($replacement !== null) array_unshift($ranges, $replacement);
+        if (!$ranges) {
+            $this->db->prepare('DELETE FROM rota_staff_assignments WHERE id = ?')->execute([$period['id']]);
+            return;
+        }
+        $update = $this->db->prepare('UPDATE rota_staff_assignments SET starts_on = ?, ends_on = ?, changed_by_user_id = ? WHERE id = ?');
+        $update->execute([...array_shift($ranges), $actorId, $period['id']]);
+        if (!$ranges) return;
+        $insert = $this->db->prepare('INSERT INTO rota_staff_assignments
+            (staff_id, user_id, display_name, team_label, is_vacant, starts_on, ends_on, changed_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        foreach ($ranges as [$start, $end]) {
+            $insert->execute([$staffId, $period['user_id'], $period['display_name'], $period['team_label'], $period['is_vacant'], $start, $end, $actorId]);
+        }
+    }
+
+    /** Lock the temporary identity before changing its dated data. */
+    private function temporaryStaffMember(int $staffId, bool $lock = false): array
     {
         $statement = $this->db->prepare(
             'SELECT id, user_id, display_name, team_label, description, active, is_temporary, merged_into_staff_id
-             FROM rota_staff WHERE id = ? FOR UPDATE'
+             FROM rota_staff WHERE id = ?' . ($lock ? ' FOR UPDATE' : '')
         );
         $statement->execute([$staffId]);
         $member = $statement->fetch();
@@ -2231,13 +2522,21 @@ final class RotaRepository
         return $member;
     }
 
+    private function lockTemporarySlot(int $staffId, string $date): void
+    {
+        $member = $this->temporaryStaffMember($staffId, true);
+        if (!(bool) $member['active'] || !$this->assignmentForSlot($staffId, $date, true)) {
+            throw new InvalidArgumentException('This temporary cover is no longer active on that date.');
+        }
+    }
+
     private function linkTemporaryStaff(int $sourceId, int $targetId, array $actor): array
     {
         if ($sourceId === $targetId) {
             throw new InvalidArgumentException('Choose a different temporary staff record to link to.');
         }
-        $source = $this->lockTemporaryStaff($sourceId);
-        $target = $this->lockTemporaryStaff($targetId);
+        $source = $this->temporaryStaffMember($sourceId, true);
+        $target = $this->temporaryStaffMember($targetId, true);
         $invalidPeriod = $this->db->prepare(
             'SELECT id FROM rota_staff_assignments WHERE staff_id IN (?, ?)
              AND (ends_on IS NULL OR ends_on < starts_on OR user_id IS NOT NULL OR is_vacant = 1) LIMIT 1 FOR UPDATE'
@@ -2892,6 +3191,7 @@ final class RotaRepository
 
     private function ensureStaffAssignments(): void
     {
+        // Temporary identities appear on the rota only for their explicit cover periods.
         $startsOn = (new DateTimeImmutable('first day of this month', $this->timezone))->format('Y-m-d');
         $statement = $this->db->prepare(
             "INSERT INTO rota_staff_assignments
@@ -2919,7 +3219,7 @@ final class RotaRepository
                     END,
                     ?
              FROM rota_staff rs
-             WHERE rs.merged_into_staff_id IS NULL AND NOT EXISTS (
+             WHERE rs.is_temporary = 0 AND rs.merged_into_staff_id IS NULL AND NOT EXISTS (
                  SELECT 1 FROM rota_staff_assignments rsa WHERE rsa.staff_id = rs.id
              )"
         );

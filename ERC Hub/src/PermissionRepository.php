@@ -352,6 +352,7 @@ final class PermissionRepository
             if (isset(self::RANK_WRITE_ROUTES[$module]) && preg_match(self::RANK_WRITE_ROUTES[$module], $path)) {
                 // Read receipts and display preferences belong to the reader.
                 if ($module === 'notices' && preg_match('#^/api/notices/(?:preferences|read|\d+/(?:read|replies/seen))$#D', $path)) return true;
+                if ($module === 'rota' && $method === 'POST' && $path === '/api/rota/day-note-rows/height') return true;
                 return false;
             }
         }

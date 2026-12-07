@@ -166,9 +166,12 @@ $priorityLabels = array_map(static fn (array $definition): string => $definition
           $audienceCount = (int) ($notice['audience_count'] ?? 0);
           $readCount = (int) ($notice['read_count'] ?? 0);
           $replyCount = (int) ($notice['reply_count'] ?? 0);
+          $unreadReplyCount = (int) ($notice['unread_reply_count'] ?? 0);
+          $unreadReplyMarker = $unreadReplyCount > 0 ? ' data-unread-replies="' . e($unreadReplyCount) . '"' : '';
           $readerCountLabel = $readCount . ' of ' . $audienceCount . ' read';
           $readerDisplayLabel = $combinedNoticeLayout ? $readCount . '/' . $audienceCount . ' read' : $readerCountLabel;
-          $replyCountLabel = $replyCount . ' ' . ($replyCount === 1 ? 'reply' : 'replies');
+          $replyCountLabel = $replyCount . ' ' . ($replyCount === 1 ? 'reply' : 'replies')
+            . ($unreadReplyCount > 0 ? ', ' . $unreadReplyCount . ' unread' : '');
           $attachments = !$noticePlayground && is_array($notice['attachments'] ?? null) ? $notice['attachments'] : [];
           $attachmentCount = count($attachments);
           $canViewReadership = $audienceCount > 0 && ($notice['is_read'] || $canChange);
@@ -214,7 +217,7 @@ $priorityLabels = array_map(static fn (array $definition): string => $definition
                   <?php if ($notice['is_required'] && $canConfirmNoticeRead): ?><label class="notice-classic-read-toggle" title="<?= $notice['is_read'] ? 'Click to mark this notice as unread' : 'Confirm that you have read this notice' ?>"><input type="checkbox" data-notice-read="<?= e($notice['id']) ?>" aria-label="<?= $notice['is_read'] ? 'Mark this notice as unread' : 'Mark this notice as read' ?>" aria-describedby="notice-classic-reader-count-<?= e($notice['id']) ?>" <?= $notice['is_read'] ? 'checked' : '' ?>><span aria-hidden="true">✓</span></label><?php endif; ?>
                 </span>
               <?php endif; ?>
-              <button class="notice-classic-reply" type="button" data-notice-replies="<?= e($notice['id']) ?>" data-reply-count="<?= e($replyCount) ?>" data-can-reply="<?= !$observerReadOnly && !empty($notice['can_reply']) ? '1' : '0' ?>" aria-label="Open discussion: <?= e($replyCountLabel) ?>" aria-haspopup="dialog"><?php require __DIR__ . '/_reply-symbol.php'; ?><strong><?= e($replyCount) ?></strong></button>
+              <button class="notice-classic-reply" type="button" data-notice-replies="<?= e($notice['id']) ?>" data-reply-count="<?= e($replyCount) ?>"<?= $unreadReplyMarker ?> data-can-reply="<?= !$observerReadOnly && !empty($notice['can_reply']) ? '1' : '0' ?>" aria-label="Open discussion: <?= e($replyCountLabel) ?>" aria-haspopup="dialog"><?php require __DIR__ . '/_reply-symbol.php'; ?><strong><?= e($replyCount) ?></strong></button>
             </span>
             <span class="notice-classic-actions"><button class="notice-classic-more" type="button" data-notice-classic-more aria-label="Notice actions" aria-expanded="false" aria-controls="notice-classic-menu-<?= e($notice['id']) ?>">⋮</button><span class="notice-classic-menu" id="notice-classic-menu-<?= e($notice['id']) ?>" hidden><?php if ($canChange): ?><button type="button" data-edit-notice="<?= e($notice['id']) ?>">Edit notice</button><button type="button" data-archive-notice="<?= e($notice['id']) ?>">Archive notice</button><?php endif; ?><button type="button" data-notice-classic-expand>View full notice</button></span></span>
           </div>

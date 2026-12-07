@@ -66,8 +66,8 @@ if ($missing !== []) {
 $hoursPrimary = $pdo->prepare("SELECT COLUMN_NAME FROM information_schema.STATISTICS
     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'hub_rota_hours_deductions' AND INDEX_NAME = 'PRIMARY' ORDER BY SEQ_IN_INDEX");
 $hoursPrimary->execute([$database]);
-if ($hoursPrimary->fetchAll(PDO::FETCH_COLUMN) !== ['staff_id', 'shift_date', 'entry_type']) {
-    throw new RuntimeException('The shared rota hours link migration is incomplete.');
+if ($hoursPrimary->fetchAll(PDO::FETCH_COLUMN) !== ['id']) {
+    throw new RuntimeException('The rota tracked hours lines migration is incomplete.');
 }
 $applicationRoot = dirname(__DIR__, 2);
 $sourceRoot = is_file($applicationRoot . '/src/NotificationRepository.php')

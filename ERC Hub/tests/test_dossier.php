@@ -28,7 +28,7 @@ INSERT INTO hub_dossier_entry_types (type_key, name, icon_name) VALUES
     ('abbreviation', 'Abbreviation', 'text-aa'), ('reference', 'Reference note', 'file-text'), ('section', 'Section', 'folder-open')");
 $db->exec('CREATE TABLE hub_dossier_entries (
     id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES hub_dossier_entries (id) ON DELETE RESTRICT,
-    is_tab INTEGER NOT NULL DEFAULT 1,
+    is_tab INTEGER NOT NULL DEFAULT 1, is_dossier INTEGER NOT NULL DEFAULT 0,
     entry_type TEXT NOT NULL REFERENCES hub_dossier_entry_types (type_key) ON DELETE RESTRICT,
     title TEXT NOT NULL, expansion TEXT, body TEXT NOT NULL, field_values_json TEXT, field_search TEXT,
     version INTEGER NOT NULL DEFAULT 1, updated_at TEXT, archived_at TEXT, created_by_user_id INTEGER, updated_by_user_id INTEGER
@@ -245,6 +245,71 @@ checkDossier($filingPage['tabs'] === []
     && $filingPage['entries'][1]['fields'][$fieldIds['Duty email']]['value'] === 'duty@example.org'
     && (int) $repo->browse('all', '', 1, $contactId)['tabs'][0]['id'] === $childTab,
     'Switching a tab to a normal entry must preserve its fields and nested tabs.');
+
+$loose = $repo->browse('all', '', 1);
+checkDossier(array_map('intval', array_column($loose['root_tabs'], 'id')) === [$filing]
+    && $loose['total'] === 27, 'Root tabs must be separate from loose papers, including older papers saved with is_tab=1.');
+$destination = $repo->save(null, ['entry_type' => 'section', 'title' => 'Filing desk'], 2);
+$filePaths = $repo->filingTabs();
+checkDossier($filePaths[$deepTab] === 'General / Operations / Duty desk / Duty process / Further action'
+    && !isset($filePaths[$sibling]) && !isset($filePaths[$contactId]), 'Filing locations must list visible tabs with their complete paths.');
+try {
+    $repo->save($contactId, $contact + ['file_parent_id' => $deepTab, 'version' => 3], 2);
+    throw new LogicException('A paper with legacy nested files must not be moved into its own contents.');
+} catch (InvalidArgumentException) {}
+try {
+    $repo->save($inline, $abbreviation + ['file_parent_id' => $sibling, 'version' => 1], 2);
+    throw new LogicException('An archived destination must not accept a moved paper.');
+} catch (RuntimeException $error) {
+    checkDossier($error->getCode() === 409, 'An archived filing location must return a conflict.');
+}
+$repo->save($inline, $abbreviation + ['file_parent_id' => $destination, 'version' => 1], 2);
+$moved = $repo->browse('all', '', 1, $destination)['entries'][0];
+checkDossier((int) $moved['id'] === $inline && $moved['body'] === $abbreviation['body']
+    && $repo->browse('all', '', 1, $filing)['total'] === 1, 'Moving a paper must retain its identity and content in its new tab.');
+$repo->save($inline, $abbreviation + ['file_parent_id' => '', 'version' => 2], 2);
+checkDossier($repo->browse('all', '', 1, $inline)['current']['parent_id'] === null
+    && $repo->browse('all', '', 1, $destination)['total'] === 0, 'Loose papers must be a valid filing destination.');
+
+$siteDossier = $repo->save(null, ['entry_type' => 'section', 'is_dossier' => true, 'title' => 'Site handbook'], 2);
+$deskDossier = $repo->save(null, ['entry_type' => 'section', 'is_dossier' => true, 'title' => 'Duty handbook'], 2);
+$siteTab = $repo->save(null, ['entry_type' => 'section', 'title' => 'Procedures', 'parent_id' => $siteDossier], 2);
+$deskTab = $repo->save(null, ['entry_type' => 'section', 'title' => 'Procedures', 'parent_id' => $deskDossier], 2);
+checkDossier(array_map('intval', array_column($repo->dossiers(), 'id')) === [$deskDossier, $siteDossier]
+    && !in_array($siteDossier, array_column($repo->browse('all', '', 1)['root_tabs'], 'id')), 'Named dossiers belong on the shelf, outside the General filing tabs.');
+$deskPage = $repo->browse('all', '', 1, $deskTab);
+checkDossier($deskPage['dossier_id'] === $deskDossier
+    && array_map('intval', array_column($deskPage['root_tabs'], 'id')) === [$deskTab], 'A dossier should show only its own top-level tabs.');
+$filePaths = $repo->filingTabs();
+checkDossier($filePaths[$siteDossier] === 'Site handbook' && $filePaths[$deskTab] === 'Duty handbook / Procedures',
+    'Papers must be able to file directly in a named dossier or into its tabs.');
+$filedAbbreviation = array_replace($abbreviation, ['body' => 'Dossier filing example.']);
+$repo->save($inline, $filedAbbreviation + ['file_parent_id' => $siteTab, 'version' => 3], 2);
+checkDossier($repo->browse('all', 'Dossier filing example', 1, $siteDossier)['total'] === 1
+    && $repo->browse('all', 'Dossier filing example', 1, $deskDossier)['total'] === 0
+    && $repo->browse('all', 'Dossier filing example', 1, general: true)['total'] === 0
+    && $repo->browse('all', 'Dossier filing example', 1)['total'] === 1,
+    'Searching across dossiers or inside a selected dossier must respect the filing location.');
+$repo->save($inline, $filedAbbreviation + ['file_parent_id' => $deskDossier, 'version' => 4], 2);
+checkDossier((int) $repo->browse('all', '', 1, $deskDossier)['entries'][0]['id'] === $inline,
+    'Refiling between dossiers must retain the same paper.');
+foreach ([
+    fn () => $repo->save(null, ['entry_type' => 'section', 'is_dossier' => true, 'title' => 'Nested dossier', 'parent_id' => $deskDossier], 2),
+    fn () => $repo->save($siteDossier, ['entry_type' => 'section', 'title' => 'Nested dossier', 'file_parent_id' => $deskDossier, 'version' => 1], 2),
+    fn () => $repo->save($siteTab, ['entry_type' => 'section', 'is_dossier' => true, 'title' => 'Promoted tab', 'version' => 1], 2),
+] as $invalidDossier) {
+    try {
+        $invalidDossier();
+        throw new LogicException('Dossiers and their tabs must keep their place in the filing hierarchy.');
+    } catch (InvalidArgumentException) {}
+}
+$repo->setArchived($deskDossier, ['version' => 1], true, 1);
+checkDossier(array_map('intval', array_column($repo->dossiers(), 'id')) === [$siteDossier]
+    && !isset($repo->filingTabs()[$deskTab]) && $repo->browse('all', 'Dossier filing example', 1)['total'] === 0,
+    'Archiving a dossier must hide the whole folder from the shelf, filing picker and active search.');
+$repo->setArchived($deskDossier, ['version' => 2], false, 1);
+checkDossier((int) $repo->browse('all', '', 1, $deskDossier)['entries'][0]['id'] === $inline,
+    'Restoring a dossier must restore its contents.');
 
 $db->exec('CREATE TABLE hub_position_capabilities (position_name TEXT, capability TEXT);
            CREATE TABLE hub_user_capabilities (user_id INTEGER, capability TEXT, effect TEXT);');

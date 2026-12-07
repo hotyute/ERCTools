@@ -83,6 +83,8 @@ try {
       await Promise.all([page.waitForURL(/notice-board.*reply=102/), link.click()]);
     }
     const popup = page.locator('[data-notice-replies-dialog]');
+    const board = page.locator('[data-notice-board]');
+    const replyButtons = board.locator('[data-notice-replies="3"]');
     const target = popup.locator('[data-notice-reply-id="102"]');
     await target.waitFor().catch(async (error) => {
       throw new Error(`Discussion did not load at ${width}px: ${await popup.textContent()} · ${errors.join(', ')}`, { cause: error });
@@ -102,7 +104,7 @@ try {
     assert.equal(await target.getByText(viewer.display_name, { exact: true }).count(), 1);
     const names = pending.get(102);
     names.push({ id: 14, display_name: 'Another colleague', seen_at: time });
-    await page.locator('[data-notice-board]').evaluate((board) => board.dispatchEvent(new CustomEvent('erc:live-revision')));
+    await board.dispatchEvent('erc:live-revision');
     await target.getByText('Another colleague', { exact: true }).waitFor();
     assert.equal(await target.locator('details').evaluate((node) => node.open), true, 'A live update collapsed the open Seen by list.');
     assert.equal(requests.filter((id) => id === 102).length, 1);
@@ -117,9 +119,19 @@ try {
     assert.ok(seenLayout.width <= Math.max(...seenLayout.rows.map((row) => row.width)) + 18, 'Seen by should size to its contents.');
     assert.ok(seenLayout.rows.every(({ gap }) => gap >= 0 && gap <= 10), 'Each timestamp should sit beside its reader’s name.');
 
+    // Treat other replies as already seen in another tab before reading the final one here.
+    for (const reply of thread().replies) {
+      if (reply.id !== 120 && !reply.is_viewer && !reply.seen_by_viewer) pending.set(reply.id, [viewer]);
+    }
+    await board.dispatchEvent('erc:live-revision');
+    await page.waitForFunction(() => document.querySelector('[data-notice-replies="3"]')?.dataset.unreadReplies === '1');
+    assert.deepEqual(await replyButtons.evaluateAll((buttons) => buttons.map((button) => button.dataset.unreadReplies)), ['1', '1']);
     await popup.locator('[data-notice-replies-body]').evaluate((body) => { body.scrollTop = body.scrollHeight; });
     const last = popup.locator('[data-notice-reply-id="120"]');
     await last.locator('summary').filter({ hasText: 'Seen by 1' }).waitFor();
+    assert.deepEqual(await replyButtons.evaluateAll((buttons) => buttons.map((button) =>
+      [button.dataset.replyCount, button.hasAttribute('data-unread-replies'), button.getAttribute('aria-label').includes('unread')])),
+    [['20', false, false], ['20', false, false]], 'Seeing the last unread reply should stop the indicator in both views.');
     assert.equal(requests.includes(119), false, 'A viewer was added to their own reply.');
     assert.equal(requests.filter((id) => id === 120).length, 1);
     if (process.env.ERC_REPLY_SEEN_OUTPUT) {

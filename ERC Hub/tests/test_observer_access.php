@@ -176,9 +176,18 @@ foreach ([[['rota'], []], [['overview'], ['overview']], [['unknown'], ['unknown'
     try { ObserverAccess::normaliseWriteModules($invalid, $modules); throw new LogicException('Invalid write grants accepted.'); }
     catch (InvalidArgumentException) {}
 }
+$personalHeight = '/api/rota/day-note-rows/height';
+$rotaViewer = ['id' => 7, 'position' => 'Observer', 'observer_modules' => ['rota']];
+if (!ObserverAccess::allows($rotaViewer, $personalHeight, 'POST') || ObserverAccess::allows($none, $personalHeight, 'POST')
+    || !PermissionRepository::allowsRankWrite(['read_only_modules' => ['rota']], $personalHeight, 'POST')
+    || PermissionRepository::allowsRankAccess(['disabled_modules' => ['rota']], $personalHeight)
+    || PermissionRepository::allowsRankWrite(['read_only_modules' => ['rota']], '/api/rota/day-note-rows/shared-height', 'POST')
+    || PermissionRepository::allowsRankWrite(['read_only_modules' => ['rota']], '/api/rota/day', 'POST')) {
+    throw new RuntimeException('Personal heights should follow the Rota view grant without enabling shared edits.');
+}
 $writeRoutes = [
-    'rota'=>[['POST','/api/rota/cell'],['POST','/api/rota/day'],['POST','/api/rota/day-note-rows/height'],['POST','/api/rota/day-note-rows/4/remove'],['POST','/api/rota/month'],['POST','/api/rota/staff/4/position-change/cancel'],['GET','/api/rota/staff/temporary']],
-    'notices'=>[['POST','/api/notices'],['POST','/api/notices/4'],['POST','/api/notices/4/read'],['POST','/api/notices/preferences'],['POST','/api/notices/4/replies'],['POST','/api/notices/4/replies/8']],
+    'rota'=>[['POST','/api/rota/cell'],['POST','/api/rota/day'],['POST','/api/rota/day-note-rows/shared-height'],['POST','/api/rota/day-note-rows/4/remove'],['POST','/api/rota/month'],['POST','/api/rota/staff/4/position-change/cancel'],['GET','/api/rota/staff/temporary']],
+    'notices'=>[['POST','/api/notices'],['POST','/api/notices/4'],['POST','/api/notices/4/read'],['POST','/api/notices/preferences'],['POST','/api/notices/4/replies'],['POST','/api/notices/4/replies/8'],['DELETE','/api/notices/4/replies/8']],
     'training'=>[['POST','/api/training/4/read']],
     'tests'=>[['POST','/api/tests/assignments/4/start'],['POST','/api/tests/attempts/4/answer'],['POST','/api/tests/attempts/4/event'],['POST','/api/tests/attempts/4/submit'],['GET','/tests/attempt/4'],['GET','/api/tests/attempts/4']],
     'templates'=>[['POST','/api/templates'],['POST','/api/templates/4/versions/5/restore'],['DELETE','/api/templates/categories/4']],
@@ -200,6 +209,12 @@ foreach ($writeRoutes as $module=>$routes) {
             if (ObserverAccess::allows($denied,$route,$method)) throw new RuntimeException("Off/View/cross-module access leaked: $method $route");
         }
     }
+}
+$rotaWriter = $rotaViewer + ['observer_write_modules' => ['rota']];
+foreach ([['GET','/api/rota/staff/4/temporary-cover'], ['GET','/api/rota/staff/4/temporary-cover/12'],
+    ['POST','/api/rota/staff/4/temporary-cover/12'], ['POST','/api/rota/staff/4/temporary-cover/12/remove'],
+    ['POST','/api/rota/staff/4/temporary-cover/remove']] as [$method, $route]) {
+    if (ObserverAccess::allows($rotaWriter, $route, $method)) throw new RuntimeException("Observer accessed a cover action involving private notes: $route");
 }
 foreach (['/admin','/admin/site-settings','/account','/api/admin/accounts','/api/admin/permissions','/api/leave/hours',
     '/api/leave/sick','/api/rota/private-note','/api/rota/private-note/replies','/api/rota/days-owed',

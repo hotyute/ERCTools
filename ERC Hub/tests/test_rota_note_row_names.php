@@ -4,14 +4,16 @@ ob_start(); require __DIR__ . '/test_rota_day_note_rows.php'; ob_end_clean();
 $db->exec('DROP TRIGGER reject_day_note_audit');
 $row = $repo->addDayNoteRow(['month' => $month], $manager);
 $repo->saveDaySettings(['date' => $dates[0], 'row_id' => $row['id'], 'note' => 'Keep these notes'], $manager);
-$repo->resizeDayNoteRow(['month' => $month, 'row_id' => $row['id'], 'height_px' => 32], $manager);
+$repo->resizeDayNoteRow(['month' => $month, 'layout' => 'desktop', 'row_id' => $row['id'], 'height_px' => 32], $manager);
 $notesBefore = $db->query('SELECT * FROM rota_supplementary_day_notes ORDER BY row_id, shift_date')->fetchAll();
 $shiftsBefore = $snapshot()['rota_entries'];
 $beforeRevision = $repo->revision($month);
 $saved = $repo->renameDayNoteRow($row['id'], ['month' => $month, 'display_name' => '  Team   Briefing  ', 'previous_name' => $row['display_name']], $manager);
 $check($saved['display_name'] === 'Team Briefing' && $saved['row_id'] === $row['id'] && $saved['month'] === $month, 'Names should trim and round-trip with the row identity.');
 $data = array_column($repo->month($month, $reader)['day_note_rows'], null, 'id')[$row['id']];
-$check($data['display_name'] === 'Team Briefing' && $data['height_px'] === 32 && $data['notes'][$dates[0]]['note'] === 'Keep these notes', 'Every viewer must see the saved name without losing row size or notes.');
+$check($data['display_name'] === 'Team Briefing' && $data['notes'][$dates[0]]['note'] === 'Keep these notes'
+    && $repo->noteRowHeights($month, $manager['id'])['desktop'][$row['id']] === 32,
+    'Renaming must preserve the notes and any personal height for that row.');
 $check($repo->revision($month) > $beforeRevision, 'Renaming must reach the audit trail and live viewers.');
 $audit = $db->query("SELECT summary FROM rota_audit_log WHERE action = 'day_note_row_renamed' ORDER BY id DESC LIMIT 1")->fetchColumn();
 $check(str_contains($audit, $row['display_name']) && str_contains($audit, 'Team Briefing'), 'The audit should identify the old and new names.');

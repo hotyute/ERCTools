@@ -12,7 +12,7 @@ const browser = await chromium.launch({ headless: true, executablePath: 'C:/Prog
 try {
   for (const [playground, width, motion] of [[false, 1440, 'no-preference'], [false, 390, 'no-preference'], [true, 390, 'reduce']]) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: motion });
-    const errors = []; const writes = [];
+    const errors = []; const writes = []; const deletes = [];
     let failures = false; let slowRead = null; let holdRead = false;
     let discussion = { notice_id: 3, title: 'Notice discussion', can_reply: true, expired: false, reply_count: 2, replies: [
       { id: 41, notice_id: 3, author_user_id: 7, author_name: 'Test Admin', author_initials: 'TA', author_position: 'Administrator',
@@ -46,6 +46,14 @@ try {
         discussion.replies[0].updated_at = '2026-10-14T10:00:00Z';
         return route.fulfill({ json: { ok: true, data: { ...discussion, updated: true } } });
       }
+      if (/\/notices\/3\/replies\/41$/.test(address.pathname) && route.request().method() === 'DELETE') {
+        assert.equal(route.request().headers()['x-csrf-token'], 'reply-fixture');
+        deletes.push(address.pathname);
+        if (failures) return route.fulfill({ status: 500, json: { ok: false, error: 'Fixture reply delete failed.' } });
+        const replies = discussion.replies.filter((reply) => reply.id !== 41);
+        discussion = { ...discussion, replies, reply_count: replies.length };
+        return route.fulfill({ json: { ok: true, data: discussion } });
+      }
       if (address.pathname === '/api/live/revision') return route.fulfill({ json: { ok: true, revision: 0 } });
       if (address.pathname.includes('composing')) return route.fulfill({ json: { ok: true, data: { people: [], users: [] } } });
       throw new Error(`Unexpected request: ${route.request().method()} ${address.pathname}`);
@@ -62,6 +70,8 @@ try {
     const own = popup.locator('[data-notice-reply-id="41"]');
     await own.waitFor();
     assert.equal(await popup.locator('[data-notice-reply-edit]').count(), 1, 'Only the reply author should see Edit, even when they are an administrator.');
+    assert.equal(await popup.locator('[data-notice-reply-delete]').count(), 1, 'Only the reply author should see Delete.');
+    assert.equal(await own.locator('[data-notice-reply-edit] + [data-notice-reply-delete]').count(), 1, 'Delete belongs beside Edit.');
     await input.fill('Unsent new-reply draft');
     await own.locator('[data-notice-reply-edit]').click();
     assert.equal(await input.inputValue(), 'Original own reply');
@@ -119,6 +129,7 @@ try {
     await page.locator('[data-notice-replies="3"]:visible').first().click();
     await own.waitFor();
     assert.equal(await popup.locator('[data-notice-reply-edit]').count(), 0, 'Read-only Observers must not see reply-edit controls.');
+    assert.equal(await popup.locator('[data-notice-reply-delete]').count(), 0, 'Read-only viewers must not see Delete.');
     await popup.locator('.dialog-close').click();
     holdRead = true;
     await page.locator('[data-notice-replies="3"]:visible').first().click();
@@ -128,8 +139,39 @@ try {
     await slowRead.fulfill({ json: { ok: true, data: discussion } });
     await page.waitForTimeout(50);
     assert.equal(await popup.evaluate(node => node.open), false, 'A late response must not reopen a closed discussion.');
+
+    discussion.can_reply = true;
+    discussion.expired = false;
+    await popup.evaluate(node => { node.dataset.noticeRepliesReadonly = '0'; });
+    await page.locator('[data-notice-replies="3"]:visible').first().click();
+    await input.fill('A new reply draft to keep');
+    const remove = own.getByRole('button', { name: 'Delete your reply' });
+    const confirm = page.locator('[data-confirm-dialog]');
+    await remove.click();
+    await confirm.getByRole('heading', { name: 'Delete this reply?' }).waitFor();
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal(deletes.length, 0);
+    assert.equal(await own.isVisible(), true);
+
+    failures = true;
+    await remove.click();
+    await confirm.getByRole('button', { name: 'Delete reply', exact: true }).click();
+    await page.getByText('Reply not deleted', { exact: true }).waitFor();
+    assert.equal(await own.isVisible(), true, 'A failed delete removed the reply from the UI.');
+    assert.equal(await input.inputValue(), 'A new reply draft to keep');
+
+    failures = false;
+    await remove.click();
+    await confirm.getByRole('button', { name: 'Delete reply', exact: true }).click();
+    await own.waitFor({ state: 'detached' });
+    assert.equal(await popup.locator('[data-notice-reply-id="42"] p').textContent(), 'Another reader changed their reply.');
+    assert.equal(await input.inputValue(), 'A new reply draft to keep', 'Deleting an existing reply erased the new-reply draft.');
+    assert.equal(await page.locator('[data-notice-replies="3"]').evaluateAll(buttons =>
+      buttons.every(button => button.dataset.replyCount === '1')), true, 'The board count did not update after deletion.');
+    const replyPath = playground ? '/api/admin/playground/notices/3/replies/41' : '/api/notices/3/replies/41';
+    assert.deepEqual(deletes, [replyPath, replyPath]);
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(`Notice reply editing ${width}px ${playground ? 'playground' : 'live'}: own controls, shared composer/cancel, saved and new drafts, real live revisions, stable nodes, errors, stale versions, expiry, safe text and read-only access passed.`);
+    console.log(`Notice reply editing and deletion at ${width}px ${playground ? 'playground' : 'live'} passed.`);
   }
 } finally { await browser.close(); }
