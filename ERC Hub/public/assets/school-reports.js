@@ -9,9 +9,15 @@
   const form = root.querySelector('[data-report-form]');
   const schoolsHost = root.querySelector('[data-school-rows]');
   const updatesHost = root.querySelector('[data-update-rows]');
+  const draftHint = root.querySelector('[data-report-draft-hint]');
+  const draftButton = form?.querySelector('[data-save-status="draft"]');
+  const publishButton = form?.querySelector('[data-save-status="published"]');
+  const archiveButton = form?.querySelector('[data-report-archive]');
+  const canManage = root.dataset.canManage === '1';
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reportId = null;
   let version = null;
+  let reportStatus = null;
   let editorAnimation = null;
   let editorMotionSerial = 0;
   let saving = false;
@@ -76,7 +82,7 @@
     return row;
   }
 
-  const rowEditor = (host, kind, addButton) => hub.createLineEditor({
+  const rowEditor = (host, kind, addButton) => host && hub.createLineEditor({
     container: host,
     selector: `[data-${kind}-row]`,
     createRow: (value) => makeRow(kind, value),
@@ -149,12 +155,24 @@
     animate(root.querySelector('[data-address-heading]'), [{ opacity: .45, transform: 'translateY(-3px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 160 });
   }
 
+  function syncSaveActions() {
+    const isPublished = reportStatus === 'published';
+    const keepPublished = isPublished && !canManage;
+    draftHint.hidden = keepPublished;
+    draftButton.hidden = keepPublished;
+    // Keep Enter in a field from submitting to the hidden draft button.
+    draftButton.type = keepPublished ? 'button' : 'submit';
+    publishButton.textContent = isPublished ? 'Save changes' : 'Publish report';
+    archiveButton.hidden = !canManage || reportId === null || reportStatus === 'archived';
+  }
+
   function resetEditor() {
     form?.reset();
     if (!form) return;
     form.elements.category_code.value = 'uk';
     reportId = null;
     version = null;
+    reportStatus = null;
     schoolsHost.replaceChildren();
     updatesHost.replaceChildren();
     updateRowsEditor.refresh();
@@ -166,7 +184,7 @@
       ? localDay : `${selectedMonth}-01`;
     root.querySelector('[data-report-editor-title]').textContent = 'New report';
     root.querySelector('[data-report-version-note]').textContent = 'New report';
-    root.querySelector('[data-report-archive]').hidden = true;
+    syncSaveActions();
     syncCountry();
     syncCategory();
   }
@@ -175,6 +193,7 @@
     resetEditor();
     reportId = report.id;
     version = report.version;
+    reportStatus = report.status;
     for (const name of ['category_code', 'country', 'incident_date', 'source_name', 'source_url', 'incident_title', 'local_time', 'uk_time', 'source_date_time', 'primary_incident_type', 'school_phase', 'casualties_amount', 'casualties_injured', 'casualties_dead', 'police_reported', 'police_arrived', 'incident_report']) {
       if (form.elements[name]) form.elements[name].value = report[name] ?? '';
     }
@@ -188,7 +207,7 @@
     report.updates.forEach((update) => appendRow('update', update));
     root.querySelector('[data-report-editor-title]').textContent = `Edit report #${report.id}`;
     root.querySelector('[data-report-version-note]').textContent = `Version ${report.version} · ${report.status}`;
-    root.querySelector('[data-report-archive]').hidden = root.dataset.canManage !== '1' || report.status === 'archived';
+    syncSaveActions();
     syncCountry();
   }
 
@@ -211,14 +230,20 @@
 
   async function save(status) {
     if (saving || !form) return;
+    const newPublication = status === 'published' && reportStatus !== 'published';
     saving = true;
     form.querySelectorAll('button').forEach((button) => { button.disabled = true; });
     try {
       const response = await hub.api(reportId ? `/api/school-reports/${reportId}` : '/api/school-reports', {
         method: 'POST', body: payload(status),
       });
-      hub.toast(status === 'archived' ? 'Report archived' : status === 'published' ? 'Report published' : 'Draft saved',
-        status === 'published' && response.report.region === 'uk' && response.report.school_related ? 'It is now included in the UK school monthly summary.' : 'Your report is up to date.');
+      const feedback = {
+        archived: 'Report archived',
+        draft: 'Draft saved',
+        published: newPublication ? 'Report published' : 'Report updated',
+      };
+      const addedToSummary = newPublication && response.report.region === 'uk' && response.report.school_related;
+      hub.toast(feedback[status], addedToSummary ? 'It is now included in the UK school monthly summary.' : 'Your report is up to date.');
       const next = new URL(window.location.href);
       next.searchParams.set('month', response.report.incident_date.slice(0, 7));
       if (status === 'archived') next.searchParams.set('view', 'archived');
@@ -250,9 +275,10 @@
   });
   form?.addEventListener('submit', (event) => {
     event.preventDefault();
-    save(event.submitter?.dataset.saveStatus || 'draft');
+    const status = event.submitter?.dataset.saveStatus ?? (reportStatus === 'published' ? 'published' : 'draft');
+    save(status);
   });
-  root.querySelector('[data-report-archive]')?.addEventListener('click', () => {
+  archiveButton?.addEventListener('click', () => {
     if (window.confirm('Archive this report? It will no longer appear in the register or monthly summary.')) save('archived');
   });
   root.addEventListener('click', async (event) => {

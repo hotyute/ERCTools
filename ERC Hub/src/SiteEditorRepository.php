@@ -28,7 +28,7 @@ final class SiteEditorRepository
         'main' => ['overview', 'rota', 'resources', 'training-menu', 'tools', 'sentryp', 'logs'],
         'resources' => ['leave', 'hours-tracker', 'appraisals', 'daily-tasks'],
         'training-menu' => ['test-centre', 'training', 'sops'],
-        'tools' => ['tools-workplace', 'messages', 'notice-board', 'event-calendar', 'development-tracker', 'school-reports', 'countries', 'wording-templates', 'dossier', 'brew-fund', 'tools-people', 'team'],
+        'tools' => ['tools-workplace', 'messages', 'notice-board', 'event-calendar', 'development-tracker', 'school-reports', 'countries', 'wording-templates', 'dossier', 'schematic-viewer', 'brew-fund', 'tools-people', 'team'],
         'sentryp' => ['sentryp-tracker', 'sentryp-trip-data'],
         'logs' => ['logs-ag-workplace', 'threat-level-log', 'call-log', 'it-faults'],
         'admin' => [
@@ -52,7 +52,7 @@ final class SiteEditorRepository
         'admin-playground-heading' => ['label' => 'Playground', 'label_key' => 'nav.heading.playground'],
     ];
     private const CORE_NAVIGATION_LINKS = [
-        'rota', 'test-centre', 'training', 'sops', 'leave', 'hours-tracker', 'appraisals', 'messages', 'threat-level-log', 'call-log', 'notice-board', 'event-calendar', 'development-tracker', 'school-reports', 'countries', 'sentryp-tracker', 'sentryp-trip-data', 'wording-templates', 'dossier', 'it-faults', 'brew-fund', 'team',
+        'rota', 'test-centre', 'training', 'sops', 'leave', 'hours-tracker', 'appraisals', 'messages', 'threat-level-log', 'call-log', 'notice-board', 'event-calendar', 'development-tracker', 'school-reports', 'countries', 'sentryp-tracker', 'sentryp-trip-data', 'wording-templates', 'dossier', 'schematic-viewer', 'it-faults', 'brew-fund', 'team',
         'admin-account-creator', 'admin-reminders', 'admin-p-files', 'admin-people', 'admin-powers', 'admin-shifts',
         'admin-tests', 'admin-questions', 'admin-assignments', 'admin-training', 'admin-leave-review', 'admin-call-settings',
         'admin-balances', 'admin-notice-board-lab', 'admin-site-settings', 'admin-site-admin', 'daily-tasks',
@@ -167,6 +167,11 @@ final class SiteEditorRepository
             'label' => 'Dossier', 'label_key' => 'nav.dossier', 'url' => '/tools/dossier',
             'description' => 'Look up shared abbreviations and essential reference notes.',
             'description_key' => 'tools.dossier.description', 'action' => 'Open Dossier',
+        ],
+        'schematic-viewer' => [
+            'label' => 'Schematic Viewer', 'label_key' => 'nav.schematic_viewer', 'url' => '/tools/schematics',
+            'description' => 'Find and view drawings by school or site.',
+            'description_key' => 'tools.schematic_viewer.description', 'action' => 'Open viewer',
         ],
         'it-faults' => [
             'label' => 'IT Log', 'label_key' => 'nav.it_faults', 'url' => '/tools/it-faults',
@@ -1522,6 +1527,13 @@ final class SiteEditorRepository
             array_splice($normalised['tools'], $dossierAt === false ? count($normalised['tools']) : $dossierAt, 0, ['dossier']);
             $placed['dossier'] = true;
         }
+        if (!isset($placed['schematic-viewer']) && !isset($hidden['schematic-viewer'])) {
+            $schematicAt = array_search('dossier', $normalised['tools'], true);
+            if ($schematicAt === false) $schematicAt = count($normalised['tools']);
+            else $schematicAt++;
+            array_splice($normalised['tools'], $schematicAt, 0, ['schematic-viewer']);
+            $placed['schematic-viewer'] = true;
+        }
 
         if (!isset($placed['event-calendar']) && !isset($hidden['event-calendar'])) {
             $calendarAt = array_search('notice-board', $normalised['tools'], true);
@@ -1654,6 +1666,7 @@ final class SiteEditorRepository
         }
         return match ($id) {
             'daily-tasks' => ($user['position'] ?? '') !== 'Observer',
+            'schematic-viewer' => !empty($user['can_view_schematics']) && ($user['position'] ?? '') !== 'Observer',
             'admin-p-files' => !empty($user['can_view_personal_files']) || !empty($user['can_manage_personal_files']),
             'development-tracker' => !empty($user['can_view_development_tracker']) || !empty($user['can_submit_development_requests']) || !empty($user['can_manage_development_tracker'])
                 || (($user['position'] ?? '') === 'Observer' && in_array('development_tracker', $user['observer_modules'] ?? [], true)),

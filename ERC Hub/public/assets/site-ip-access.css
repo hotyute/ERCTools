@@ -1,9 +1,11 @@
-.site-ip-access {
+.site-ip-access,
+.site-admin-features {
   margin-bottom: 18px;
   padding: clamp(16px, 2vw, 24px);
 }
 
-.site-ip-access h3 {
+.site-ip-access h3,
+.site-admin-features h3 {
   margin: 4px 0;
 }
 
@@ -24,9 +26,23 @@
   gap: 12px;
 }
 
-.site-ip-access .switch-card:focus-within {
+.site-ip-access .switch-card:focus-within,
+.site-admin-features .switch-card:focus-within {
   outline: 2px solid var(--teal-dark);
   outline-offset: 2px;
+}
+
+.site-admin-features form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.site-admin-features .switch-card {
+  flex: 1 1 260px;
 }
 
 .site-ip-access-current {

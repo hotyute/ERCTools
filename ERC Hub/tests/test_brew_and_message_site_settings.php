@@ -199,6 +199,40 @@ if ($settings->eventCalendarSettings() !== [$badgeSetting => '1', $linkSetting =
 }
 echo "Event Calendar site settings checks passed.\n";
 
+$viewerKey = 'schematic_viewer_enabled';
+$siteAdmin = $reader + ['can_site_admin' => true];
+if (!$settings->schematicViewerEnabled() || $settings->siteSettings()[$viewerKey] !== '1') {
+    throw new RuntimeException('Schematic Viewer must default to on.');
+}
+foreach ([$admin, $reader, array_replace($siteAdmin, ['position' => 'Observer'])] as $denied) {
+    try {
+        $settings->saveSchematicViewerSetting('0', $denied);
+        throw new LogicException('An account without Site Admin access could switch off Schematic Viewer.');
+    } catch (RuntimeException $error) {
+        if ($error->getCode() !== 403) throw $error;
+    }
+}
+try {
+    $settings->saveSchematicViewerSetting('invalid', $siteAdmin);
+    throw new LogicException('An invalid Schematic Viewer setting was accepted.');
+} catch (InvalidArgumentException) {
+}
+$settings->saveSchematicViewerSetting('0', $siteAdmin);
+$settings->saveSchematicViewerSetting('0', $siteAdmin);
+$settings->saveSiteSettings([
+    'portal_name' => 'Test Hub', 'workspace_label' => 'Workspace', 'organisation_label' => 'Organisation', 'status_message' => 'Connected',
+], $admin);
+if ($settings->schematicViewerEnabled() || $settings->siteSettings()[$viewerKey] !== '0') {
+    throw new RuntimeException('The Site Admin switch did not stay off across a Site Settings save.');
+}
+$settings->saveSchematicViewerSetting('1', $siteAdmin);
+$viewerAudit = $db->query("SELECT previous_value, new_value, actor_user_id FROM hub_site_edit_audit
+    WHERE target_key = 'schematic_viewer_enabled' ORDER BY rowid")->fetchAll(PDO::FETCH_NUM);
+if (!$settings->schematicViewerEnabled() || $viewerAudit !== [['1', '0', 2], ['0', '1', 2]]) {
+    throw new RuntimeException('The Site Admin switch did not restore access and audit only actual changes.');
+}
+echo "Schematic Viewer Site Admin switch checks passed.\n";
+
 $offsetSetting = 'hours_tracker_offset_peer_balances';
 if ($settings->hoursTrackerSettings() !== [$offsetSetting => '1']) {
     throw new RuntimeException('Peer offsets must start on.');

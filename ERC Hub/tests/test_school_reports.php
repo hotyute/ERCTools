@@ -236,14 +236,40 @@ $staffPublished = $repo->save($staffDraft['id'], array_replace($base, [
     'category_code' => 'general', 'incident_title' => 'Staff report published', 'lockdown_type' => '',
     'schools' => [['name' => '', 'address' => '3 High Street']], 'status' => 'published', 'version' => 2,
 ]), $reader);
-if ($staffPublished['status'] !== 'published' || $staffPublished['can_edit']) {
-    throw new RuntimeException('Staff publishing or post-publication edit control failed.');
+if ($staffPublished['status'] !== 'published' || !$staffPublished['can_edit']) {
+    throw new RuntimeException('Staff publishing or access to their published report failed.');
 }
-try {
-    $repo->save($staffDraft['id'], $base + ['status' => 'draft', 'version' => 3], $reader);
-    throw new RuntimeException('A creator edited a published report without management power.');
-} catch (InvalidArgumentException $error) {
-    if ($error->getMessage() === 'A creator edited a published report without management power.') throw $error;
+$staffUpdate = array_replace($staffPublished, [
+    'incident_title' => 'Staff report corrected', 'version' => $staffPublished['version'],
+]);
+$staffEdited = $repo->save($staffPublished['id'], $staffUpdate, $reader);
+$staffReportHistory = $repo->detail($staffPublished['id'], $manager)['history'];
+if ($staffEdited['id'] !== $staffPublished['id'] || $staffEdited['version'] !== 4
+    || $staffEdited['status'] !== 'published' || $staffEdited['incident_title'] !== 'Staff report corrected'
+    || $staffReportHistory[0]['editor_name'] !== 'Reader' || count($staffReportHistory) !== 4) {
+    throw new RuntimeException('The author could not update a published report in place and record a revision.');
+}
+$readOnlyAuthor = array_replace($reader, ['read_only_modules' => ['school_reports']]);
+$ownerEditControls = array_column($repo->overview($reader, $month)['reports'], 'can_edit', 'id');
+if (empty($ownerEditControls[$staffEdited['id']]) || !empty($ownerEditControls[$published['id']])
+    || $repo->detail($staffEdited['id'], $colleague)['can_edit']
+    || $repo->detail($staffEdited['id'], $readOnlyAuthor)['can_edit']) {
+    throw new RuntimeException('Published report editing was offered outside the correct author scope.');
+}
+$currentStaffUpdate = array_replace($staffUpdate, ['version' => $staffEdited['version']]);
+foreach ([
+    [$staffUpdate, $reader],
+    [array_replace($currentStaffUpdate, ['status' => 'draft']), $reader],
+    [array_replace($currentStaffUpdate, ['status' => 'archived']), $reader],
+    [$currentStaffUpdate, $colleague],
+    [$currentStaffUpdate, $readOnlyAuthor],
+] as [$attempt, $actor]) {
+    try {
+        $repo->save($staffEdited['id'], $attempt, $actor);
+        throw new RuntimeException('A stale or unauthorised published report update was accepted.');
+    } catch (InvalidArgumentException $error) {
+        // The repository must reject this action.
+    }
 }
 $observerWriter=array_replace($observer,['observer_modules'=>['school_reports'],'observer_write_modules'=>['school_reports']]);
 $observerDraft=$repo->save(null,array_replace($base,['incident_title'=>'Observer draft','status'=>'draft']),$observerWriter);
@@ -267,7 +293,7 @@ if (substr_count($batchHtml, 'INCIDENT RECORD #') !== 2
     throw new RuntimeException('The print view did not render the full matching reports.');
 }
 foreach ([fn()=>$repo->save($observerDraft['id'],array_replace($base,['status'=>'draft','version'=>$observerDraft['version']]),$observer),
-    fn()=>$repo->save($staffDraft['id'],array_replace($base,['status'=>'draft','version'=>3]),$observerWriter)] as $forbidden) {
+    fn()=>$repo->save($staffEdited['id'],$currentStaffUpdate,$observerWriter)] as $forbidden) {
     try { $forbidden(); throw new LogicException('Observer Report access exceeded its writing scope.'); } catch (InvalidArgumentException) {}
 }
 foreach ([

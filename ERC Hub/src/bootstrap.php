@@ -15,6 +15,7 @@ use ERCHub\SenTrypTripDataRepository;
 use ERCHub\EventCalendarRepository;
 use ERCHub\DevelopmentTrackerRepository;
 use ERCHub\DossierRepository;
+use ERCHub\SchematicRepository;
 use ERCHub\DailyTaskRepository;
 use ERCHub\PersonalFileRepository;
 use ERCHub\EmployeeShiftRepository;
@@ -64,6 +65,8 @@ require ERC_HUB_ROOT . '/src/EventCalendarRepository.php';
 require ERC_HUB_ROOT . '/src/DevelopmentTrackerRepository.php';
 require ERC_HUB_ROOT . '/src/DossierRepository.php';
 require ERC_HUB_ROOT . '/src/DossierRoutes.php';
+require ERC_HUB_ROOT . '/src/SchematicRepository.php';
+require ERC_HUB_ROOT . '/src/SchematicRoutes.php';
 require ERC_HUB_ROOT . '/src/PermissionRepository.php';
 require ERC_HUB_ROOT . '/src/PortalSettingsRepository.php';
 require ERC_HUB_ROOT . '/src/Auth.php';
@@ -619,6 +622,12 @@ function hub_dossier(): DossierRepository
 {
     static $dossier;
     return $dossier ??= new DossierRepository(hub_db());
+}
+
+function hub_schematics(): SchematicRepository
+{
+    static $schematics;
+    return $schematics ??= new SchematicRepository(hub_db());
 }
 
 function hub_templates(): TemplateRepository

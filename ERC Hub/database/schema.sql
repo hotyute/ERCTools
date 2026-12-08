@@ -3209,6 +3209,42 @@ WHERE NOT EXISTS (
 INSERT IGNORE INTO hub_live_revisions (channel, revision) VALUES ('appraisals', 0);
 
 -- Shared files and reference notes.
+CREATE TABLE IF NOT EXISTS hub_schematic_sets (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    archive_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    imported_by_user_id BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    archived_at DATETIME NULL,
+    version INT UNSIGNED NOT NULL DEFAULT 1,
+    UNIQUE KEY uq_schematic_archive (archive_sha256),
+    INDEX idx_schematic_set_status (archived_at, name),
+    CONSTRAINT fk_schematic_set_importer FOREIGN KEY (imported_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hub_schematic_sheets (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    set_id BIGINT UNSIGNED NOT NULL,
+    sort_order SMALLINT UNSIGNED NOT NULL,
+    name VARCHAR(180) NOT NULL,
+    width SMALLINT UNSIGNED NOT NULL,
+    height SMALLINT UNSIGNED NOT NULL,
+    png MEDIUMBLOB NOT NULL,
+    UNIQUE KEY uq_schematic_sheet_order (set_id, sort_order),
+    CONSTRAINT fk_schematic_sheet_set FOREIGN KEY (set_id) REFERENCES hub_schematic_sets(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hub_schematic_cameras (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    set_id BIGINT UNSIGNED NOT NULL,
+    camera_number VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    asset_id VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+    maintenance_status ENUM('unrecorded', 'due', 'scheduled', 'complete') NOT NULL DEFAULT 'unrecorded',
+    version INT UNSIGNED NOT NULL DEFAULT 1,
+    UNIQUE KEY uq_schematic_camera_number (set_id, camera_number),
+    CONSTRAINT fk_schematic_camera_set FOREIGN KEY (set_id) REFERENCES hub_schematic_sets(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS hub_dossier_entries (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     entry_type ENUM('abbreviation', 'reference') NOT NULL,

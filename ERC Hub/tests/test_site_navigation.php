@@ -43,6 +43,12 @@ check($migratedTools[array_search('wording-templates', $migratedTools, true) + 1
     'Saved Tools menus must gain Dossier next to Templates.');
 check(!in_array('dossier', array_column($repository->navigationModulesFor('tools', $admin + ['disabled_modules' => ['dossier']]), 'id'), true),
     'Dossier access set to Off must hide its Tools card.');
+$schematicViewer = $admin + ['can_view_schematics' => true];
+$schematicOff = $schematicViewer + ['disabled_modules' => ['schematics']];
+check(in_array('schematic-viewer', array_column($repository->navigationModulesFor('tools', $schematicViewer), 'id'), true)
+    && !in_array('schematic-viewer', array_column($repository->navigationModulesFor('tools', $schematicOff), 'id'), true)
+    && in_array('schematic-viewer', $repository->state($schematicOff)['hidden_navigation'], true),
+    'Disabling Schematic Viewer must hide its Tools card and sidebar link for authorised viewers.');
 $calendarOff = ['id' => 2, 'position' => 'ERC', 'disabled_modules' => ['event_calendar']];
 check(in_array('event-calendar', $repository->state($calendarOff)['hidden_navigation'], true), 'Calendar Off must hide the full-calendar link.');
 $strippedCalendarViewer = $calendarOff + ['can_view_stripped_event_calendar' => true];

@@ -37,6 +37,7 @@ final class HubIcon
         'countries' => 'globe-hemisphere-west',
         'wording-templates' => 'text-columns',
         'dossier' => 'folder-open',
+        'schematic-viewer' => 'layout',
         'it-faults' => 'desktop-tower',
         'brew-fund' => 'coffee',
         'team' => 'users-three',

@@ -27,6 +27,7 @@ final class PortalSettingsRepository
         'organisation_label' => 'AG WORKPLACE',
         'status_message' => 'Hub connected',
     ];
+    private const SCHEMATIC_VIEWER_DEFAULTS = ['schematic_viewer_enabled' => '1'];
     private const SESSION_DEFAULTS = [
         'session_idle_minutes' => '10',
     ];
@@ -118,13 +119,18 @@ final class PortalSettingsRepository
     public function siteSettings(): array
     {
         return array_merge(
-            $this->readSettings(self::SITE_DEFAULTS),
+            $this->readSettings(self::SITE_DEFAULTS + self::SCHEMATIC_VIEWER_DEFAULTS),
             $this->sessionSettings(),
             $this->noticeBoardSettings(),
             $this->privateMessageSettings(),
             $this->brewFundSettings(),
             $this->rotaSettings()
         );
+    }
+
+    public function schematicViewerEnabled(): bool
+    {
+        return $this->readSettings(self::SCHEMATIC_VIEWER_DEFAULTS)['schematic_viewer_enabled'] === '1';
     }
 
     public function noticeBoardSettings(): array
@@ -515,6 +521,21 @@ final class PortalSettingsRepository
         }
         return $this->saveAuditedSettings([$key => $enabled ? '1' : '0'],
             self::HOURS_TRACKER_DEFAULTS, 'hours_tracker_setting_updated', $actor);
+    }
+
+    public function saveSchematicViewerSetting(mixed $value, array $actor): bool
+    {
+        if (empty($actor['can_site_admin']) || ($actor['position'] ?? '') === 'Observer') {
+            throw new RuntimeException('Only the assigned Site Administrator can change Schematic Viewer availability.', 403);
+        }
+        $enabled = match ($value) {
+            '1', true => true,
+            '0', false => false,
+            default => throw new InvalidArgumentException('Choose whether to enable Schematic Viewer.'),
+        };
+        $this->saveAuditedSettings(['schematic_viewer_enabled' => $enabled ? '1' : '0'],
+            self::SCHEMATIC_VIEWER_DEFAULTS, 'site_setting_updated', $actor);
+        return $enabled;
     }
 
     public function saveRotaWorkingHoursDefaults(array $payload, array $actor): array

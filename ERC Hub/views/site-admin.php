@@ -1,5 +1,19 @@
 <div class="page-content narrow-content">
   <section class="page-intro"><div><span class="status-pill"><i></i>Site Administrator</span><h2>Site Admin</h2><p>Site-wide defaults, restricted to accounts assigned the Site Administrator power.</p></div></section>
+  <section class="panel site-admin-features" id="site-features" aria-labelledby="site-features-heading">
+    <h3 id="site-features-heading">Site Features</h3>
+    <form method="post" action="<?= e(hub_url('/admin/site-admin')) ?>">
+      <input type="hidden" name="_csrf" value="<?= e($csrfToken ?? '') ?>">
+      <input type="hidden" name="schematic_viewer_enabled" value="0">
+      <label class="switch-card">
+        <input type="checkbox" name="schematic_viewer_enabled" value="1" role="switch" aria-label="Enable Schematic Viewer"
+               aria-describedby="schematic-viewer-setting-help" <?= ($siteSettings['schematic_viewer_enabled'] ?? '1') === '1' ? 'checked' : '' ?>>
+        <span class="switch-control" aria-hidden="true"></span>
+        <span><strong>Schematic Viewer</strong><small id="schematic-viewer-setting-help">Allow access through the Schematic Viewer power.</small></span>
+      </label>
+      <button class="button primary" type="submit">Save Site Features</button>
+    </form>
+  </section>
   <section class="panel site-ip-access" id="ip-access" aria-labelledby="site-ip-access-heading">
     <header>
       <span class="eyebrow">Site Security</span>

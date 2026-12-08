@@ -301,6 +301,9 @@ final class SchoolReportRepository
                 if ($expectedVersion === false || $expectedVersion !== $version) {
                     throw new InvalidArgumentException('This report changed since you opened it. Reload before saving to avoid overwriting someone else.');
                 }
+                if (!$canManage && $existing['status'] === 'published' && $data['status'] !== 'published') {
+                    throw new InvalidArgumentException('Save changes to this report as published.');
+                }
                 $version = (int) $version + 1;
                 $data['version_no'] = $version;
                 $data['updated_by_user_id'] = (int) $actor['id'];
@@ -525,7 +528,7 @@ final class SchoolReportRepository
     {
         if ((int) ($actor['id'] ?? 0) <= 0 || !ObserverAccess::canWriteModule($actor, 'school_reports')) return false;
         if (!empty($actor['can_manage_school_reports'])) return true;
-        return ($report['status'] ?? '') === 'draft'
+        return in_array($report['status'] ?? '', ['draft', 'published'], true)
             && (int) ($report['created_by_user_id'] ?? 0) === (int) ($actor['id'] ?? 0);
     }
 

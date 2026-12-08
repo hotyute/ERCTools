@@ -47,7 +47,7 @@ final class ObserverAccess
         'training' => 'Record completion of reading assigned to this account.',
         'tests' => 'Take tests assigned to this account.',
         'templates' => 'Create and manage templates and their categories.',
-        'school_reports' => 'Create reports and edit their own drafts.',
+        'school_reports' => 'Create, publish and edit their own reports.',
         'countries' => 'Update assigned country work and request checks. Manager sign-off is not included.',
         'event_calendar' => 'Create and manage calendar events and their categories. Rota linking follows the Event Calendar site setting.',
         'development_tracker' => 'Submit development requests, edit their own New requests and add comments. Managing other requests and completing work are not included.',
@@ -328,6 +328,7 @@ final class ObserverAccess
         if ($path === '/tools/templates' || $path === '/api/templates'
             || preg_match('#^/api/templates/\d+$#D', $path)) return 'templates';
         if ($path === '/tools/dossier' || str_starts_with($path, '/api/dossier/')) return 'dossier';
+        if ($path === '/tools/schematics' || $path === '/api/schematics' || str_starts_with($path, '/api/schematics/')) return 'schematics';
         if ($path === '/tools/reports' || preg_match('#^/tools/reports/\d+$#D', $path)
             || $path === '/api/school-reports'
             || preg_match('#^/api/school-reports/\d+$#D', $path)) return 'school_reports';

@@ -20,7 +20,7 @@ $canManageCategories = ($user['position'] ?? '') === 'Administrator';
 
   <?php if ($canCreateReports): ?>
   <section class="panel school-report-editor" data-report-editor hidden aria-label="Report editor">
-    <div class="school-report-editor-heading"><div><span class="eyebrow">STRUCTURED REPORT</span><h3 data-report-editor-title>New report</h3><p>Save a draft as you go. Published school reports appear in the UK school monthly summary.</p></div><button class="button ghost small" type="button" data-report-close>Close</button></div>
+    <div class="school-report-editor-heading"><div><span class="eyebrow">STRUCTURED REPORT</span><h3 data-report-editor-title>New report</h3><p><span data-report-draft-hint>Save a draft as you go. </span>Published school reports appear in the UK school monthly summary.</p></div><button class="button ghost small" type="button" data-report-close>Close</button></div>
     <form data-report-form>
       <div class="school-report-form-grid">
         <label class="stacked-field">Category<select name="category_code"><?php foreach ($reportData['categories'] as $category): ?><option value="<?= e($category['code']) ?>" data-school-related="<?= $category['school_related'] ? '1' : '0' ?>" data-region="<?= e($category['region']) ?>"><?= e($category['name']) ?></option><?php endforeach; ?></select></label>

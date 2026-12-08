@@ -124,6 +124,11 @@ final class PermissionRepository
             'description' => 'Manage Dossier entry types and archive, restore or delete shared entries.',
             'area' => 'Tools',
         ],
+        'manage_schematics' => [
+            'label' => 'Schematic Viewer',
+            'description' => 'Import, rename, archive and restore schematic sets and maintain camera records.',
+            'area' => 'Tools',
+        ],
         'manage_templates' => [
             'label' => 'Templates',
             'description' => 'Create, edit, delete and reorder wording cards and their categories. Everyone can still view, favourite and copy templates.',
@@ -151,6 +156,7 @@ final class PermissionRepository
         'manage_training' => ['training', 'Record completion of assigned reading.'],
         'manage_sops' => ['sops', 'Add and edit active procedures.'],
         'manage_dossier' => ['dossier', 'Add and edit active Dossier entries.'],
+        'manage_schematics' => ['schematics', 'Import and rename schematic sets and maintain camera records.'],
         'manage_event_calendar' => ['event_calendar', 'Create and edit your own events. Rota linking follows the Event Calendar site setting.'],
         'manage_development_tracker' => ['development_tracker', 'Submit and comment on requests, and edit your own new requests.', 'submit_development_requests'],
         'manage_sentryp_tracker' => ['sentryp_tracker', 'Add, update and delete your own trips.'],
@@ -160,7 +166,7 @@ final class PermissionRepository
         'manage_it_faults' => ['it_faults', 'Report issues and comment on accessible entries.'],
         'manage_calls' => ['call_log', 'Log calls, add notes and follow up calls you created or are assigned to.'],
         'manage_threat_levels' => ['threat_levels', 'Record checks and maintain your own entries.'],
-        'manage_school_reports' => ['school_reports', 'Create and publish your own reports and edit your own drafts.'],
+        'manage_school_reports' => ['school_reports', 'Create, publish and edit your own reports.'],
     ];
 
     private const RANK_WRITE_ROUTES = [
@@ -170,6 +176,7 @@ final class PermissionRepository
         'training' => '#^/api/(?:admin/)?training(?:/|$)#',
         'sops' => '#^/api/admin/sops(?:/|$)#',
         'dossier' => '#^/api/dossier(?:/|$)#',
+        'schematics' => '#^/api/schematics(?:/|$)#',
         'event_calendar' => '#^/api/event-calendar(?:/|$)#',
         'development_tracker' => '#^/api/development-tracker(?:/|$)#',
         'sentryp_tracker' => '#^/api/sentryp-tracker(?:/|$)#',
@@ -187,7 +194,7 @@ final class PermissionRepository
             'manage_employee_shifts',
             'view_personal_files', 'manage_personal_files', 'view_restricted_personal_files',
             'edit_rota', 'manage_daily_tasks', 'manage_tests', 'manage_training', 'manage_sops', 'manage_countries', 'manage_appraisals', 'review_leave', 'manage_leave_balances', 'manage_initials',
-            'manage_notices', 'manage_it_faults', 'manage_calls', 'manage_threat_levels', 'manage_templates', 'manage_dossier', 'manage_school_reports',
+            'manage_notices', 'manage_it_faults', 'manage_calls', 'manage_threat_levels', 'manage_templates', 'manage_dossier', 'manage_schematics', 'manage_school_reports',
             'assign_brew_fund_manager', 'manage_sentryp_tracker', 'manage_sentryp_trip_data', 'manage_event_calendar', 'submit_development_requests', 'manage_development_tracker',
         ],
     ];
@@ -271,6 +278,9 @@ final class PermissionRepository
             'can_write_rota' => $has('write_rota') || $has('edit_rota'),
             'can_write_sops' => $has('write_sops') || $has('manage_sops'),
             'can_write_dossier' => $has('write_dossier') || $has('manage_dossier'),
+            'can_view_schematics' => $has('read_schematics') || $has('write_schematics') || $has('manage_schematics'),
+            'can_write_schematics' => $has('write_schematics') || $has('manage_schematics'),
+            'can_manage_schematics' => $has('manage_schematics'),
             'can_write_event_calendar' => $has('write_event_calendar') || $has('manage_event_calendar'),
             'can_view_development_tracker' => $has('read_development_tracker') || $has('submit_development_requests') || $has('manage_development_tracker'),
             'can_site_admin' => $has('site_admin'),

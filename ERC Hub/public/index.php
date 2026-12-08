@@ -578,6 +578,7 @@ try {
         if (preg_match('#^/api/admin/employee-shifts(?:/|$)#', $path)) hub_employee_shift_api($path, $method, $user);
         if (preg_match('#^/api/daily-tasks(?:/|$)#', $path)) hub_daily_task_api($path, $method, $user);
         if (preg_match('#^/api/dossier(?:/|$)#', $path)) hub_dossier_api($path, $method, $user);
+        if (preg_match('#^/api/schematics(?:/|$)#', $path)) hub_schematic_api($path, $method, $user, $requestMethod === 'HEAD');
 
         if (preg_match('#^/api/admin/playground/notices(?:/|$)#', $path)) {
             if (empty($user['can_manage_permissions'])) {
@@ -2804,6 +2805,10 @@ try {
         hub_notifications()->markReadForLocation((int) $user['id'], $path, $_GET);
     }
 
+    $siteSettings = hub_portal_settings()->siteSettings();
+    if ($siteSettings['schematic_viewer_enabled'] !== '1' && !in_array('schematics', $user['disabled_modules'] ?? [], true)) {
+        $user['disabled_modules'][] = 'schematics';
+    }
     $common = [
         'user' => $user,
         'accountPreferences' => hub_account_preferences()->forUser((int) $user['id']),
@@ -2813,7 +2818,7 @@ try {
         'messageSummary' => ($user['position'] ?? '') === 'Observer' ? [] : hub_messages()->summary((int) $user['id']),
         'hoursReviewCount' => hub_hours_tracker()->reviewCount($user),
         'siteEditorState' => ($user['position'] ?? '') === 'Observer' ? ['can_edit' => false] : hub_site_editor()->state($user),
-        'siteSettings' => hub_portal_settings()->siteSettings(),
+        'siteSettings' => $siteSettings,
         'sessionIdleMinutes' => intdiv(hub_auth()->idleTimeoutSeconds(), 60),
     ];
 
@@ -3166,6 +3171,16 @@ try {
                 'pageTitle' => 'Access denied', 'activePage' => '',
                 'message' => 'Only the assigned Site Administrator can open Site Admin.',
             ], 403);
+        }
+        if ($method === 'POST') {
+            hub_require_csrf();
+            try {
+                $enabled = hub_portal_settings()->saveSchematicViewerSetting($_POST['schematic_viewer_enabled'] ?? null, $user);
+                hub_flash('success', $enabled ? 'Schematic Viewer enabled.' : 'Schematic Viewer disabled.');
+            } catch (InvalidArgumentException $error) {
+                hub_flash('error', $error->getMessage());
+            }
+            hub_redirect('/admin/site-admin#site-features', 303);
         }
         hub_render('site-admin', $common + [
             'pageTitle' => 'Site Admin', 'activePage' => 'admin-site-admin',
@@ -3551,6 +3566,10 @@ try {
 
     if ($path === '/tools/dossier' && $method === 'GET') {
         hub_dossier_page($_GET, $user, $common);
+    }
+
+    if ($path === '/tools/schematics' && $method === 'GET') {
+        hub_schematic_page($_GET, $user, $common);
     }
 
     if ($path === '/tools/templates') {
