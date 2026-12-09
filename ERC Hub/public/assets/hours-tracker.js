@@ -269,6 +269,100 @@
     return { card, top, copy, foot };
   }
 
+  function renderApprovalRotaPicker(item) {
+    const control = el('div', 'hours-review-rota-control');
+    const toggleLabel = el('label', 'hours-review-rota-toggle');
+    const enabled = el('input');
+    enabled.type = 'checkbox';
+    enabled.dataset.hoursRotaEnabled = '';
+    toggleLabel.append(enabled, 'Link to Rota shift');
+    const picker = el('details', 'hours-review-rota');
+    picker.id = `hours-review-rota-${item.id}`;
+    picker.hidden = true;
+    enabled.setAttribute('aria-controls', picker.id);
+    const summary = el('summary', '', 'Rota shift details');
+    const fields = el('div', 'hours-review-rota-fields');
+    const dateField = el('label', '', 'Shift date');
+    const date = el('input');
+    date.type = 'date';
+    date.value = item.occurred_on;
+    date.dataset.hoursRotaDate = '';
+    dateField.append(date);
+    const shiftLabel = el('label', '', 'Shift');
+    const shift = el('select');
+    shift.dataset.hoursRotaShift = '';
+    shift.disabled = true;
+    shiftLabel.append(shift);
+    const hoursLabel = el('label', '', 'Hours type');
+    const hoursType = el('select');
+    hoursType.dataset.hoursRotaKind = '';
+    hoursLabel.hidden = true;
+    hoursLabel.append(hoursType);
+    const status = el('small', 'hours-review-rota-status');
+    status.setAttribute('role', 'status');
+    fields.append(dateField, shiftLabel, hoursLabel, status);
+    picker.append(summary, fields);
+
+    let requestedDate = null;
+    let sequence = 0;
+    const shiftsById = new Map();
+    const setChoices = (select, choices, prompt) => {
+      select.disabled = choices.length === 0;
+      if (choices.length > 1) {
+        const placeholder = new Option(prompt, '', true, true);
+        placeholder.disabled = true;
+        select.replaceChildren(placeholder, ...choices);
+      } else {
+        select.replaceChildren(...choices);
+      }
+    };
+    const updateSummary = () => {
+      const choice = hoursType.value ? ` · ${hoursType.selectedOptions[0].textContent}` : '';
+      summary.textContent = shift.value ? `Rota shift · ${dateLabel(date.value)} · ${shift.selectedOptions[0].textContent}${choice}` : 'Rota shift details';
+    };
+    const updateHoursTypes = () => {
+      const allowed = shiftsById.get(shift.value)?.hours_types ?? [];
+      setChoices(hoursType, allowed.map(({ label, kind }) => new Option(label, kind)), 'Choose an hours type');
+      hoursLabel.hidden = allowed.length === 0;
+      updateSummary();
+    };
+    async function loadShifts() {
+      if (!enabled.checked) return;
+      const chosenDate = date.value;
+      if (chosenDate === requestedDate) return;
+      requestedDate = chosenDate;
+      const request = ++sequence;
+      shiftsById.clear();
+      shift.replaceChildren();
+      shift.disabled = true;
+      updateHoursTypes();
+      status.textContent = chosenDate ? 'Loading shifts…' : 'Choose a shift date.';
+      if (!chosenDate) return;
+      try {
+        const { shifts } = await hub.api(`/api/leave/hours/${item.id}/rota-shifts?date=${encodeURIComponent(chosenDate)}`);
+        if (request !== sequence || !picker.isConnected) return;
+        shifts.forEach(option => shiftsById.set(String(option.id), option));
+        setChoices(shift, shifts.map(option => new Option(`${option.display_name} · ${option.display_code}`, String(option.id))), 'Choose a shift');
+        updateHoursTypes();
+        status.textContent = shifts.length ? '' : 'No saved shifts for the people on this request.';
+      } catch (error) {
+        if (request !== sequence || !picker.isConnected) return;
+        requestedDate = null;
+        status.textContent = error.message;
+      }
+    }
+    enabled.addEventListener('change', () => {
+      picker.hidden = !enabled.checked;
+      picker.open = enabled.checked;
+    });
+    picker.addEventListener('toggle', () => { if (picker.open) void loadShifts(); });
+    date.addEventListener('change', loadShifts);
+    shift.addEventListener('change', updateHoursTypes);
+    hoursType.addEventListener('change', updateSummary);
+    control.append(toggleLabel, picker);
+    return control;
+  }
+
   function renderEntry(item, review = false) {
     const state = item.awaiting_reply ? 'pending' : item.is_scheduled ? 'scheduled' : item.status;
     const { card, top, copy, foot } = hoursCard(`${state}${item.entry_type.startsWith('adjust_') ? ' adjustment' : ''}`);
@@ -305,6 +399,9 @@
     }
     card.append(foot);
     if (review) {
+      if (personalData?.can_link_rota && ['earned', 'repaid'].includes(item.entry_type)) {
+        card.append(renderApprovalRotaPicker(item));
+      }
       const controls = el('div', 'hours-review-controls');
       const note = el('input');
       note.type = 'text';
@@ -373,6 +470,13 @@
     const entry = el('div', 'hours-approval-entry');
     entry.append(el('strong', '', entryTitle(item)), el('small', '',
       `${typeLabel(item)} · ${item.awaiting_reply ? 'Rota date' : 'Effective'} ${dateLabel(item.occurred_on)}`));
+    if (item.rota_shift) {
+      const { shift_date, staff_id, display_code, hours_label } = item.rota_shift;
+      const link = el('a', 'hours-approval-rota-link', ['Rota', dateLabel(shift_date), display_code, hours_label].filter(Boolean).join(' · '));
+      const params = new URLSearchParams({ month: shift_date.slice(0, 7), focus_date: shift_date, focus_staff: staff_id });
+      link.href = hub.url(`/rota?${params}`);
+      entry.append(link);
+    }
     const result = el('div', 'hours-approval-result');
     const label = item.decision === 'approved' ? 'Approved' : 'Declined';
     result.append(el('b', changeClass(item), signedDuration(item.minutes, hoursDirection(item))), el('span', `hours-entry-status ${item.decision}`, label));
@@ -1300,6 +1404,25 @@
     const card = decision.closest('[data-hours-entry-id]');
     const note = card.querySelector('[data-hours-review-note]').value.trim();
     const approving = decision.dataset.hoursDecision === 'approved';
+    const linkToRota = approving && card.querySelector('[data-hours-rota-enabled]')?.checked;
+    const shift = linkToRota ? card.querySelector('[data-hours-rota-shift]') : null;
+    const rotaEntryId = shift?.value ? Number(shift.value) : null;
+    if (linkToRota && !rotaEntryId) {
+      hub.toast('Choose a Rota shift', 'Pick a saved shift or turn off Link to Rota shift.', 'error');
+      shift.closest('details').open = true;
+      (shift.disabled ? card.querySelector('[data-hours-rota-date]') : shift).focus();
+      return;
+    }
+    const hoursType = rotaEntryId ? card.querySelector('[data-hours-rota-kind]') : null;
+    const rotaHoursKind = hoursType?.value;
+    if (hoursType && !hoursType.disabled && !rotaHoursKind) {
+      hub.toast('Choose an hours type', 'Pick an hours type available on the selected Rota shift.', 'error');
+      hoursType.closest('details').open = true;
+      hoursType.focus();
+      return;
+    }
+    const classification = rotaHoursKind ? ` as ${hoursType.selectedOptions[0].textContent}` : '';
+    const rotaTiming = rotaEntryId ? ` Link to ${shift.selectedOptions[0].textContent} on ${dateLabel(card.querySelector('[data-hours-rota-date]').value)}${classification}.` : '';
     const scheduled = currentDate && card.dataset.hoursEffectiveOn > currentDate;
     const approvalTiming = card.dataset.hoursAwaitingReply === 'true' ? awaitingReplyMessage : scheduled
       ? `Approved hours will count from ${dateLabel(card.dataset.hoursEffectiveOn)}.` : 'The relevant balances will update immediately.';
@@ -1309,13 +1432,19 @@
       return;
     }
     if (!await hub.confirm({ title: `${approving ? 'Approve' : 'Decline'} this hours entry?`, message: approving
-      ? `${card.dataset.hoursImpact} ${approvalTiming}`
+      ? `${card.dataset.hoursImpact} ${approvalTiming}${rotaTiming}`
       : 'The entry will stay in the history but will not affect hours owed.', confirmLabel: approving ? 'Approve hours' : 'Decline hours', danger: !approving })) return;
     card.querySelectorAll('button').forEach((button) => { button.disabled = true; });
     try {
-      const response = await saveHours(`/api/leave/hours/${card.dataset.hoursEntryId}/review`, { decision: decision.dataset.hoursDecision, note });
-      hub.toast(`Hours ${decision.dataset.hoursDecision}`, response.entry?.awaiting_reply ? awaitingReplyMessage : response.entry?.is_scheduled
-        ? `The approved entry will take effect on ${dateLabel(response.entry.occurred_on)}.` : 'The decision has been recorded.');
+      const response = await saveHours(`/api/leave/hours/${card.dataset.hoursEntryId}/review`, {
+        decision: decision.dataset.hoursDecision, note, ...(rotaEntryId ? { rota_entry_id: rotaEntryId } : {}),
+        ...(rotaHoursKind ? { rota_hours_kind: rotaHoursKind } : {}),
+      });
+      const effect = response.entry?.awaiting_reply ? awaitingReplyMessage : response.entry?.is_scheduled
+        ? `The approved entry will take effect on ${dateLabel(response.entry.occurred_on)}.` : 'The decision has been recorded.';
+      const linkedShift = response.entry?.rota_shift;
+      hub.toast(`Hours ${decision.dataset.hoursDecision}`, linkedShift
+        ? `${effect} Linked to ${linkedShift.display_name}’s shift on ${dateLabel(linkedShift.shift_date)}.` : effect);
       await load();
     } catch (error) {
       card.querySelectorAll('button').forEach((button) => { button.disabled = false; });

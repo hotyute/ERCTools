@@ -1,0 +1,6 @@
+ALTER TABLE hub_schematic_sets
+    MODIFY COLUMN archive_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL;
+
+ALTER TABLE hub_schematic_sheets
+    MODIFY COLUMN sort_order INT UNSIGNED NOT NULL,
+    ADD COLUMN IF NOT EXISTS version INT UNSIGNED NOT NULL DEFAULT 1 AFTER png;

@@ -170,7 +170,7 @@
         const addButton = data.can_write
           ? `<button class="event-day-add" type="button" data-live-key="add:${day}" data-event-add-date="${day}" aria-label="Add event on ${dayLabel}">+</button>`
           : '';
-        return `<section class="event-day${outside?' outside':''}${day===data.today?' today':''}${day===selected?' selected':''}" data-live-key="day:${day}" aria-label="${dayLabel}"><header><button type="button" class="event-day-number" data-live-key="pick:${day}" data-event-pick="${day}" aria-pressed="${day===selected}" aria-label="Show ${dayLabel}; ${items.length} events"><time datetime="${day}">${Number(day.slice(-2))}</time>${day===data.today?'<small>Today</small>':''}<span class="event-mobile-count">${items.length||''}</span></button>${addButton}</header><div class="event-day-events">${items.slice(0,view==='week'?20:3).map(event=>card(event,`grid:${day}`,true)).join('')}${items.length>(view==='week'?20:3)?`<button class="event-more" type="button" data-event-pick="${day}">+${items.length-(view==='week'?20:3)} more</button>`:''}</div><div class="event-day-markers" aria-hidden="true">${items.slice(0,3).map(event=>`<i style="${palette(event)}"></i>`).join('')}</div></section>`;
+        return `<section class="event-day${outside?' outside':''}${day===data.today?' today':''}${day===selected?' selected':''}" data-event-cell-date="${day}" data-live-key="day:${day}" aria-label="${dayLabel}"><header><button type="button" class="event-day-number" data-live-key="pick:${day}" data-event-pick="${day}" aria-pressed="${day===selected}" aria-label="Show ${dayLabel}; ${items.length} events"><time datetime="${day}">${Number(day.slice(-2))}</time>${day===data.today?'<small>Today</small>':''}<span class="event-mobile-count">${items.length||''}</span></button>${addButton}</header><div class="event-day-events">${items.slice(0,view==='week'?20:3).map(event=>card(event,`grid:${day}`,true)).join('')}${items.length>(view==='week'?20:3)?`<button class="event-more" type="button" data-event-pick="${day}">+${items.length-(view==='week'?20:3)} more</button>`:''}</div><div class="event-day-markers" aria-hidden="true">${items.slice(0,3).map(event=>`<i style="${palette(event)}"></i>`).join('')}</div></section>`;
       }).join('')}</div>`);
     }
     ui('day-title').textContent=label(selected);
@@ -458,12 +458,13 @@
     setPreferences();
   }
   root.addEventListener('click',event=>{
-    const target=event.target.closest('button');if(!target)return;
+    const target=event.target.closest('button, .event-card, [data-event-cell-date]');if(!target)return;
     if(target.dataset.eventSetView)return setView(target.dataset.eventSetView);
     if(target.dataset.eventOpen)return openEvent(Number(target.dataset.eventOpen),target.dataset.occurrence);
-    if(target.dataset.eventPick){
-      if(view==='month'&&target.dataset.eventPick.slice(0,7)!==selected.slice(0,7))return navigate(target.dataset.eventPick);
-      selected=target.dataset.eventPick;render({transition:true,selection:true});return;
+    const day = target.dataset.eventPick ?? target.dataset.eventCellDate;
+    if(day){
+      if(view==='month'&&day.slice(0,7)!==selected.slice(0,7))return navigate(day);
+      selected=day;render({transition:true,selection:true});return;
     }
     if(target.dataset.eventAddDate)return openEditor(null,target.dataset.eventAddDate);
     if(target.hasAttribute('data-event-new')||target.hasAttribute('data-event-day-new'))return openEditor();

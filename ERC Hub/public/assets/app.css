@@ -4129,6 +4129,9 @@ button.brew-contribution-cell { cursor: pointer; transition: background .15s eas
 .rota-hours-columns > span { padding-inline:7px; }
 .rota-hours-line { padding:4px 0; }
 .rota-hours-line + .rota-hours-line { border-top:1px solid #d6e7e4; }
+.rota-hours-approvals { display:grid; gap:4px; margin:0 0 6px; padding:0; list-style:none; }
+.rota-hours-approvals li { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 7px; padding:5px 7px; border:1px solid #cfe3df; border-radius:6px; background:#f6fbf9; color:#496273; font-size:var(--font-caption); }
+.rota-hours-approvals strong { color:#135d50; font-variant-numeric:tabular-nums; }
 .rota-do-hours-content label { display:block; min-width:0; }
 .rota-hours-amount { display:grid; grid-template-columns:56px repeat(2,minmax(0,1fr)) 32px; align-items:center; gap:4px; }
 .rota-hours-unit { position:relative; }
@@ -6345,6 +6348,17 @@ button.notice-author-placeholder { appearance:none; font:inherit; text-align:lef
 .hours-review-note { flex-basis: 100%; }
 .hours-review-controls { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e5ebed; }
 .hours-review-controls input { flex: 1 1 240px; min-width: 0; height: 35px; padding: 0 10px; border: 1px solid #d7e2e4; border-radius: 8px; font: inherit; font-size: var(--font-ui); }
+.hours-review-rota-control { margin-top:8px; }
+.hours-review-rota-toggle { display:inline-flex; align-items:center; gap:6px; min-height:24px; color:#155f54; font-size:var(--font-caption); font-weight:700; cursor:pointer; }
+.hours-review-rota-toggle > input[type="checkbox"] { flex:none; width:14px; height:14px; min-height:0; margin:0; padding:0; accent-color:#168b7a; }
+.hours-review-rota { margin-top:5px; padding:5px 9px; border:1px solid #dce8e5; border-radius:8px; background:#f5faf8; }
+.hours-review-rota summary { padding:3px 0; color:#155f54; font-size:var(--font-caption); font-weight:700; cursor:pointer; }
+.hours-review-rota-fields { display:flex; flex-wrap:wrap; gap:5px 9px; padding-top:5px; }
+.hours-review-rota-fields label { display:grid; flex:1 1 130px; min-width:0; gap:3px; color:#425c6d; font-size:var(--font-caption); }
+.hours-review-rota-fields :is(input,select) { width:100%; min-width:0; min-height:34px; padding:4px 6px; border:1px solid #cbdce0; border-radius:6px; background:#fff; color:var(--ink); font:inherit; }
+.hours-review-rota-status { flex:1 0 100%; }
+.hours-review-rota-status:empty { display:none; }
+.hours-approval-rota-link { justify-self:start; color:#155f54; font-size:var(--font-caption); }
 .hours-review-own { color: #806c43; font-size: var(--font-caption); }
 .hours-approval-audit-list { display:grid; gap:7px; }
 .hours-approval-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:7px 12px; padding:10px 12px; border:1px solid #dce6e8; border-radius:8px; background:#fff; }

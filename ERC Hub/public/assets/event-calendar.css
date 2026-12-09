@@ -46,7 +46,7 @@
 .event-weekdays { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); background:#edf3f5; }
 .event-weekdays > span { padding:10px 8px; color:#526f80; font-size:10px; font-weight:800; text-align:center; text-transform:uppercase; letter-spacing:.13em; }
 .event-month-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
-.event-day { position:relative; min-height:108px; min-width:0; padding:7px; border-right:1px solid var(--event-line); border-top:1px solid var(--event-line); background:#fff; transition:background-color .16s ease,box-shadow .16s ease; }
+.event-day { position:relative; min-height:108px; min-width:0; padding:7px; border-right:1px solid var(--event-line); border-top:1px solid var(--event-line); background:#fff; cursor:pointer; transition:background-color .16s ease,box-shadow .16s ease; }
 .event-day:nth-child(7n+6),.event-day:nth-child(7n+7) { background:#f8fafb; }
 .event-day.outside { background:#f4f6f7; }
 .event-day.selected { z-index:1; background:linear-gradient(145deg,#e7f4ee,#f5faf8); box-shadow:inset 0 0 0 2px #3a9989; }

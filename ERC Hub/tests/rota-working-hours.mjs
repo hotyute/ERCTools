@@ -84,6 +84,15 @@ try {
           window.rotaWrites.push(body);
           return { cell: saved };
         }
+        if (path.startsWith('/api/rota/tracked-hours?')) {
+          const { searchParams } = new URL(path, location.origin);
+          const date = searchParams.get('date');
+          return { data: { staff_id: 101, date, can_set: true, awaiting_reply: false, kinds: ['rota_shift'], revision: 'test', lines: [],
+            options: [{ debtor_user_id: null, name: 'Company', selectable: true, balance_minutes: 75 }],
+            linked_approvals: date === tuesday ? [{ id: 51, entry_type: 'earned', minutes: 75, occurred_on: monday,
+              creditor_name: 'Test Staff', debtor_name: 'Company', hours_label: 'Shift swap' }] : [],
+          } };
+        }
         if (path.includes('/hours') || path.includes('/shift-hours')) return { data: { options: [] } };
         throw new Error('Unexpected Rota working hours request: ' + path);
       };
@@ -135,9 +144,15 @@ try {
     await expectHours('17:30', '05:30', '12h · Next Day');
     await expectFixedNightType();
     await expectCompactWorkingHours({ overnight: true });
+    const tracker = dialog.locator('[data-rota-hours-disclosure]');
+    await tracker.locator('summary').click();
+    await tracker.getByText('Hours Tracker approval · Shift swap · Company to Test Staff', { exact: false }).waitFor();
+    assert.equal(await tracker.locator('[data-rota-hours-approvals] strong').textContent(), '+1h 15m');
+    assert.equal(await tracker.locator('[data-rota-hours-save]').isDisabled(), true, 'A linked approval became an editable tracked-hours line.');
     await dismiss();
     await open(saturday);
     await expectHours('05:30', '17:30', '12h');
+    assert.equal(await tracker.locator('[data-rota-hours-approvals] li').count(), 0);
     assert.equal(await shiftType.locator('option:checked').textContent(), 'Office (Default)');
     await dismiss();
     await open(nextMonday);

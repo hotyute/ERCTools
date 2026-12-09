@@ -161,6 +161,7 @@ $rotaScheduleTitle = $rotaScheduleDate && $rotaScheduleDate->format('Y-m') === $
           <details class="rota-do-hours" data-rota-hours-disclosure hidden>
             <summary class="rota-hours-heading"><strong>Tracked hours</strong><span class="badge" data-rota-hours-status hidden></span><span class="disclosure-chevron" aria-hidden="true"><span class="ui-chevron"></span></span></summary>
             <div class="rota-do-hours-content" id="rota-tracked-hours-body">
+                <ul class="rota-hours-approvals" data-rota-hours-approvals aria-label="Linked Hours Tracker approvals" hidden></ul>
               <div class="rota-hours-columns" data-rota-hours-columns aria-hidden="true" hidden>
                 <span>Hours type</span><span>Balance</span><span>Amount</span>
               </div>

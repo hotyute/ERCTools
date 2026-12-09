@@ -1122,6 +1122,19 @@ CREATE TABLE IF NOT EXISTS hub_leave_hours_approval_log (
     CONSTRAINT fk_hub_hours_approval_entry FOREIGN KEY (hours_entry_id) REFERENCES hub_leave_hours_entries(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS hub_hours_approval_rota_links (
+    hours_entry_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    rota_entry_id BIGINT UNSIGNED NOT NULL,
+    rota_user_id BIGINT UNSIGNED NOT NULL,
+    INDEX idx_hours_approval_rota_entry (rota_entry_id),
+    CONSTRAINT fk_hours_rota_approval FOREIGN KEY (hours_entry_id) REFERENCES hub_leave_hours_approval_log(hours_entry_id) ON DELETE CASCADE,
+    CONSTRAINT fk_hours_rota_shift FOREIGN KEY (rota_entry_id) REFERENCES rota_entries(id) ON DELETE CASCADE,
+    CONSTRAINT fk_hours_rota_occupant FOREIGN KEY (rota_user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE hub_hours_approval_rota_links
+    ADD COLUMN IF NOT EXISTS hours_kind VARCHAR(16) NULL;
+
 -- A settled manual entry was reviewed. Rota entries set by Administrators
 -- at creation record the submitter as reviewer with the same timestamp.
 -- A withdrawn Rota entry's review note may have been replaced by its removal reason.
@@ -3212,7 +3225,7 @@ INSERT IGNORE INTO hub_live_revisions (channel, revision) VALUES ('appraisals', 
 CREATE TABLE IF NOT EXISTS hub_schematic_sets (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
-    archive_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    archive_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
     imported_by_user_id BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     archived_at DATETIME NULL,
@@ -3225,14 +3238,22 @@ CREATE TABLE IF NOT EXISTS hub_schematic_sets (
 CREATE TABLE IF NOT EXISTS hub_schematic_sheets (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     set_id BIGINT UNSIGNED NOT NULL,
-    sort_order SMALLINT UNSIGNED NOT NULL,
+    sort_order INT UNSIGNED NOT NULL,
     name VARCHAR(180) NOT NULL,
     width SMALLINT UNSIGNED NOT NULL,
     height SMALLINT UNSIGNED NOT NULL,
     png MEDIUMBLOB NOT NULL,
+    version INT UNSIGNED NOT NULL DEFAULT 1,
     UNIQUE KEY uq_schematic_sheet_order (set_id, sort_order),
     CONSTRAINT fk_schematic_sheet_set FOREIGN KEY (set_id) REFERENCES hub_schematic_sets(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE hub_schematic_sets
+    MODIFY COLUMN archive_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL;
+
+ALTER TABLE hub_schematic_sheets
+    MODIFY COLUMN sort_order INT UNSIGNED NOT NULL,
+    ADD COLUMN IF NOT EXISTS version INT UNSIGNED NOT NULL DEFAULT 1 AFTER png;
 
 CREATE TABLE IF NOT EXISTS hub_schematic_cameras (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -3245,7 +3266,65 @@ CREATE TABLE IF NOT EXISTS hub_schematic_cameras (
     CONSTRAINT fk_schematic_camera_set FOREIGN KEY (set_id) REFERENCES hub_schematic_sets(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS hub_schematic_annotations (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    sheet_id BIGINT UNSIGNED NOT NULL,
+    kind ENUM('crosshair', 'oval', 'polygon') NOT NULL,
+    label VARCHAR(120) NOT NULL DEFAULT '',
+    colour CHAR(7) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    opacity DECIMAL(4,3) UNSIGNED NOT NULL,
+    border_width DECIMAL(5,2) UNSIGNED NOT NULL,
+    geometry_json JSON NOT NULL,
+    version INT UNSIGNED NOT NULL DEFAULT 1,
+    created_by_user_id BIGINT UNSIGNED NULL,
+    updated_by_user_id BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted_at DATETIME NULL,
+    INDEX idx_schematic_annotation_sheet (sheet_id, deleted_at, id),
+    CONSTRAINT fk_schematic_annotation_sheet FOREIGN KEY (sheet_id) REFERENCES hub_schematic_sheets(id) ON DELETE CASCADE,
+    CONSTRAINT fk_schematic_annotation_creator FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_schematic_annotation_editor FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE hub_schematic_annotations
+    ADD COLUMN IF NOT EXISTS area VARCHAR(120) NOT NULL DEFAULT '' AFTER label;
+
+ALTER TABLE hub_schematic_annotations
+    ADD COLUMN IF NOT EXISTS secondary_area VARCHAR(120) NOT NULL DEFAULT '' AFTER area;
+
+CREATE TABLE IF NOT EXISTS hub_schematic_annotation_categories (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    set_id BIGINT UNSIGNED NOT NULL,
+    name VARCHAR(80) NOT NULL,
+    version INT UNSIGNED NOT NULL DEFAULT 1,
+    UNIQUE KEY uq_schematic_category_name (set_id, name),
+    CONSTRAINT fk_schematic_category_set FOREIGN KEY (set_id) REFERENCES hub_schematic_sets(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE hub_schematic_annotations
+    ADD COLUMN IF NOT EXISTS category_id BIGINT UNSIGNED NULL AFTER secondary_area,
+    ADD INDEX IF NOT EXISTS idx_schematic_annotation_category (category_id);
+
+SET @schematic_category_fk = IF(EXISTS (
+    SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+    WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'hub_schematic_annotations'
+      AND CONSTRAINT_NAME = 'fk_schematic_annotation_category'
+), 'DO 0', 'ALTER TABLE hub_schematic_annotations ADD CONSTRAINT fk_schematic_annotation_category FOREIGN KEY (category_id) REFERENCES hub_schematic_annotation_categories(id) ON DELETE SET NULL');
+PREPARE schematic_category_fk FROM @schematic_category_fk;
+EXECUTE schematic_category_fk;
+DEALLOCATE PREPARE schematic_category_fk;
+
+CREATE TABLE IF NOT EXISTS hub_schematic_last_seen (
+    set_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    annotation_id BIGINT UNSIGNED NOT NULL,
+    marked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_schematic_last_seen_set FOREIGN KEY (set_id) REFERENCES hub_schematic_sets(id) ON DELETE CASCADE,
+    CONSTRAINT fk_schematic_last_seen_annotation FOREIGN KEY (annotation_id) REFERENCES hub_schematic_annotations(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS hub_dossier_entries (
+
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     entry_type ENUM('abbreviation', 'reference') NOT NULL,
     title VARCHAR(160) NOT NULL,

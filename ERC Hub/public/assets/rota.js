@@ -217,6 +217,7 @@
   const trackedHours = {
     data: null, available: new Set(), sequence: 0, serial: 0, loading: false, busy: false, error: '',
     columns: trackedHoursField('columns'), container: trackedHoursField('lines'), template: trackedHoursField('template'), status: trackedHoursField('status'),
+    approvals: trackedHoursField('approvals'),
     projection: trackedHoursField('projection'), projectionLabel: trackedHoursField('projection-label'), balances: trackedHoursField('balances'),
     add: trackedHoursField('add'), save: trackedHoursField('save'), reload: trackedHoursField('reload'), help: trackedHoursField('help'),
   };
@@ -3316,16 +3317,17 @@
     const fields = ui.entryForm.elements;
     const saved = entryFor(fields.namedItem('staff_id').value, fields.namedItem('date').value);
     const code = fields.namedItem('type_code').value;
-    const canTrack = canEdit && app.dataset.observer !== 'true' && fields.namedItem('entry_mode').value === 'shift' && code;
-    trackedHours.available = new Set(canTrack ? trackedHoursModes.filter((mode) => mode.flag
+    const savedShift = canEdit && app.dataset.observer !== 'true' && fields.namedItem('entry_mode').value === 'shift' && code && saved;
+    trackedHours.available = new Set(savedShift ? trackedHoursModes.filter((mode) => mode.flag
       ? saved?.[mode.flag] && fields.namedItem(mode.flag).checked
       : mode.codes.includes(saved?.type_code) && mode.codes.includes(code)).map((mode) => mode.kind) : []);
-    const hidden = trackedHours.available.size === 0;
+    const linkedApprovals = savedShift && trackedHours.data?.linked_approvals?.length;
+    const hidden = trackedHours.available.size === 0 && !linkedApprovals;
     if (trackedHoursGroup.hidden !== hidden) {
       entrySizeTransition.change(() => { trackedHoursGroup.hidden = hidden; }, { animate: ui.entryDialog.open });
     }
     updateTrackedHoursControls();
-    if (!hidden && !trackedHours.data && !trackedHours.loading && !trackedHours.error) loadTrackedHours();
+    if (savedShift && !trackedHours.data && !trackedHours.loading && !trackedHours.error) loadTrackedHours();
   }
 
   function createTrackedHoursLine(line) {
@@ -3464,8 +3466,10 @@
       badge.classList.toggle('amber', original?.status === 'pending');
       badge.classList.toggle('teal', original?.status === 'approved');
     });
-    trackedHours.status.hidden = !saved.length;
-    trackedHours.status.textContent = commonStatus || (saved.length ? `${saved.length} lines` : '');
+    const linkedCount = data?.linked_approvals?.length ?? 0;
+    trackedHours.status.hidden = !saved.length && !linkedCount;
+    trackedHours.status.textContent = commonStatus || (saved.length ? `${saved.length} lines`
+      : `${linkedCount} linked approval${linkedCount === 1 ? '' : 's'}`);
     trackedHours.status.title = commonStatus && saved.length > 1 ? `${saved.length} saved lines` : '';
     trackedHours.status.className = `badge ${data?.awaiting_reply || saved.some((line) => line.status === 'pending') ? 'amber' : 'teal'}`;
     trackedHours.reload.hidden = !trackedHours.error;
@@ -3475,10 +3479,10 @@
     trackedHours.save.hidden = !editable;
     trackedHours.save.disabled = readOnly || !dirty || unavailableDraft;
     const help = trackedHours.loading ? 'Loading tracked hours…' : trackedHours.error
-      || (data && !data.can_set ? 'Link this rota person to an active Hub account before recording hours.'
+      || (data?.kinds.length && !data.can_set ? 'Link this rota person to an active Hub account before recording hours.'
         : replyChanged ? 'Save the shift’s reply status before saving tracked hours.'
-        : unavailableDraft || (data && !available.length) ? 'Save the shift details before changing tracked hours.'
-        : data?.awaiting_reply && !commonStatus ? 'Hours are on hold until the shift is confirmed.' : '');
+        : unavailableDraft || (data?.kinds.length && !available.length) ? 'Save the shift details before changing tracked hours.'
+        : data?.awaiting_reply && available.length && !commonStatus ? 'Rota hours are on hold until the shift is confirmed.' : '');
     trackedHours.help.textContent = help;
     trackedHours.help.hidden = !help;
   }
@@ -3488,7 +3492,23 @@
     trackedHours.error = '';
     const lines = data.can_set && data.kinds.length ? (data.lines.length ? data.lines : [{}]) : [];
     trackedHours.container.replaceChildren(...lines.map(createTrackedHoursLine));
-    trackedHoursEditor.refresh();
+    const linked = data.linked_approvals ?? [];
+    trackedHours.approvals.replaceChildren(...linked.map((approval) => {
+      const item = document.createElement('li');
+      const amount = document.createElement('strong');
+      const hours = Math.floor(approval.minutes / 60);
+      const minutes = approval.minutes % 60;
+      const duration = [hours ? `${hours}h` : '', minutes ? `${minutes}m` : ''].filter(Boolean).join(' ');
+      amount.textContent = (approval.entry_type === 'earned' ? '+' : '−') + duration;
+      const detail = document.createElement('span');
+      detail.textContent = ['Hours Tracker approval', approval.hours_label, `${approval.debtor_name} to ${approval.creditor_name}`,
+        `Effective ${formatDate(approval.occurred_on)}`].filter(Boolean).join(' · ');
+      item.append(amount, detail);
+      return item;
+    }));
+    trackedHours.approvals.hidden = linked.length === 0;
+    if (trackedHours.available.size) trackedHoursEditor.refresh();
+    else syncTrackedHoursVisibility();
   }
 
   function textSizeRange(kind) {
@@ -3517,7 +3537,7 @@
   app.querySelectorAll('[data-rota-text-size]').forEach((input) => input.addEventListener('input', refreshTextSizeControls));
 
   async function loadTrackedHours() {
-    if (trackedHoursGroup.hidden || trackedHours.busy || trackedHours.loading) return;
+    if (trackedHours.busy || trackedHours.loading) return;
     const form = ui.entryForm;
     const key = form.dataset.cellKey;
     const sequence = ++trackedHours.sequence;
@@ -3583,6 +3603,8 @@
     trackedHours.busy = false;
     trackedHours.error = '';
     trackedHoursDisclosure.setOpen(false, { animate: false });
+    trackedHours.approvals.replaceChildren();
+    trackedHours.approvals.hidden = true;
     trackedHoursEditor.clear();
   }
 

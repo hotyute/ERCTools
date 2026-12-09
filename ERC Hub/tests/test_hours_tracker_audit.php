@@ -203,4 +203,64 @@ for ($i = 1; $i < count($ids); $i++) {
     $check($prior['reviewed_at'] > $current['reviewed_at'] || ($prior['reviewed_at'] === $current['reviewed_at'] && $prior['id'] > $current['id']),
         'Approval decisions are not in descending timestamp and ID order.');
 }
-echo "Hours Tracker approval audit: decisions, attribution, cancellation and Rota edits, permissions, legacy backfill, pagination and atomic rollback passed.\n";
+$db->exec('PRAGMA foreign_keys = ON');
+$db->exec("INSERT INTO rota_staff (id, display_name) VALUES (41, 'Bob')");
+$db->exec("INSERT INTO rota_staff_assignments (staff_id, user_id, display_name, starts_on) VALUES (41, 3, 'Bob', '2020-01-01')");
+$linkDate = $clockNow->modify('+7 days')->format('Y-m-d');
+$coverShift = ['extra_duty' => true, 'shift_swap' => true] + $cell($linkDate, 'N', 41);
+$target = $rota->saveEntry($coverShift, $admin);
+$unrelated = $rota->saveEntry($cell($linkDate, 'D', 13), $admin);
+$claim = $repo->create($alice, ['relationship' => 'colleague_owes_me', 'counterparty_id' => 3,
+    'entry_type' => 'earned', 'minutes' => 37, 'occurred_on' => $date, 'note' => 'Reviewed cover hours']);
+$choices = $repo->approvalShiftOptions($claim['id'], $linkDate, $admin);
+$check(array_map('intval', array_column($choices, 'id')) === [$target['id']], 'The picker did not restrict shifts to people on the request.');
+$check(array_column($choices[0]['hours_types'], 'kind') === ['rota_shift', 'rota_extra', 'rota_ss'],
+    'The picker did not use the saved shift and its flags to offer compatible hours types.');
+$rejects(fn () => $repo->approvalShiftOptions($claim['id'], $linkDate, $alice), 'A Rota editor could inspect approval link options.');
+$rejects(fn () => $repo->review($claim['id'], 'approved', '', array_replace($admin, ['can_edit_rota' => false]), $target['id']),
+    'An approver without Rota edit access could link a shift.');
+$rejects(fn () => $repo->review($claim['id'], 'declined', 'Not agreed', $admin, $target['id']), 'Declining a request linked it to a shift.');
+$rejects(fn () => $repo->review($claim['id'], 'approved', '', $admin, $unrelated['id']), 'A request could be linked to an unrelated shift.');
+$rejects(fn () => $repo->review($claim['id'], 'approved', '', $admin, null, 'rota_ss'), 'An hours type could be attached without a shift.');
+$rejects(fn () => $repo->review($claim['id'], 'approved', '', $admin, $target['id'], 'rota_do'), 'A night shift accepted the DO hours type.');
+$rota->saveEntry(['extra_duty' => true] + $cell($linkDate, 'N', 41), $admin);
+$rejects(fn () => $repo->review($claim['id'], 'approved', '', $admin, $target['id'], 'rota_ss'), 'Approval accepted an hours type whose shift flag was removed.');
+$rota->saveEntry($coverShift, $admin);
+$beforeLink = $reviewTables();
+$db->exec("CREATE TEMP TRIGGER reject_hours_rota_link BEFORE INSERT ON hub_hours_approval_rota_links
+    BEGIN SELECT RAISE(ABORT, 'Link write failed'); END");
+try {
+    $repo->review($claim['id'], 'approved', '', $admin, $target['id'], 'rota_ss');
+    throw new LogicException('Approval succeeded when the selected link could not be stored.');
+} catch (PDOException) {
+    $check(!$db->inTransaction() && $reviewTables() === $beforeLink, 'A failed link partially approved the request.');
+}
+$db->exec('DROP TRIGGER reject_hours_rota_link');
+$entryCount = (int) $db->query('SELECT COUNT(*) FROM hub_leave_hours_entries')->fetchColumn();
+$beforeBalance = $balance(3);
+$linked = $repo->review($claim['id'], 'approved', 'Approved after checking cover', $admin, $target['id'], 'rota_ss');
+$tracked = $repo->rotaTrackedHours(41, $linkDate, $admin);
+$check($linked['id'] === $claim['id'] && $linked['occurred_on'] === $date && (int) $linked['rota_shift']['id'] === $target['id']
+    && $balance(3) === $beforeBalance + 37 && (int) $db->query('SELECT COUNT(*) FROM hub_leave_hours_entries')->fetchColumn() === $entryCount,
+    'The link changed the effective date or recorded the approved hours more than once.');
+$check($tracked['lines'] === [] && array_map('intval', array_column($tracked['linked_approvals'], 'id')) === [$claim['id']]
+    && $approval($claim['id'])['rota_shift']['shift_date'] === $linkDate
+    && $linked['rota_shift']['hours_label'] === 'Shift swap'
+    && $tracked['linked_approvals'][0]['hours_label'] === 'Shift swap'
+    && $approval($claim['id'])['rota_shift']['hours_label'] === 'Shift swap',
+    'The selected hours type was missing from the linked request or its audit.');
+$repayment = $repo->create($alice, ['relationship' => 'colleague_owes_me', 'counterparty_id' => 3,
+    'entry_type' => 'repaid', 'minutes' => 1, 'occurred_on' => $date, 'note' => 'Time paid back']);
+$repaymentChoices = $repo->approvalShiftOptions($repayment['id'], $linkDate, $admin);
+$check(array_column($repaymentChoices[0]['hours_types'], 'kind') === ['rota_shift', 'rota_ss'],
+    'Extra duty was offered for a deduction.');
+$rejects(fn () => $repo->review($repayment['id'], 'approved', '', $admin, $target['id'], 'rota_extra'),
+    'A repayment was linked as Extra duty.');
+$repo->withdraw($repayment['id'], $alice);
+$rejects(fn () => $repo->review($claim['id'], 'approved', '', $admin, $target['id']), 'Reviewing a stale request duplicated its Rota link.');
+$rota->saveCell(['kind' => 'clear'] + $cell($linkDate, 'N', 41), $admin);
+$check((int) $db->query('SELECT COUNT(*) FROM hub_hours_approval_rota_links')->fetchColumn() === 0
+    && $status($claim['id']) === 'approved' && $balance(3) === $beforeBalance + 37,
+    'Removing the shift left a dangling link or changed the approved hours.');
+
+echo "Hours Tracker approval audit passed, including compatible Rota hours types, atomic links and single-entry balances.\n";

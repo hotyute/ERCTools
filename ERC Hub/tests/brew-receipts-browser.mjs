@@ -131,6 +131,30 @@ try {
 
     await page.locator('[data-brew-add-entry]').click();
     await dialog.locator('[data-brew-scenario="tin_purchase"]').click();
+    await dialog.locator('[data-brew-scenario="mixed_contribution"]').click();
+    await dialog.locator('[name="member_id"]').selectOption('1');
+    await dialog.locator('[data-brew-item-name]').fill('Supplies');
+    await dialog.locator('[data-brew-item-price]').fill('12.45');
+    const tinCash = dialog.getByRole('spinbutton', { name: 'Tin cash change', exact: true });
+    await tinCash.fill('-12.46');
+    assert.match(await tinCash.evaluate((node) => node.validationMessage), /cannot exceed the receipt total/);
+    await dialog.locator('[data-brew-entry-submit]').click();
+    assert.equal(await page.evaluate(() => window.__receiptSaves.length), 3, 'Cash taken must not exceed the receipt.');
+    await tinCash.fill('-5.32');
+    assert.equal(await tinCash.evaluate((node) => node.validity.valid), true);
+    assert.equal(await dialog.locator('[data-brew-effect="cash"]').textContent(), 'Tin cash −£5.32');
+    assert.equal(await dialog.locator('[data-brew-effect="credit"]').textContent(), 'Contribution +£7.13');
+    assert.equal(await dialog.locator('[data-brew-effect="expense"]').textContent(), 'Spending +£12.45');
+    assert.equal(await dialog.locator('[name="allocate"]').isChecked(), true);
+    await dialog.locator('[data-brew-entry-submit]').click();
+    await dialog.waitFor({ state: 'hidden' });
+    const splitSave = (await page.evaluate(() => window.__receiptSaves))[3];
+    assert.equal(splitSave.body.cash_amount, -5.32);
+    assert.equal(splitSave.body.purchase_amount, 12.45);
+    assert.equal(splitSave.body.allocate, true);
+
+    await page.locator('[data-brew-add-entry]').click();
+    await dialog.locator('[data-brew-scenario="tin_purchase"]').click();
     await dialog.locator('[data-brew-item-name]').fill('Coffee');
     await dialog.locator('[data-brew-item-price]').fill('3');
     await summary.click();
@@ -154,6 +178,6 @@ try {
     assert.equal(await dialog.locator('[data-brew-item-name]').inputValue(), 'Coffee');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(`Brew Fund receipt automatic/manual controls, shared animations, duplicates, preserved numbers, stale checks and server rejection passed (${width}px, ${reducedMotion}).`);
+    console.log(`Brew Fund receipt numbering, validation and split cash contribution passed (${width}px, ${reducedMotion}).`);
   }
 } finally { await browser.close(); }

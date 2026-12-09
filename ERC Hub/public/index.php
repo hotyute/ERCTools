@@ -2038,16 +2038,30 @@ try {
             hub_live_updates()->touch('leave');
             hub_json(['ok' => true, 'entry' => $entry]);
         }
+        if (preg_match('#^/api/leave/hours/(\d+)/rota-shifts$#D', $path, $matches) && $method === 'GET') {
+            header('Cache-Control: private, no-store');
+            hub_json(['ok' => true, 'shifts' => hub_hours_tracker()->approvalShiftOptions((int) $matches[1], $_GET['date'] ?? null, $user)]);
+        }
         if (preg_match('#^/api/leave/hours/(\d+)/review$#', $path, $matches) && $method === 'POST') {
             if (($user['position'] ?? '') !== 'Administrator') {
                 hub_json(['ok' => false, 'error' => 'Only Administrators can approve tracked hours.'], 403);
             }
             $payload = hub_json_input();
+            $rotaEntryId = $payload['rota_entry_id'] ?? null;
+            if ($rotaEntryId !== null && (!is_int($rotaEntryId) || $rotaEntryId < 1)) {
+                throw new InvalidArgumentException('Choose a valid Rota shift.');
+            }
+            $rotaHoursKind = $payload['rota_hours_kind'] ?? null;
+            if ($rotaHoursKind !== null && !is_string($rotaHoursKind)) {
+                throw new InvalidArgumentException('Choose a valid Rota hours type.');
+            }
             $entry = hub_hours_tracker()->review(
                 (int) $matches[1],
                 (string) ($payload['decision'] ?? ''),
                 (string) ($payload['note'] ?? ''),
-                $user
+                $user,
+                $rotaEntryId,
+                $rotaHoursKind
             );
             hub_live_updates()->touch('leave');
             hub_json(['ok' => true, 'entry' => $entry]);

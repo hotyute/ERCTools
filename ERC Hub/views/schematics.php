@@ -8,6 +8,11 @@ $maintenanceStatuses = ERCHub\SchematicRepository::CAMERA_MAINTENANCE_STATUSES;
 $archived = $schematics['archived'];
 $canWrite = !empty($user['can_write_schematics']);
 $canManage = !empty($user['can_manage_schematics']);
+$canAnnotate = ($user['position'] ?? '') === 'Administrator' && !$archived && !empty($user['can_view_schematics']);
+$canMarkLastSeen = $canWrite && !$archived;
+$annotationState = [
+    'annotations' => $schematics['annotations'], 'last_seen' => $schematics['last_seen'], 'categories' => $schematics['categories'],
+];
 $pageUrl = static function (int $setId, ?int $sheetId = null) use ($archived): string {
     $query = ['set' => $setId];
     if ($sheetId !== null) $query['sheet'] = $sheetId;
@@ -25,7 +30,8 @@ $demoCameras = [
 ];
 ?>
 <div class="page-content schematic-page" data-schematic-viewer data-set-id="<?= e($set['id'] ?? '') ?>"
-     data-set-version="<?= e($set['version'] ?? '') ?>" data-library-url="<?= e(hub_url('/tools/schematics')) ?>">
+     data-set-version="<?= e($set['version'] ?? '') ?>" data-library-url="<?= e(hub_url('/tools/schematics')) ?>"
+     data-can-annotate="<?= $canAnnotate ? '1' : '0' ?>">
   <div class="workspace-navigation-host" data-workspace-navigation-host hidden aria-hidden="true"></div>
   <header class="schematic-page-heading">
     <div class="schematic-page-title">
@@ -35,6 +41,7 @@ $demoCameras = [
     <div class="schematic-header-actions">
       <button class="button ghost" type="button" data-schematic-open-demo>Camera demo</button>
       <?php if ($canWrite && !$archived): ?>
+        <button class="button ghost" type="button" data-schematic-add-drawing>Add drawing</button>
         <button class="button primary" type="button" data-schematic-dialog="import">Import set</button>
       <?php endif; ?>
     </div>
@@ -56,7 +63,7 @@ $demoCameras = [
     <section class="panel schematic-empty empty-state">
       <span aria-hidden="true"><?= ERCHub\HubIcon::module('schematic-viewer') ?></span>
       <strong><?= $archived ? 'No archived sets' : 'No schematic sets available' ?></strong>
-      <?php if ($canWrite && !$archived): ?><p>Import a Ubitrac ZIP to add your first set.</p><?php endif; ?>
+      <?php if ($canWrite && !$archived): ?><p>Add a drawing or import a Ubitrac ZIP to get started.</p><?php endif; ?>
     </section>
   <?php else: ?>
     <div class="panel schematic-workspace" data-schematic-workspace>
@@ -124,7 +131,7 @@ $demoCameras = [
               <?php foreach ($sheets as $index => $drawing): ?>
                 <a href="<?= e($pageUrl($set['id'], $drawing['id'])) ?>" data-schematic-sheet="<?= e($drawing['id']) ?>"
                    data-image="<?= e($imageUrl($set['id'], $drawing['id'])) ?>" data-width="<?= e($drawing['width']) ?>"
-                   data-height="<?= e($drawing['height']) ?>" data-name="<?= e($drawing['name']) ?>"
+                   data-height="<?= e($drawing['height']) ?>" data-name="<?= e($drawing['name']) ?>" data-version="<?= e($drawing['version']) ?>"
                    <?= $drawing['id'] === $sheet['id'] ? 'aria-current="true"' : '' ?>>
                   <span class="schematic-sheet-number"><?= e($index + 1) ?></span><span><?= e($drawing['name']) ?></span>
                 </a>
@@ -142,6 +149,9 @@ $demoCameras = [
             <h3 id="schematic-drawing-title" data-schematic-title><?= e($sheet['name']) ?></h3>
           </div>
           <div class="schematic-controls">
+            <?php if ($canWrite && !$archived): ?>
+              <button class="button ghost small" type="button" data-schematic-replace-drawing>Replace drawing</button>
+            <?php endif; ?>
             <div class="schematic-control-group" role="group" aria-label="Change drawing">
               <button type="button" data-schematic-step="-1" aria-label="Previous drawing" title="Previous drawing" <?= $sheetNumber === 1 ? 'disabled' : '' ?>>‹</button>
               <button type="button" data-schematic-step="1" aria-label="Next drawing" title="Next drawing" <?= $sheetNumber === count($sheets) ? 'disabled' : '' ?>>›</button>
@@ -155,12 +165,70 @@ $demoCameras = [
             <button type="button" class="schematic-expand" data-schematic-expand aria-label="Expand drawing" title="Expand drawing" aria-pressed="false"><?= ERCHub\HubIcon::svg('corners-out') ?></button>
           </div>
         </header>
+        <div class="schematic-annotation-toolbar" data-annotation-toolbar>
+          <div class="schematic-control-group" role="group" aria-label="Annotation tools">
+            <button type="button" data-annotation-tool="pan" aria-pressed="true" title="Pan drawing">Pan</button>
+            <?php if ($canAnnotate): ?>
+              <button type="button" data-annotation-tool="select" aria-pressed="false" title="Select and edit annotations">Select</button>
+            <?php endif; ?>
+            <button type="button" data-annotation-tool="info" aria-pressed="false" title="View annotation details">Info</button>
+            <?php if ($canAnnotate): ?>
+              <button type="button" data-annotation-tool="crosshair" aria-pressed="false" title="Draw a crosshair">Crosshair</button>
+              <button type="button" data-annotation-tool="oval" aria-pressed="false" title="Draw an oval or ellipse">Oval</button>
+              <button type="button" data-annotation-tool="polygon" aria-pressed="false" title="Draw a custom polygon">Polygon</button>
+            <?php endif; ?>
+          </div>
+          <?php if ($canAnnotate): ?>
+            <div class="schematic-annotation-actions" data-annotation-draft-actions hidden>
+              <button class="button primary small" type="button" data-annotation-finish>Finish polygon</button>
+              <button class="button ghost small" type="button" data-annotation-cancel>Cancel</button>
+            </div>
+            <div class="schematic-annotation-actions" data-annotation-selection-actions hidden>
+              <button class="button ghost small" type="button" data-annotation-edit>Edit annotation</button>
+              <button class="button ghost small danger-text" type="button" data-annotation-delete>Delete</button>
+            </div>
+          <?php endif; ?>
+          <?php if ($canMarkLastSeen): ?>
+            <button class="button ghost small" type="button" data-annotation-menu-open aria-label="Annotation actions"
+                    aria-haspopup="menu" aria-expanded="false" hidden>Actions</button>
+          <?php endif; ?>
+          <div class="schematic-annotation-actions schematic-category-controls" data-annotation-category-controls hidden>
+            <select data-annotation-category-filter aria-label="Filter annotations by category" hidden>
+              <option value="">All categories</option>
+            </select>
+            <?php if ($canAnnotate): ?>
+              <button class="button ghost small" type="button" data-annotation-categories-open>Manage categories</button>
+            <?php endif; ?>
+          </div>
+        </div>
         <div class="schematic-stage" data-schematic-stage tabindex="0" aria-label="Drawing viewer" aria-describedby="schematic-viewer-help">
-          <img src="<?= e($imageUrl($set['id'], $sheet['id'])) ?>" width="<?= e($sheet['width']) ?>" height="<?= e($sheet['height']) ?>"
-               alt="<?= e($sheet['name']) ?>" draggable="false" data-schematic-image decoding="async">
+          <div class="schematic-canvas" data-schematic-canvas>
+            <img src="<?= e($imageUrl($set['id'], $sheet['id'])) ?>" width="<?= e($sheet['width']) ?>" height="<?= e($sheet['height']) ?>"
+                 alt="<?= e($sheet['name']) ?>" draggable="false" data-schematic-image decoding="async">
+            <svg class="schematic-annotation-layer" data-annotation-layer data-mode="pan" <?= $canMarkLastSeen ? 'data-last-seen-edit' : '' ?>
+                 viewBox="0 0 1000 1000" preserveAspectRatio="none" role="group" aria-label="Schematic annotations"></svg>
+          </div>
+          <span class="schematic-last-seen-badge" data-annotation-last-seen-badge hidden>Last Seen</span>
+          <div class="schematic-annotation-info" role="status" aria-label="Annotation info">
+            <dl class="schematic-annotation-details" data-schematic-annotation-info hidden>
+              <div data-annotation-info-field="label"><dt>Label</dt> <dd></dd></div>
+              <div data-annotation-info-field="category"><dt>Category</dt> <dd></dd></div>
+              <div data-annotation-info-field="area"><dt>Area</dt> <dd></dd></div>
+              <div data-annotation-info-field="secondary_area"><dt>Secondary Area</dt> <dd></dd></div>
+              <div data-annotation-info-field="kind"><dt>Shape</dt> <dd></dd></div>
+              <div data-annotation-info-field="last_seen"><dt>Last Seen</dt> <dd></dd></div>
+            </dl>
+          </div>
           <p class="schematic-drawing-status" data-schematic-drawing-status role="status" hidden></p>
         </div>
-        <p class="schematic-help" id="schematic-viewer-help">Drag to pan. Use +, − and 0 when the drawing is focused.</p>
+        <?php if ($canMarkLastSeen): ?>
+          <div class="context-menu schematic-annotation-menu" data-annotation-menu role="menu" aria-label="Annotation actions" hidden>
+            <div data-annotation-menu-label></div>
+            <button type="button" role="menuitem" data-last-seen-action>Set as Last Seen</button>
+          </div>
+        <?php endif; ?>
+        <p class="schematic-help" id="schematic-viewer-help" data-schematic-help>Drag to pan. Use +, − and 0 when the drawing is focused.</p>
+        <template data-schematic-annotation-state><?= e(json_encode($annotationState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR)) ?></template>
       </section>
     </div>
     <dialog class="overlay-dialog schematic-expanded" data-schematic-expanded aria-labelledby="schematic-drawing-title"></dialog>
@@ -200,6 +268,36 @@ $demoCameras = [
   </dialog>
 
   <?php if ($canWrite && !$archived): ?>
+    <dialog class="overlay-dialog small-dialog" data-schematic-drawing-dialog aria-labelledby="schematic-drawing-upload-title">
+      <form method="dialog" data-schematic-drawing-form>
+        <header class="dialog-head">
+          <h2 id="schematic-drawing-upload-title" data-schematic-drawing-upload-title>Add drawing</h2>
+          <button type="button" class="dialog-close" data-dialog-close aria-label="Close">×</button>
+        </header>
+        <div class="dialog-body schematic-form-fields">
+          <label class="stacked-field" data-schematic-drawing-destination><span>Add to</span>
+            <select data-schematic-drawing-target>
+              <?php if ($set !== null): ?><option value="current"><?= e($set['name']) ?></option><?php endif; ?>
+              <option value="new">New schematic set</option>
+            </select>
+          </label>
+          <label class="stacked-field" data-schematic-drawing-set-name hidden><span>School or site name</span>
+            <input type="text" name="set_name" maxlength="150">
+          </label>
+          <label class="stacked-field"><span>Drawing name</span><input type="text" name="name" maxlength="180" required></label>
+          <label class="stacked-field"><span>Drawing file</span>
+            <input type="file" name="drawing" accept=".png,.dxf,image/png,application/dxf" required>
+            <small>PNG up to 8 MB or DXF up to 30 MB</small>
+          </label>
+          <p data-schematic-drawing-replace-note hidden>Existing annotations keep their positions relative to the drawing.</p>
+          <p data-schematic-drawing-upload-status role="status" hidden></p>
+        </div>
+        <footer class="dialog-foot">
+          <span></span><span></span><button class="button ghost" type="button" data-dialog-close>Cancel</button>
+          <button class="button primary" type="submit">Add drawing</button>
+        </footer>
+      </form>
+    </dialog>
     <dialog class="overlay-dialog small-dialog" data-schematic-form-dialog="import" aria-labelledby="schematic-import-title">
       <form method="dialog" data-schematic-form="import">
         <header class="dialog-head">
@@ -255,5 +353,48 @@ $demoCameras = [
         </form>
       </dialog>
     <?php endif; ?>
+  <?php endif; ?>
+
+  <?php if ($canAnnotate && $set !== null): ?>
+    <dialog class="overlay-dialog small-dialog" data-schematic-annotation-dialog aria-labelledby="schematic-annotation-title">
+      <form method="dialog" data-schematic-annotation-form>
+        <header class="dialog-head">
+          <h2 id="schematic-annotation-title">Edit annotation</h2>
+          <button type="button" class="dialog-close" data-dialog-close aria-label="Close">×</button>
+        </header>
+        <div class="dialog-body schematic-form-fields">
+          <label class="stacked-field"><span>Label</span><input type="text" name="label" maxlength="120" autocomplete="off"></label>
+          <label class="stacked-field"><span>Category</span><select name="category_id"><option value="">Uncategorised</option></select></label>
+          <label class="stacked-field"><span>Area</span><input type="text" name="area" maxlength="120" autocomplete="off"></label>
+          <label class="stacked-field"><span>Secondary Area</span><input type="text" name="secondary_area" maxlength="120" autocomplete="off"></label>
+          <label class="stacked-field"><span>Colour</span><input type="color" name="colour" value="#d97706" aria-label="Annotation colour"></label>
+          <label class="stacked-field"><span>Opacity (%)</span><input type="number" name="opacity" min="0" max="100" step="1" value="65" required></label>
+          <label class="stacked-field"><span>Border thickness (pixels)</span><input type="number" name="border_width" min="0.5" max="20" step="0.5" value="3" required></label>
+          <p class="is-error" data-schematic-annotation-error role="alert" hidden></p>
+        </div>
+        <footer class="dialog-foot">
+          <span></span><span></span><button class="button ghost" type="button" data-dialog-close>Cancel</button>
+          <button class="button primary" type="submit">Save annotation</button>
+        </footer>
+      </form>
+    </dialog>
+    <dialog class="overlay-dialog small-dialog" data-schematic-category-dialog aria-labelledby="schematic-category-title">
+      <form method="dialog" data-schematic-category-form>
+        <header class="dialog-head">
+          <h2 id="schematic-category-title">Annotation categories</h2>
+          <button type="button" class="dialog-close" data-dialog-close aria-label="Close">×</button>
+        </header>
+        <div class="dialog-body schematic-form-fields">
+          <p>Categories are shared across the drawings in this set.</p>
+          <label class="stacked-field"><span>Category to edit</span><select name="category_id"><option value="">New category</option></select></label>
+          <label class="stacked-field"><span>Category name</span><input type="text" name="name" maxlength="80" autocomplete="off" required></label>
+          <p class="is-error" data-schematic-category-error role="alert" hidden></p>
+        </div>
+        <footer class="dialog-foot schematic-category-footer">
+          <button class="button ghost danger-text" type="button" data-schematic-category-delete hidden>Delete category</button>
+          <button class="button primary" type="submit">Save category</button>
+        </footer>
+      </form>
+    </dialog>
   <?php endif; ?>
 </div>

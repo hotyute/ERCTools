@@ -11,6 +11,8 @@ use InvalidArgumentException;
 use PDO;
 use Throwable;
 
+require_once __DIR__ . '/RotaShiftSwapRepository.php';
+
 /** Approval-gated hours owed between colleagues or by the company. */
 final class HoursTrackerRepository
 {
@@ -29,7 +31,7 @@ final class HoursTrackerRepository
             'api' => '/api/rota/extra-duty-hours', 'flag' => 'extra_duty', 'increase' => 'rota_extra', 'deduct' => null],
         'rota_ss' => ['label' => 'Shift swap',
             'api' => '/api/rota/shift-swap-hours', 'flag' => 'shift_swap', 'increase' => 'rota_ss_add', 'deduct' => 'rota_ss_deduct'],
-        'rota_cs' => ['label' => 'Pattern change (CS)',
+        'rota_cs' => ['label' => 'Pattern change (CS)', 'picker_label' => 'Pattern change',
             'api' => '/api/rota/pattern-change-hours', 'flag' => 'pattern_changed', 'increase' => 'rota_cs_add', 'deduct' => 'rota_cs_deduct'],
     ];
     private readonly DateTimeZone $timezone;
@@ -73,6 +75,13 @@ final class HoursTrackerRepository
             || (($actor['position'] ?? '') !== 'Observer' && !empty($actor['can_manage_leave_balances']));
     }
 
+    private static function canLinkApprovalToRota(array $actor): bool
+    {
+        return ($actor['position'] ?? '') === 'Administrator' && !empty($actor['can_edit_rota'])
+            && !in_array('rota', $actor['disabled_modules'] ?? [], true)
+            && !in_array('rota', $actor['read_only_modules'] ?? [], true);
+    }
+
     public function reviewCount(array $actor): int
     {
         if (($actor['position'] ?? '') !== 'Administrator') return 0;
@@ -101,6 +110,8 @@ final class HoursTrackerRepository
         $statement = $this->db->prepare(
             "SELECT h.id, h.entry_type, h.minutes, h.occurred_on, h.note, h.status,
                     a.decision, a.reviewed_by_user_id, a.reviewer_name, a.review_note,
+                    rota_shift.staff_id AS linked_staff_id, rota_shift.shift_date AS linked_date, rota_shift.display_code AS linked_code,
+                    link.hours_kind AS linked_hours_kind,
                     DATE_FORMAT(a.reviewed_at, '%Y-%m-%dT%H:%i:%sZ') AS reviewed_at,
                     COALESCE(NULLIF(c.display_name, ''), c.username) AS creditor_name,
                     COALESCE(NULLIF(d.display_name, ''), d.username, 'Company') AS debtor_name,
@@ -111,11 +122,14 @@ final class HoursTrackerRepository
              JOIN users c ON c.id = h.creditor_user_id
              LEFT JOIN users d ON d.id = h.debtor_user_id
              JOIN users s ON s.id = h.submitted_by_user_id
+             LEFT JOIN hub_hours_approval_rota_links link ON link.hours_entry_id = a.hours_entry_id
+             LEFT JOIN rota_entries rota_shift ON rota_shift.id = link.rota_entry_id
              $where
              ORDER BY a.reviewed_at DESC, a.hours_entry_id DESC LIMIT " . (self::APPROVAL_PAGE_SIZE + 1)
         );
         $statement->execute($parameters);
         $entries = $statement->fetchAll();
+        $canLink = self::canLinkApprovalToRota($actor);
         $hasOlder = count($entries) > self::APPROVAL_PAGE_SIZE;
         if ($hasOlder) array_pop($entries);
         foreach ($entries as &$entry) {
@@ -123,7 +137,11 @@ final class HoursTrackerRepository
             $entry['minutes'] = (int) $entry['minutes'];
             $entry['reviewed_by_user_id'] = $entry['reviewed_by_user_id'] === null ? null : (int) $entry['reviewed_by_user_id'];
             $entry['awaiting_reply'] = $entry['status'] === 'approved' && (bool) $entry['rota_pending_confirmation'];
-            unset($entry['rota_pending_confirmation']);
+            if ($canLink && $entry['linked_staff_id'] !== null) {
+                $entry['rota_shift'] = ['staff_id' => (int) $entry['linked_staff_id'], 'shift_date' => $entry['linked_date'],
+                    'display_code' => $entry['linked_code'], 'hours_label' => self::approvalHoursLabel($entry['linked_hours_kind'])];
+            }
+            unset($entry['rota_pending_confirmation'], $entry['linked_staff_id'], $entry['linked_date'], $entry['linked_code'], $entry['linked_hours_kind']);
         }
         unset($entry);
         return ['entries' => $entries, 'next_before' => $hasOlder ? $entries[array_key_last($entries)]['id'] : null];
@@ -243,6 +261,7 @@ final class HoursTrackerRepository
             'i_owe_minutes' => $iOwe,
             'entries' => array_map([$this, 'normaliseEntry'], $myRows),
             'can_review' => $canReview,
+            'can_link_rota' => self::canLinkApprovalToRota($actor),
             'can_view_all_balances' => $canViewAll,
             'all_balances' => $allBalances,
             'all_scheduled_entries' => $scheduledEntries,
@@ -479,13 +498,63 @@ final class HoursTrackerRepository
         return $this->entry($id);
     }
 
-    public function review(int $entryId, string $decision, string $note, array $actor): array
+    public function approvalShiftOptions(int $entryId, mixed $date, array $actor): array
+    {
+        if (!self::canLinkApprovalToRota($actor)) {
+            throw new InvalidArgumentException('Linking an approval requires Rota edit access.');
+        }
+        $query = $this->db->prepare("SELECT creditor_user_id, debtor_user_id, occurred_on, entry_type FROM hub_leave_hours_entries
+            WHERE id = ? AND status = 'pending' AND entry_type IN ('earned', 'repaid')");
+        $query->execute([$entryId]);
+        $request = $query->fetch();
+        if (!$request) throw new InvalidArgumentException('This request is no longer available to link.');
+        return $this->approvalShifts($request, $this->effectiveDate($date ?? $request['occurred_on']));
+    }
+
+    private function approvalShifts(array $request, int|string $selection): array
+    {
+        $byId = is_int($selection);
+        $query = $this->db->prepare('SELECT ' . RotaShiftSwapRepository::SHIFT_FIELDS . ', assignment.user_id,
+                type.code AS type_code, entry.extra_duty, entry.shift_swap, entry.pattern_changed
+            FROM ' . RotaShiftSwapRepository::ROSTERED_SHIFTS . '
+            WHERE assignment.is_vacant = 0 AND assignment.user_id IN (?, ?) AND '
+            . ($byId ? 'entry.id = ? FOR UPDATE' : 'entry.shift_date = ? ORDER BY assignment.display_name, entry.id'));
+        $temporaryEnabled = ($this->settings?->rotaSettings()['rota_temporary_staff_enabled'] ?? '1') === '1';
+        $query->execute([(int) $temporaryEnabled, (int) $request['creditor_user_id'], (int) $request['debtor_user_id'], $selection]);
+        $shifts = $query->fetchAll();
+        $direction = $request['entry_type'] === 'earned' ? 'increase' : 'deduct';
+        foreach ($shifts as &$shift) {
+            $shift['hours_types'] = [];
+            foreach (self::rotaHoursKindsForEntry($shift) as $kind) {
+                if (self::ROTA_HOURS[$kind][$direction] !== null) {
+                    $shift['hours_types'][] = ['kind' => $kind, 'label' => self::approvalHoursLabel($kind)];
+                }
+            }
+            unset($shift['type_code'], $shift['extra_duty'], $shift['shift_swap'], $shift['pattern_changed']);
+        }
+        unset($shift);
+        return $shifts;
+    }
+
+    private static function approvalHoursLabel(?string $kind): ?string
+    {
+        $mode = self::ROTA_HOURS[$kind ?? ''] ?? [];
+        return $mode['picker_label'] ?? $mode['label'] ?? null;
+    }
+
+    public function review(int $entryId, string $decision, string $note, array $actor, ?int $rotaEntryId = null, ?string $hoursKind = null): array
     {
         if (($actor['position'] ?? '') !== 'Administrator') {
             throw new InvalidArgumentException('Only Administrators can approve tracked hours.');
         }
         if (!in_array($decision, ['approved', 'declined'], true)) {
             throw new InvalidArgumentException('Choose Approve or Decline.');
+        }
+        if ($rotaEntryId !== null && ($decision !== 'approved' || !self::canLinkApprovalToRota($actor))) {
+            throw new InvalidArgumentException('You can link a shift when approving with Rota edit access.');
+        }
+        if ($hoursKind !== null && $rotaEntryId === null) {
+            throw new InvalidArgumentException('Choose a Rota shift for this hours type.');
         }
         $note = trim($note);
         if (mb_strlen($note) > 1000 || ($decision === 'declined' && $note === '')) {
@@ -499,6 +568,20 @@ final class HoursTrackerRepository
             $row = $statement->fetch();
             if (!$row || $row['status'] !== 'pending') {
                 throw new InvalidArgumentException('This hours entry is no longer awaiting approval.');
+            }
+            $rotaShift = null;
+            if ($rotaEntryId !== null) {
+                if (!in_array($row['entry_type'], ['earned', 'repaid'], true)) {
+                    throw new InvalidArgumentException('Only requests submitted through the Hours Tracker can be linked here.');
+                }
+                $rotaShift = $this->approvalShifts($row, $rotaEntryId)[0] ?? null;
+                if (!$rotaShift) throw new InvalidArgumentException('Choose a saved shift for someone on this hours request.');
+                $this->effectiveDate($rotaShift['shift_date']);
+                if ($hoursKind !== null && !in_array($hoursKind, array_column($rotaShift['hours_types'], 'kind'), true)) {
+                    throw new InvalidArgumentException('Choose an hours type available for this request on the selected Rota shift.');
+                }
+                $rotaShift['hours_label'] = self::approvalHoursLabel($hoursKind);
+                unset($rotaShift['hours_types']);
             }
             $awaitingReply = false;
             if (in_array($row['entry_type'], $this->rotaEntryTypes(), true)) {
@@ -538,6 +621,13 @@ final class HoursTrackerRepository
                  WHERE h.id = ?"
             );
             $audit->execute([$entryId]);
+            if ($rotaShift) {
+                $this->db->prepare('INSERT INTO hub_hours_approval_rota_links (hours_entry_id, rota_entry_id, rota_user_id, hours_kind)
+                    VALUES (?, ?, ?, ?)')->execute([$entryId, $rotaEntryId, $rotaShift['user_id'], $hoursKind]);
+                $this->auditRotaHours((int) $rotaShift['staff_id'], $rotaShift['shift_date'], $actor,
+                    'rota_hours_request_linked', 'Approved Hours Tracker request linked to ' . $rotaShift['display_name'] . '’s shift'
+                    . ($hoursKind === null ? '' : ' · ' . $rotaShift['hours_label']));
+            }
             $title = $decision === 'approved' ? 'Hours entry approved' : 'Hours entry declined';
             $message = 'Your tracked hours entry has been ' . $decision . '.' . ($note !== '' ? ' ' . $note : '');
             $effectiveMessage = '';
@@ -560,7 +650,7 @@ final class HoursTrackerRepository
             $this->db->rollBack();
             throw $error;
         }
-        return $this->entry($entryId);
+        return $this->entry($entryId) + ($rotaShift ? ['rota_shift' => $rotaShift] : []);
     }
 
     private function lockPeople(int $creditorId, ?int $debtorId, bool $requireActive = true): void
@@ -843,9 +933,32 @@ final class HoursTrackerRepository
             'staff_id' => $staffId, 'date' => $date, 'person_name' => $cell['display_name'],
             'can_set' => $eligible, 'awaiting_reply' => (bool) $cell['pending_confirmation'],
             'kinds' => self::rotaHoursKindsForEntry($cell), 'lines' => $lines,
+            'linked_approvals' => $cell['is_vacant'] || $cell['user_id'] === null ? []
+                : $this->linkedApprovalsForShift((int) $cell['shift_id'], (int) $cell['user_id']),
             'revision' => $this->rotaHoursRevision($cell, $links),
             'options' => $eligible ? $this->rotaHoursOptions((int) $cell['user_id'], $date, array_keys($links), array_column($lines, 'debtor_user_id')) : [],
         ];
+    }
+
+    private function linkedApprovalsForShift(int $shiftId, int $userId): array
+    {
+        $query = $this->db->prepare("SELECT h.id, h.entry_type, h.minutes, h.occurred_on, link.hours_kind,
+                COALESCE(NULLIF(c.display_name, ''), c.username) AS creditor_name,
+                COALESCE(NULLIF(d.display_name, ''), d.username, 'Company') AS debtor_name
+            FROM hub_hours_approval_rota_links link
+            JOIN hub_leave_hours_entries h ON h.id = link.hours_entry_id
+            JOIN users c ON c.id = h.creditor_user_id
+            LEFT JOIN users d ON d.id = h.debtor_user_id
+            WHERE link.rota_entry_id = ? AND link.rota_user_id = ? AND h.status = 'approved'
+            ORDER BY h.id");
+        $query->execute([$shiftId, $userId]);
+        $approvals = $query->fetchAll();
+        foreach ($approvals as &$approval) {
+            $approval['hours_label'] = self::approvalHoursLabel($approval['hours_kind']);
+            unset($approval['hours_kind']);
+        }
+        unset($approval);
+        return $approvals;
     }
 
     /** Save the editor's complete list against the version it opened, including explicit removals. */

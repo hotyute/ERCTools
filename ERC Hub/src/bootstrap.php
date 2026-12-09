@@ -627,7 +627,7 @@ function hub_dossier(): DossierRepository
 function hub_schematics(): SchematicRepository
 {
     static $schematics;
-    return $schematics ??= new SchematicRepository(hub_db());
+    return $schematics ??= new SchematicRepository(hub_db(), hub_config('schematics.dxf_python'));
 }
 
 function hub_templates(): TemplateRepository

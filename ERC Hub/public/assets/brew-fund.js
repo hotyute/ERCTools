@@ -228,7 +228,7 @@
     cash_contribution: 'Cash in increases both the tin and this member’s contribution credit.',
     personal_purchase: 'A personal card purchase becomes both spending and contribution credit; the tin does not move.',
     tin_purchase: 'A cash purchase reduces the tin and records spending; nobody receives contribution credit.',
-    mixed_contribution: 'The receipt portion records spending; only the extra cash moves into the tin. Both credit the member.',
+    mixed_contribution: 'The full receipt counts as spending. Cash added increases the contribution credit, and cash taken reduces it.',
     reimbursement: 'Reimbursing a buyer reduces the tin and records the purchase once.',
     refund: 'A refund raises tin cash and reduces previously recorded spending.',
     adjustment: 'Set the three effects directly. Positive adds; negative removes or reverses.',
@@ -393,12 +393,16 @@
       if (mixed) entryForm.elements.purchase_amount.value = purchaseTotal.toFixed(2);
       else entryForm.elements.amount.value = purchaseTotal.toFixed(2);
     }
+    entryForm.elements.amount.disabled = mixed || adjustment;
     entryForm.elements.purchase_amount.readOnly = mixed;
+    const tinCash = entryForm.elements.cash_amount;
+    tinCash.disabled = !mixed;
     itemEditor.hidden = !usesItems;
     entryDialog.querySelector('[data-brew-standard-amount]').hidden = mixed || adjustment || usesItems;
     entryDialog.querySelector('[data-brew-mixed-amount]').hidden = !mixed;
     entryDialog.querySelector('[data-brew-adjustment-amount]').hidden = !adjustment;
     const effects = entryEffects();
+    tinCash.setCustomValidity(mixed && effects.credit < 0 ? 'Cash taken from the tin cannot exceed the receipt total.' : '');
     entryDialog.querySelector('[data-brew-effect="cash"]').textContent = `Tin cash ${signedMoney(effects.cash)}`;
     entryDialog.querySelector('[data-brew-effect="credit"]').textContent = `Contribution ${signedMoney(effects.credit)}`;
     entryDialog.querySelector('[data-brew-effect="expense"]').textContent = `Spending ${signedMoney(effects.expense)}`;

@@ -1193,7 +1193,10 @@ final class BrewFundRepository
             $purchase = $itemTotal > 0
                 ? $itemTotal
                 : $this->money($payload['purchase_amount'] ?? 0, false, 'receipt purchase amount');
-            $cash = $this->money($payload['cash_amount'] ?? 0, false, 'cash amount');
+            $cash = $this->money($payload['cash_amount'] ?? 0, true, 'cash amount');
+            if ($cash < -$purchase) {
+                throw new InvalidArgumentException('Cash taken from the tin cannot exceed the receipt total.');
+            }
             if ($purchase <= 0 && $cash <= 0) {
                 throw new InvalidArgumentException('Enter a receipt purchase amount, a cash amount, or both.');
             }
@@ -1237,7 +1240,7 @@ final class BrewFundRepository
                 'cash_contribution' => 'Cash contribution',
                 'personal_purchase' => 'Shop purchase contributed by receipt',
                 'tin_purchase' => 'Purchase paid from the tin',
-                'mixed_contribution' => 'Receipt purchase plus cash contribution',
+                'mixed_contribution' => $cashDelta < 0 ? 'Purchase with cash from the tin' : 'Receipt purchase plus cash contribution',
                 'reimbursement' => 'Reimbursement from the tin',
                 'refund' => 'Refund returned to the tin',
                 default => 'Brew Fund correction',

@@ -4,7 +4,7 @@
       <select data-rota-hours-mode>
         <?php foreach ($hoursModes as $kind => $mode): ?>
         <option value="<?= e($kind) ?>" data-flag="<?= e($mode['flag'] ?? '') ?>" data-codes="<?= e(implode(',', $mode['codes'] ?? [])) ?>"
-          data-direction="<?= $mode['increase'] === null ? 'remove' : ($mode['deduct'] === null ? 'add' : 'choice') ?>"><?= e($kind === 'rota_cs' ? 'Pattern change' : $mode['label']) ?></option>
+          data-direction="<?= $mode['increase'] === null ? 'remove' : ($mode['deduct'] === null ? 'add' : 'choice') ?>"><?= e($mode['picker_label'] ?? $mode['label']) ?></option>
         <?php endforeach; ?>
       </select>
     </label>

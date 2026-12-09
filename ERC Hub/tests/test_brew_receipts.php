@@ -24,7 +24,7 @@ if ($mysql) {
     $db = new class ('sqlite::memory:') extends PDO {
         public function prepare(string $query, array $options = []): PDOStatement|false
         {
-            return parent::prepare(str_replace([' FOR UPDATE', 'UTC_TIMESTAMP()'], ['', 'CURRENT_TIMESTAMP'], $query), $options);
+            return parent::prepare(str_replace([' FOR UPDATE', 'UTC_TIMESTAMP()', 'INSERT IGNORE'], ['', 'CURRENT_TIMESTAMP', 'INSERT OR IGNORE'], $query), $options);
         }
     };
     @$db->sqliteCreateFunction('DATE_FORMAT', static fn ($date) => (new DateTimeImmutable($date))->format('Y-m-d\TH:i:s\Z'), 2);
@@ -44,6 +44,7 @@ foreach ([
     'hub_brew_fund_members' => 'id INTEGER PRIMARY KEY, user_id INTEGER, display_name VARCHAR(120), monthly_due DECIMAL(10,2), start_period DATE, end_period DATE, active INTEGER, notes TEXT, source_key VARCHAR(100)',
     'hub_brew_fund_entries' => "id $id, occurred_at DATETIME, scenario VARCHAR(40), member_id INTEGER, person_name VARCHAR(120), description VARCHAR(500), vendor VARCHAR(160), category VARCHAR(80), payment_method VARCHAR(60), receipt_reference VARCHAR(80), cash_delta DECIMAL(10,2), contribution_credit DECIMAL(10,2), expense_amount DECIMAL(10,2), notes TEXT, allocation_complete INTEGER DEFAULT 0, status VARCHAR(20) DEFAULT 'active', source_key VARCHAR(100), void_reason VARCHAR(500), voided_by_user_id INTEGER, voided_at DATETIME, created_by_user_id INTEGER, updated_by_user_id INTEGER, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
     'hub_brew_fund_entry_items' => "id $id, entry_id INTEGER, item_name VARCHAR(255), quantity DECIMAL(10,2), unit_amount DECIMAL(10,2), line_total DECIMAL(10,2), sort_order INTEGER",
+    'hub_brew_fund_contribution_periods' => "id $id, member_id INTEGER, period_start DATE, amount_due DECIMAL(10,2), baseline_paid DECIMAL(10,2), status_override VARCHAR(20), UNIQUE (member_id, period_start)",
     'hub_brew_fund_entry_allocations' => 'entry_id INTEGER, contribution_period_id INTEGER, amount DECIMAL(10,2)',
     'hub_brew_fund_audit' => "id $id, target_type VARCHAR(32), target_id INTEGER, action VARCHAR(40), details_json TEXT, actor_user_id INTEGER, actor_username VARCHAR(128)",
     'hub_brew_fund_receipts' => 'receipt_key VARCHAR(82)' . ($mysql ? '' : ' COLLATE NOCASE') . ' PRIMARY KEY, entry_id INTEGER, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
@@ -128,4 +129,21 @@ $observerEntry=$repo->saveEntry(null,['scenario'=>'cash_contribution','member_id
 $observerAudit=$db->prepare("SELECT actor_user_id FROM hub_brew_fund_audit WHERE target_type='entry' AND target_id=? ORDER BY id DESC LIMIT 1");
 $observerAudit->execute([$observerEntry['id']]);
 $check((int)$observerAudit->fetchColumn()===2,'An explicitly granted Observer cannot record an audited Brew Fund entry.');
-echo 'Brew Fund receipt migration, automatic/manual numbering, duplicate prevention, old records, voiding, audit and precision checks passed (' . ($mysql ? 'MariaDB temporary tables' : 'SQLite') . ").\n";
+
+$mixed = ['scenario' => 'mixed_contribution', 'occurred_at' => '2026-10-04T12:00', 'member_id' => 1,
+    'cash_amount' => '-5.32', 'items' => [['item_name' => 'Supplies', 'quantity' => 1, 'unit_amount' => 12.45]],
+    'allocate' => true, 'allocation_start_period' => '2026-10'];
+$split = $repo->saveEntry(null, $mixed, $actor);
+$check($split['cash_delta'] === -5.32 && $split['contribution_credit'] === 7.13 && $split['expense_amount'] === 12.45
+    && $split['allocated_amount'] === 7.13 && $split['allocation_complete'] && $split['receipt_reference'] !== null,
+    'A mixed purchase must deduct tin cash, record the whole receipt and allocate only the personal share.');
+$corrected = $repo->saveEntry($split['id'], array_replace($mixed, ['cash_amount' => -6.83]), $actor);
+$check($corrected['cash_delta'] === -6.83 && $corrected['contribution_credit'] === 5.62 && $corrected['allocated_amount'] === 5.62
+    && $corrected['receipt_reference'] === $split['receipt_reference'], 'Correcting tin cash must replace the allocation and keep the receipt.');
+$fullyFunded = $repo->saveEntry(null, array_replace($mixed, ['member_id' => null, 'cash_amount' => -12.45]), $actor);
+$check($fullyFunded['expense_amount'] === 12.45 && $fullyFunded['contribution_credit'] === 0.0 && $fullyFunded['allocated_amount'] === 0.0,
+    'A receipt paid wholly from the tin must record spending and zero contribution.');
+$extraCash = $repo->saveEntry(null, array_replace($mixed, ['cash_amount' => 2.0, 'allocate' => false]), $actor);
+$check($extraCash['cash_delta'] === 2.0 && $extraCash['contribution_credit'] === 14.45, 'Positive cash must still add to the receipt contribution.');
+$rejected(fn () => $repo->saveEntry(null, array_replace($mixed, ['cash_amount' => -12.46]), $actor), 'cannot exceed the receipt total');
+echo 'Brew Fund receipt numbering, duplicate prevention, audit, precision and split cash contributions passed (' . ($mysql ? 'MariaDB temporary tables' : 'SQLite') . ").\n";

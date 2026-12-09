@@ -33,4 +33,8 @@ return [
         'attachment_path' => DIRECTORY_SEPARATOR === '/' ? '/var/lib/erc-hub/notice-attachments'
             : sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'erc-hub-notice-attachments',
     ],
+    'schematics' => [
+        // Optional absolute path to the Python executable with the DXF renderer's dependencies installed.
+        'dxf_python' => null,
+    ],
 ];

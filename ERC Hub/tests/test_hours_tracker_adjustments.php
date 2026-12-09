@@ -61,6 +61,12 @@ $db->exec("CREATE TABLE rota_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, staf
     note TEXT, confirmed INTEGER DEFAULT 0, extra_duty INTEGER DEFAULT 0,
     shift_swap INTEGER DEFAULT 0, pattern_changed INTEGER DEFAULT 0, pending_confirmation INTEGER DEFAULT 0,
     updated_by_user_id INTEGER, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(staff_id, shift_date))");
+$approvalLinksSchema = file_get_contents(dirname(__DIR__) . '/database/migrations/20261209-hours-approval-rota-links.sql');
+$approvalLinksSchema = preg_replace('/^    INDEX[^\r\n]*\R/m', '', $approvalLinksSchema);
+$approvalLinksSchema = preg_replace('/\) ENGINE=.*$/m', ');', $approvalLinksSchema);
+$db->exec(str_replace('BIGINT UNSIGNED', 'INTEGER', $approvalLinksSchema));
+$approvalTypesSchema = file_get_contents(dirname(__DIR__) . '/database/migrations/20261209-hours-approval-rota-types.sql');
+$db->exec(str_replace('ADD COLUMN IF NOT EXISTS', 'ADD COLUMN', $approvalTypesSchema));
 require __DIR__ . '/_rota-shift-swap-links-schema.php';
 $db->exec("CREATE TABLE rota_cell_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, staff_id INTEGER, shift_date TEXT, content TEXT,
     text_color TEXT, font_size_px INTEGER, is_bold INTEGER DEFAULT 0, is_italic INTEGER DEFAULT 0, is_underline INTEGER DEFAULT 0,

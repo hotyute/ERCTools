@@ -21,6 +21,7 @@ try {
     const errors = [];
     const images = [];
     const cameraWrites = [];
+    const drawingWrites = [];
     let uploads = 0;
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route(origin + '/**', async (route) => {
@@ -30,9 +31,12 @@ try {
         if (!type) return route.fulfill({ status: 404 });
         return route.fulfill({ body: await readFile(resolve(root, 'public', address.pathname.slice(1))), contentType: type });
       }
-      if (/^\/api\/schematics\/sets\/1\/sheets\/\d+$/.test(address.pathname)) {
+      if (route.request().method() === 'GET' && /^\/api\/schematics\/sets\/1\/sheets\/\d+$/.test(address.pathname)) {
         images.push(address.pathname);
         return route.fulfill({ contentType: 'image/png', body: Buffer.from(fixture.png, 'base64') });
+      }
+      if (/^\/api\/schematics\/sets\/1\/sheets\/\d+\/annotations$/.test(address.pathname) && route.request().method() === 'GET') {
+        return route.fulfill({ json: { ok: true, annotations: [] } });
       }
       const cameraSave = address.pathname.match(/^\/api\/schematics\/sets\/1\/cameras(?:\/(\d+))?$/);
       if (cameraSave && route.request().method() === 'POST') {
@@ -49,6 +53,21 @@ try {
         assert.match(route.request().postDataBuffer().toString('latin1'), /name="archive"; filename="sample\.zip"/);
         return route.fulfill({ json: { ok: true, set: { id: 1, sheet_count: 2 } } });
       }
+      const singleDrawing = address.pathname.match(/^\/api\/schematics\/(sheets|sets\/1\/sheets(?:\/(\d+))?)$/);
+      if (singleDrawing && route.request().method() === 'POST') {
+        const body = route.request().postDataBuffer().toString('latin1');
+        assert.match(route.request().headers()['content-type'], /^multipart\/form-data;/);
+        assert.equal(route.request().headers()['x-csrf-token'], 'schematic-test');
+        drawingWrites.push({ path: address.pathname, body });
+        const sheetId = Number(singleDrawing[2]) || null;
+        if (body.includes('filename="invalid.dxf"')) {
+          return route.fulfill({ status: 422, json: { ok: false, error: 'The DXF could not be rendered.' } });
+        }
+        const newSet = singleDrawing[1] === 'sheets';
+        return route.fulfill({ status: sheetId ? 200 : 201, json: {
+          ok: true, drawing: { id: sheetId ?? (newSet ? 45 : 44), set_id: newSet ? 7 : 1 },
+        } });
+      }
       if (address.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, data: [] } });
       return route.fulfill({
         contentType: 'text/html; charset=utf-8',
@@ -60,7 +79,7 @@ try {
               <aside class="sidebar"><nav class="main-nav" aria-label="Main navigation">
                 <a href="/dashboard">Overview</a><a class="active" href="/tools/schematics">Schematic Viewer</a>
               </nav></aside>
-              <main class="main-area">${fixture.html}</main>
+              <main class="main-area">${address.pathname === '/empty' ? fixture.emptyHtml : fixture.html}</main>
             </div>
           </body>`,
       });
@@ -196,8 +215,53 @@ try {
     await importDialog.getByLabel('Ubitrac ZIP').setInputFiles({ name: 'sample.zip', mimeType: 'application/zip', buffer: Buffer.from(fixture.zip, 'base64') });
     await Promise.all([page.waitForURL(/set=1$/), importDialog.getByRole('button', { name: 'Import set' }).click()]);
     assert.equal(uploads, 1);
+
+    const drawingDialog = page.locator('[data-schematic-drawing-dialog]');
+    const drawingName = drawingDialog.getByLabel('Drawing name');
+    const drawingFile = drawingDialog.getByLabel('Drawing file');
+    const setName = drawingDialog.getByLabel('School or site name');
+    const chooseSet = drawingDialog.getByRole('combobox', { name: 'Add to', exact: true });
+    const png = { name: 'Reference layout.png', mimeType: 'image/png', buffer: Buffer.from(fixture.png, 'base64') };
+    const dxf = { name: 'Revised example.dxf', mimeType: 'application/dxf', buffer: Buffer.from('0\nEOF\n') };
+
+    await page.getByRole('button', { name: 'Add drawing', exact: true }).click();
+    await chooseSet.selectOption('new');
+    assert.equal(await setName.getAttribute('required'), '');
+    await chooseSet.selectOption('current');
+    assert.equal(await setName.isVisible(), false);
+    await drawingFile.setInputFiles(png);
+    assert.equal(await drawingName.inputValue(), 'Reference layout');
+    await Promise.all([page.waitForURL(/set=1&sheet=44$/), drawingDialog.getByRole('button', { name: 'Add drawing' }).click()]);
+    assert.equal(drawingWrites[0].path, '/api/schematics/sets/1/sheets');
+    assert.match(drawingWrites[0].body, /name="drawing"; filename="Reference layout\.png"/);
+
+    await page.getByRole('button', { name: 'Next drawing' }).click();
+    await page.getByRole('button', { name: 'Replace drawing', exact: true }).click();
+    assert.equal(await drawingName.inputValue(), 'Second sheet');
+    assert.equal(await chooseSet.isVisible(), false);
+    assert.equal(await drawingDialog.getByText('Existing annotations keep their positions relative to the drawing.').isVisible(), true);
+    await drawingFile.setInputFiles({ ...dxf, name: 'invalid.dxf' });
+    await drawingDialog.getByRole('button', { name: 'Replace drawing' }).click();
+    await drawingDialog.getByText('The DXF could not be rendered.', { exact: true }).waitFor();
+    assert.match(page.url(), /set=1&sheet=1$/);
+    assert.equal(await drawingName.inputValue(), 'Second sheet');
+    await drawingFile.setInputFiles(dxf);
+    await Promise.all([page.waitForNavigation(), drawingDialog.getByRole('button', { name: 'Replace drawing' }).click()]);
+    assert.match(page.url(), /set=1&sheet=1$/);
+    assert.equal(drawingWrites[2].path, '/api/schematics/sets/1/sheets/1');
+    assert.match(drawingWrites[2].body, /name="version"\r\n\r\n1\r\n/);
+    assert.match(drawingWrites[2].body, /name="drawing"; filename="Revised example\.dxf"/);
+
+    await page.goto(origin + '/empty');
+    await page.getByRole('button', { name: 'Add drawing', exact: true }).click();
+    assert.equal(await chooseSet.isVisible(), false);
+    await setName.fill('First example set');
+    await drawingFile.setInputFiles(png);
+    await Promise.all([page.waitForURL(/set=7&sheet=45$/), drawingDialog.getByRole('button', { name: 'Add drawing' }).click()]);
+    assert.equal(drawingWrites[3].path, '/api/schematics/sheets');
+    assert.match(drawingWrites[3].body, /name="set_name"\r\n\r\nFirst example set\r\n/);
     assert.deepEqual(errors, []);
-    console.log(`Schematic Viewer at ${width}px passed for camera lookup and editing, drawing navigation, zoom, pan, expansion, ZIP upload and the fictional demo.`);
+    console.log(`Schematic Viewer at ${width}px passed navigation, camera tools, ZIP and individual uploads, replacement and retry.`);
     await page.close();
   }
 } finally {

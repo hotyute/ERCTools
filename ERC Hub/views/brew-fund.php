@@ -301,7 +301,13 @@ $brewQuickEntryEnabled = (string) ($brewSettings['brew_quick_entry_model_enabled
       </div>
 
       <div class="brew-amount-block" data-brew-standard-amount><label class="stacked-field">Amount<input type="number" name="amount" min="0.01" max="100000" step="0.01" inputmode="decimal" placeholder="0.00"></label></div>
-      <div class="brew-amount-grid" data-brew-mixed-amount hidden><label class="stacked-field">Receipt purchase<input type="number" name="purchase_amount" min="0" max="100000" step="0.01" inputmode="decimal" value="0"></label><label class="stacked-field">Cash added to tin<input type="number" name="cash_amount" min="0" max="100000" step="0.01" inputmode="decimal" value="0"></label></div>
+      <div class="brew-amount-grid" data-brew-mixed-amount hidden>
+        <label class="stacked-field">Receipt purchase<input type="number" name="purchase_amount" min="0" max="100000" step="0.01" inputmode="decimal" value="0"></label>
+        <div>
+          <label class="stacked-field">Tin cash change<input type="number" name="cash_amount" min="-100000" max="100000" step="0.01" inputmode="text" value="0" aria-describedby="brew-cash-amount-hint" disabled></label>
+          <small class="muted" id="brew-cash-amount-hint">Use a negative amount for cash taken from the tin.</small>
+        </div>
+      </div>
       <div class="brew-amount-grid three" data-brew-adjustment-amount hidden><label class="stacked-field">Tin cash change<input type="number" name="cash_delta" min="-100000" max="100000" step="0.01" inputmode="decimal" value="0"></label><label class="stacked-field">Contribution change<input type="number" name="contribution_credit" min="-100000" max="100000" step="0.01" inputmode="decimal" value="0"></label><label class="stacked-field">Spending change<input type="number" name="expense_amount" min="-100000" max="100000" step="0.01" inputmode="decimal" value="0"></label></div>
 
       <section class="brew-item-editor" data-brew-item-editor hidden>

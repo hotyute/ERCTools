@@ -83,6 +83,12 @@ views/           PHP page templates and overlays
 
 `config/config.php` is ignored by Git. Never commit a live database password.
 
+## Schematic drawing uploads
+
+The Schematic Viewer accepts individual PNGs up to 8 MB and DXFs up to 30 MB. DXFs are rendered on the Hub server from model space or the first drawable paper-space layout. Drawings that depend on separately linked images or references can be exported to PNG before upload.
+
+To provision DXF rendering on the Linux Hub host, create a virtual environment using `python3 -m venv /opt/erc-hub-dxf` and install the dependencies with `/opt/erc-hub-dxf/bin/python -m pip install -r src/schematic-dxf/requirements.txt`. Make the environment readable and executable by PHP-FPM. For a different virtual environment, set `schematics.dxf_python` in the private Hub configuration to the full path of its Python executable. PNG and ZIP upload work independently of the renderer.
+
 ## Shared section tabs
 
 Include `views/_section-tabs.php` when a Hub page has sections with their own URLs. Set `$sectionTabs` with a navigation `label`, the `current` section key and `items` keyed by section. Each item needs a `label` and a Hub `href`. The shared component supplies the tab outlines, current-page styling and keyboard focus ring. Brew Fund shows how to keep a selected month in the section links.

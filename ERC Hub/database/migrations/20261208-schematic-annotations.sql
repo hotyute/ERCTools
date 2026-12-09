@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS hub_schematic_annotations (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    sheet_id BIGINT UNSIGNED NOT NULL,
+    kind ENUM('crosshair', 'oval', 'polygon') NOT NULL,
+    label VARCHAR(120) NOT NULL DEFAULT '',
+    colour CHAR(7) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    opacity DECIMAL(4,3) UNSIGNED NOT NULL,
+    border_width DECIMAL(5,2) UNSIGNED NOT NULL,
+    geometry_json JSON NOT NULL,
+    version INT UNSIGNED NOT NULL DEFAULT 1,
+    created_by_user_id BIGINT UNSIGNED NULL,
+    updated_by_user_id BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted_at DATETIME NULL,
+    INDEX idx_schematic_annotation_sheet (sheet_id, deleted_at, id),
+    CONSTRAINT fk_schematic_annotation_sheet FOREIGN KEY (sheet_id) REFERENCES hub_schematic_sheets(id) ON DELETE CASCADE,
+    CONSTRAINT fk_schematic_annotation_creator FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_schematic_annotation_editor FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -943,6 +943,125 @@ try {
     await page.close();
     console.log(`Scheduled cancellations: shared Scheduled/history controls, confirmation/keep, failures, duplicate protection, in-place refresh, retained history/audit, permissions and mobile/reduced-motion passed (${width}px, ${motion}).`);
   }
+  {
+    const page = await browser.newPage({ viewport: { width: 390, height: 850 }, reducedMotion: 'reduce' });
+    await page.setContent(leaveMarkup);
+    await initialiseTracker(page);
+    await page.evaluate(() => {
+      const pending = { id: 51, status: 'pending', creditor_user_id: 1, creditor_name: 'Test Admin',
+        debtor_user_id: 2, debtor_name: 'Test Colleague', submitted_by_user_id: 1, submitter_name: 'Test Admin',
+        entry_type: 'earned', minutes: 75, occurred_on: '2030-03-05', note: 'Covered a shift' };
+      const other = { ...pending, id: 52 };
+      const untyped = { ...pending, id: 53 };
+      const hoursTypes = [{ kind: 'rota_shift', label: 'Rota shift' }, { kind: 'rota_ss', label: 'Shift swap' }];
+      const shift = { id: 77, staff_id: 12, shift_date: '2030-03-06', display_name: 'Test Colleague', display_code: 'N/SS', hours_types: hoursTypes };
+      const secondShift = { id: 78, staff_id: 13, shift_date: shift.shift_date, display_name: 'Test Admin', display_code: 'D', hours_types: hoursTypes.slice(0, 1) };
+      const soleShift = { ...secondShift, id: 79, shift_date: '2030-03-07' };
+      const referenceShift = { ...secondShift, id: 80, shift_date: '2030-03-08', hours_types: [] };
+      const shifts = [shift, secondShift, soleShift, referenceShift];
+      const decisions = [];
+      Object.assign(window.__hoursData, { can_review: true, can_link_rota: true, today: '2030-03-05', review: [pending, other, untyped], review_count: 3 });
+      const api = window.ERCHub.api;
+      window.ERCHub.api = async (path, options) => {
+        if (/^\/api\/leave\/hours\/5[123]\/rota-shifts\?date=/.test(path)) {
+          window.__rotaShiftReads = (window.__rotaShiftReads ?? 0) + 1;
+          return { shifts: shifts.filter(candidate => path.endsWith(candidate.shift_date)) };
+        }
+        if (path === '/api/leave/hours/approval-audit') return { data: { entries: decisions, next_before: null } };
+        if (path.endsWith('/review')) {
+          window.__hoursMutations.push(options.body);
+          const id = Number(path.split('/').at(-2));
+          const entry = { ...window.__hoursData.review.find(item => item.id === id), status: 'approved',
+            decision: 'approved', reviewer_name: 'Test Admin', reviewed_at: '2030-03-05T12:00:00Z',
+            ...(options.body.rota_entry_id ? { rota_shift: { ...shifts.find(candidate => candidate.id === options.body.rota_entry_id),
+              hours_label: hoursTypes.find(({ kind }) => kind === options.body.rota_hours_kind)?.label,
+            } } : {}) };
+          decisions.unshift(entry);
+          window.__hoursData.review = window.__hoursData.review.filter(item => item.id !== id);
+          window.__hoursData.review_count--;
+          return { entry };
+        }
+        return api(path, options);
+      };
+    });
+    await page.locator('.hours-open-button').click();
+    const dialog = page.locator('[data-hours-dialog]');
+    await dialog.locator('[data-hours-tab="review"]').click();
+    const card = dialog.locator('[data-hours-entry-id="51"]');
+    const flag = card.getByRole('checkbox', { name: 'Link to Rota shift' });
+    assert.equal(await flag.isChecked(), false);
+    const { width, height } = await flag.boundingBox();
+    assert.ok(width <= 16 && height <= 16, `Rota link checkbox is ${width} × ${height}px.`);
+    assert.equal(await card.getByLabel('Shift date').isVisible(), false);
+    assert.equal(await page.evaluate(() => window.__rotaShiftReads ?? 0), 0);
+    await card.getByText('Link to Rota shift', { exact: true }).click();
+    assert.equal(await flag.isChecked(), true);
+    await card.getByText('No saved shifts for the people on this request.').waitFor();
+    assert.equal(await card.getByLabel('Shift date').inputValue(), '2030-03-05');
+    await card.getByRole('button', { name: 'Approve addition' }).click();
+    assert.equal(await page.evaluate(() => window.__hoursToasts.at(-1)?.[0]), 'Choose a Rota shift');
+    assert.equal(await page.evaluate(() => window.__hoursMutations.length), 0);
+    await card.getByLabel('Shift date').fill('2030-03-06');
+    const shiftPicker = card.locator('[data-hours-rota-shift]');
+    const hoursType = card.getByRole('combobox', { name: 'Hours type', exact: true });
+    await shiftPicker.locator('option[value="77"]').waitFor({ state: 'attached' });
+    assert.equal(await shiftPicker.inputValue(), '');
+    assert.equal(await shiftPicker.locator('option[value=""]').textContent(), 'Choose a shift');
+    assert.equal(await shiftPicker.locator('option[value=""]').evaluate(option => option.disabled), true);
+    await shiftPicker.selectOption('77');
+    assert.deepEqual(await hoursType.locator('option').allTextContents(), ['Choose an hours type', 'Rota shift', 'Shift swap']);
+    assert.equal(await hoursType.locator('option[value=""]').evaluate(option => option.disabled), true);
+    await card.getByRole('button', { name: 'Approve addition' }).click();
+    assert.equal(await page.evaluate(() => window.__hoursToasts.at(-1)?.[0]), 'Choose an hours type');
+    assert.equal(await page.evaluate(() => window.__hoursMutations.length), 0);
+    await hoursType.selectOption('rota_ss');
+    await shiftPicker.selectOption('78');
+    assert.deepEqual(await hoursType.locator('option').allTextContents(), ['Rota shift']);
+    assert.equal(await hoursType.inputValue(), 'rota_shift');
+    await shiftPicker.selectOption('77');
+    await hoursType.selectOption('rota_ss');
+    const reads = await page.evaluate(() => window.__hoursRequests);
+    await page.locator('[data-live-module="leave"]').evaluate(node => node.dispatchEvent(new CustomEvent('erc:live-revision')));
+    await page.waitForFunction(before => window.__hoursRequests > before, reads);
+    assert.equal(await flag.isChecked(), true);
+    assert.equal(await shiftPicker.inputValue(), '77');
+    assert.equal(await hoursType.inputValue(), 'rota_ss');
+    await card.getByRole('button', { name: 'Approve addition' }).click();
+    await card.waitFor({ state: 'detached' });
+    const other = dialog.locator('[data-hours-entry-id="52"]');
+    const otherFlag = other.getByRole('checkbox', { name: 'Link to Rota shift' });
+    await otherFlag.check();
+    await other.getByLabel('Shift date').fill('2030-03-07');
+    const soleShiftPicker = other.locator('[data-hours-rota-shift]');
+    await soleShiftPicker.locator('option[value="79"]').waitFor({ state: 'attached' });
+    assert.equal(await soleShiftPicker.locator('option').count(), 1);
+    assert.equal(await soleShiftPicker.inputValue(), '79');
+    assert.equal(await other.getByRole('combobox', { name: 'Hours type', exact: true }).inputValue(), 'rota_shift');
+    await otherFlag.uncheck();
+    assert.equal(await other.getByLabel('Shift date').isVisible(), false);
+    await other.getByRole('button', { name: 'Approve addition' }).click();
+    await other.waitFor({ state: 'detached' });
+    const untyped = dialog.locator('[data-hours-entry-id="53"]');
+    await untyped.getByRole('checkbox', { name: 'Link to Rota shift' }).check();
+    await untyped.getByLabel('Shift date').fill('2030-03-08');
+    await untyped.locator('[data-hours-rota-shift] option[value="80"]').waitFor({ state: 'attached' });
+    assert.equal(await untyped.locator('[data-hours-rota-kind]').isVisible(), false);
+    await untyped.getByRole('button', { name: 'Approve addition' }).click();
+    await untyped.waitFor({ state: 'detached' });
+    assert.deepEqual(await page.evaluate(() => window.__hoursMutations), [
+      { decision: 'approved', note: '', rota_entry_id: 77, rota_hours_kind: 'rota_ss' },
+      { decision: 'approved', note: '' },
+      { decision: 'approved', note: '', rota_entry_id: 80 },
+    ]);
+    await dialog.locator('[data-hours-approval-tab="audit"]').click();
+    const auditLink = dialog.locator('[data-hours-approval-id="51"] a');
+    await auditLink.waitFor();
+    assert.match(await auditLink.getAttribute('href'), /focus_date=2030-03-06&focus_staff=12/);
+    assert.match(await auditLink.textContent(), /Shift swap/);
+    assert.ok(await dialog.locator('[data-hours-panel="review"]').evaluate(panel => panel.scrollWidth <= panel.clientWidth + 1));
+    await page.close();
+    console.log('Hours Tracker review: gated Rota picker, shift-specific hours types, live refresh and approval audit passed.');
+  }
 } finally {
   await browser.close();
 }

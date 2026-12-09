@@ -24,6 +24,11 @@ function calendarFits(page) {
     return bounds.left >= -1 && bounds.right <= innerWidth + 1 && calendar.scrollWidth <= calendar.clientWidth + 1;
   });
 }
+async function clickDayBox(page, day) {
+  const cell = page.locator(`[data-live-key="day:${day}"]`);
+  const {height} = await cell.boundingBox();
+  await cell.click({position: {x: 2, y: Math.floor(height) - 4}});
+}
 const settled=page=>page.waitForFunction(()=>document.getAnimations().every(animation=>animation.playState!=='running'||animation.effect?.getComputedTiming().iterations===Infinity));
 async function tabAlignment(page,view){
   await settled(page);
@@ -108,6 +113,7 @@ async function createWhileCalendarRefreshes() {
     const detailRequested = page.waitForRequest(request => new URL(request.url()).pathname === detailPath, {timeout: 5000});
     await grid.getByRole('button', {name: /Existing grid event/}).click({timeout: 5000});
     await detailRequested;
+    assert.equal(await page.locator('[data-event-date]').inputValue(), '2027-06-14', 'Opening a grid event also selected its date.');
     await detail.getByText('Loading event…', {exact: true}).waitFor({timeout: 2500});
     const detailResponse = page.waitForResponse(response => new URL(response.url()).pathname === detailPath);
     await detail.getByRole('button', {name: 'Close event', exact: true}).click();
@@ -168,13 +174,18 @@ try{
     }));
     assert.ok(actionsAligned,'Calendar action icons/text or button heights are misaligned.');
     await page.screenshot({path:join(root,'tmp',`event-calendar-${width}.png`),fullPage:true});
-    await page.locator('[data-event-pick="2026-11-01"]').click();
+    await clickDayBox(page, '2026-11-01');
     await page.waitForFunction(()=>document.querySelector('[data-event-period]').textContent==='November 2026');
+    assert.equal(await page.locator('[data-event-date]').inputValue(), '2026-11-01');
     await page.locator('[data-event-date]').fill('2026-10-22');await page.locator('[data-event-date]').dispatchEvent('change');
     await page.waitForFunction(()=>document.querySelector('[data-event-period]').textContent==='October 2026');
     await page.locator('[data-event-set-view="week"]').click();
     await page.waitForFunction(()=>document.querySelectorAll('.event-day').length===7);
     await tabAlignment(page,'week');
+    await clickDayBox(page, '2026-10-24');
+    assert.equal(await page.locator('[data-event-date]').inputValue(), '2026-10-24');
+    await page.locator('.event-day-number[data-event-pick="2026-10-22"]').press('Enter');
+    assert.equal(await page.locator('[data-event-date]').inputValue(), '2026-10-22');
     await page.locator('[data-event-set-view="week"]').press('ArrowRight');
     await page.locator('.event-agenda-day').first().waitFor();
     await tabAlignment(page,'agenda');
