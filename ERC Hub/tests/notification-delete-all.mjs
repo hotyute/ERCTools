@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { chromium } = createRequire(import.meta.url)('C:/Users/hotyu/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
-const fixture = (empty = false) => execFileSync('D:/Tools/php-8.5.11/php.exe', [resolve(root, 'tests/test_notification_delete_all.php')], {
-  encoding: 'utf8', env: { ...process.env, ERC_NOTIFICATION_PAGE_FIXTURE: '1', ERC_NOTIFICATION_PAGE_EMPTY: empty ? '1' : '0' },
+const fixture = (empty = false, inbox = 'activity') => execFileSync('D:/Tools/php-8.5.11/php.exe', [resolve(root, 'tests/test_notification_delete_all.php')], {
+  encoding: 'utf8', env: { ...process.env, ERC_NOTIFICATION_PAGE_FIXTURE: '1', ERC_NOTIFICATION_PAGE_EMPTY: empty ? '1' : '0', ERC_NOTIFICATION_PAGE_INBOX: inbox },
 });
 const markup = fixture();
 const browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
@@ -16,13 +16,13 @@ try {
   for (const [width, motion] of [[1440, 'no-preference'], [390, 'no-preference'], [320, 'reduce']]) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: motion });
     const errors = []; const mutations = [];
-    let data = { unread_count: 4, module_counts: { messages: 4 }, message_unread_count: 9, hours_review_count: 3,
-      items: Array.from({ length: 7 }, (_, index) => ({ id: 158 - index, type: 'private_message', title: `Notification ${158 - index}`,
-        message: 'Fixture notification details', link_url: '/messages', is_read: index % 2 === 1, created_at: '2026-10-14T08:00:00Z' })) };
+    let data = { unread_count: 4, module_counts: { rota: 4 }, message_unread_count: 9, hours_review_count: 3,
+      items: Array.from({ length: 7 }, (_, index) => ({ id: 158 - index, type: 'custom_reminder', title: `Notification ${158 - index}`,
+        message: 'Fixture notification details', link_url: '/rota', is_read: index % 2 === 1, created_at: '2026-10-14T08:00:00Z' })) };
     const initialData = structuredClone(data);
     const recount = () => {
       data.unread_count = data.items.filter(item => !item.is_read).length;
-      data.module_counts = data.unread_count ? { messages: data.unread_count } : {};
+      data.module_counts = data.unread_count ? { rota: data.unread_count } : {};
     };
     let failDelete = false; let holdRead = false; let heldRead = null; let oldReadData = null;
     await page.addInitScript(() => {
@@ -170,9 +170,8 @@ try {
 
     await removeAll.click();
     const confirm = page.locator('[data-confirm-dialog]');
-    assert.match(await confirm.innerText(), /all read and unread notifications from your inbox/);
-    assert.match(await confirm.innerText(), /older notifications not shown here/);
-    assert.match(await confirm.innerText(), /records will not be deleted/);
+    assert.match(await confirm.innerText(), /all read and unread notifications in the activity inbox/);
+    assert.match(await confirm.innerText(), /including older alerts/);
     assert.equal(await removeAll.isDisabled(), true, 'Repeated clicks must not open duplicate confirmations.');
     await removeAll.evaluate(button => button.click());
     if (width > 600) await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -230,6 +229,45 @@ try {
     await page.close();
     console.log(`Notification bulk deletion ${width}px: confirmation/cancel, CSRF, errors, badges, stale reads, new live alerts, read-only alerts and individual deletion passed (${motion}).`);
   }
+
+  const messagePage = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  const messageMarkup = fixture(false, 'messages');
+  const messageData = {
+    unread_count: 1, message_unread_count: 9, module_counts: { rota: 1 },
+    items: [{ id: 411, title: 'An activity alert', message: 'Keep this alert.', link_url: '/rota', created_at: '2026-12-14T09:00:00Z', is_read: false }],
+    messages: { unread_count: 1, items: [{ id: 412, title: 'A private message', message: 'Delete just this alert.', link_url: '/messages?conversation=8&message=17', created_at: '2026-12-14T08:00:00Z', is_read: false }] },
+  };
+  const messageDeletes = [];
+  await messagePage.route('https://notifications.test/**', async (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (pathname === '/notifications') return route.fulfill({ contentType: 'text/html', body: messageMarkup });
+    if (pathname === '/api/notifications' && route.request().method() === 'DELETE') {
+      messageDeletes.push(searchParams.get('inbox'));
+      messageData.messages = { unread_count: 0, items: [] };
+      return route.fulfill({ json: { ok: true, data: messageData, deleted_count: 1 } });
+    }
+    return route.fulfill({ json: { ok: true, data: messageData } });
+  });
+  await messagePage.goto('https://notifications.test/notifications?inbox=messages');
+  await messagePage.addStyleTag({ path: resolve(root, 'public/assets/app.css') });
+  await messagePage.evaluate(() => { document.body.dataset.notificationsLive = '0'; });
+  await messagePage.addScriptTag({ path: resolve(root, 'public/assets/app.js') });
+  const messagePageBell = messagePage.locator('[data-notification-trigger]');
+  await messagePageBell.click();
+  await messagePage.locator('[data-page-notification-id="412"]').waitFor();
+  await messagePageBell.click();
+  assert.equal(await messagePage.locator('[data-page-notification-id="411"]').count(), 0);
+  await messagePage.locator('[data-page-delete-all-notifications]').click();
+  const messageConfirm = messagePage.locator('[data-confirm-dialog]');
+  assert.match(await messageConfirm.innerText(), /in the message inbox/);
+  await messageConfirm.locator('[data-confirm-button]').click();
+  await messagePage.locator('[data-notification-page-list] .empty-state').waitFor();
+  assert.deepEqual(messageDeletes, ['messages']);
+  assert.equal(await messagePage.locator('[data-notification-badge]').textContent(), '1');
+  assert.equal(await messagePage.locator('[data-message-badge]').textContent(), '9');
+  await messagePage.close();
+  console.log('Message notification history: full inbox rendering and scoped delete-all passed.');
+
   const emptyPage = await browser.newPage();
   await emptyPage.setContent(fixture(true));
   await emptyPage.addStyleTag({ path: resolve(root, 'public/assets/app.css') });

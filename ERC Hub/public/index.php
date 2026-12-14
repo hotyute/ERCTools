@@ -660,39 +660,51 @@ try {
             hub_json(['ok' => true, 'data' => hub_colour_profiles()->saveForUser((int) $user['id'], $colourProfileMatch[1], hub_json_input())]);
         }
 
-        if ($path === '/api/notifications' && $method === 'GET') {
+        if ($path === '/api/notifications' || str_starts_with($path, '/api/notifications/')) {
+            $inbox = $_GET['inbox'] ?? ERCHub\NotificationRepository::ACTIVITY_INBOX;
+            if (!in_array($inbox, [ERCHub\NotificationRepository::ACTIVITY_INBOX, ERCHub\NotificationRepository::MESSAGES_INBOX], true)) {
+                throw new InvalidArgumentException('Choose a valid notification inbox.');
+            }
+            $canAccessMessages = ERCHub\PermissionRepository::allowsRankAccess($user, '/messages');
+            if (!$canAccessMessages && $inbox === ERCHub\NotificationRepository::MESSAGES_INBOX) {
+                hub_json(['ok' => false, 'error' => 'Private Messaging is not available to this account.'], 403);
+            }
+            $notificationUserId = (int) $user['id'];
+            $notificationRepository = hub_notifications();
             $limit = (int) ($_GET['limit'] ?? 8);
-            $summary = hub_notifications()->summaryForUser((int) $user['id'], $limit, $user);
-            $summary['message_unread_count'] = (int) hub_messages()->summary((int) $user['id'])['unread_count'];
-            $summary['hours_review_count'] = hub_hours_tracker()->reviewCount($user);
-            hub_json(['ok' => true, 'data' => $summary]);
-        }
-        if ($path === '/api/notifications' && $method === 'DELETE') {
-            $payload = hub_json_input();
-            if (array_key_exists('ids', $payload)) {
-                if (!is_array($payload['ids'])) throw new InvalidArgumentException('Select valid notifications.');
-                $deleted = hub_notifications()->deleteSelectedForUser((int) $user['id'], $payload['ids']);
-            } else {
-                if ($payload !== []) throw new InvalidArgumentException('Choose notifications to delete.');
-                $deleted = hub_notifications()->deleteAllForUser((int) $user['id']);
+            if ($path === '/api/notifications' && $method === 'GET') {
+                $summary = $notificationRepository->inboxesForUser($notificationUserId, $limit, $user, $inbox);
+                $summary['message_unread_count'] = $canAccessMessages ? hub_messages()->summary($notificationUserId)['unread_count'] : 0;
+                $summary['hours_review_count'] = hub_hours_tracker()->reviewCount($user);
+                hub_json(['ok' => true, 'data' => $summary]);
             }
-            hub_json(['ok' => true, 'deleted_count' => $deleted, 'data' => hub_notifications()->summaryForUser((int) $user['id'], 100, $user)]);
-        }
-        if ($path === '/api/notifications/read' && $method === 'POST') {
-            $payload = hub_json_input();
-            $updated = hub_notifications()->markRead(
-                (int) $user['id'],
-                is_array($payload['ids'] ?? null) ? $payload['ids'] : [],
-                filter_var($payload['all'] ?? false, FILTER_VALIDATE_BOOL)
-            );
-            hub_json(['ok' => true, 'updated' => $updated, 'data' => hub_notifications()->summaryForUser((int) $user['id'], (int) ($_GET['limit'] ?? 8), $user)]);
-        }
-        if (preg_match('#^/api/notifications/(\d+)$#', $path, $matches) && $method === 'DELETE') {
-            $deleted = hub_notifications()->deleteForUser((int) $user['id'], (int) $matches[1]);
-            if (!$deleted) {
-                throw new InvalidArgumentException('That notification has already been removed.');
+            if ($path === '/api/notifications' && $method === 'DELETE') {
+                $payload = hub_json_input();
+                if (array_key_exists('ids', $payload)) {
+                    if (!is_array($payload['ids'])) throw new InvalidArgumentException('Select valid notifications.');
+                    $deleted = $notificationRepository->deleteSelectedForUser($notificationUserId, $payload['ids'], $inbox);
+                } else {
+                    if ($payload !== []) throw new InvalidArgumentException('Choose notifications to delete.');
+                    $deleted = $notificationRepository->deleteAllForUser($notificationUserId, $inbox);
+                }
+                hub_json(['ok' => true, 'deleted_count' => $deleted, 'data' => $notificationRepository->inboxesForUser($notificationUserId, 100, $user, $inbox)]);
             }
-            hub_json(['ok' => true, 'deleted' => true, 'data' => hub_notifications()->summaryForUser((int) $user['id'], 8, $user)]);
+            if ($path === '/api/notifications/read' && $method === 'POST') {
+                $payload = hub_json_input();
+                $updated = $notificationRepository->markRead(
+                    $notificationUserId,
+                    is_array($payload['ids'] ?? null) ? $payload['ids'] : [],
+                    filter_var($payload['all'] ?? false, FILTER_VALIDATE_BOOL),
+                    $inbox
+                );
+                hub_json(['ok' => true, 'updated' => $updated, 'data' => $notificationRepository->inboxesForUser($notificationUserId, $limit, $user, $inbox)]);
+            }
+            if (preg_match('#^/api/notifications/(\d+)$#D', $path, $matches) && $method === 'DELETE') {
+                if (!$notificationRepository->deleteForUser($notificationUserId, (int) $matches[1], $inbox)) {
+                    throw new InvalidArgumentException('That notification has already been removed.');
+                }
+                hub_json(['ok' => true, 'deleted' => true, 'data' => $notificationRepository->inboxesForUser($notificationUserId, 8, $user, $inbox)]);
+            }
         }
 
         if ($path === '/api/admin/sops') {
@@ -2815,6 +2827,14 @@ try {
         hub_json(['ok' => false, 'error' => 'API route not found.'], 404);
     }
 
+    if ($method === 'GET' && $path === '/messages' && isset($_GET['notification'])) {
+        $notificationId = filter_var($_GET['notification'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $conversationId = filter_var($_GET['conversation'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($notificationId && $conversationId) {
+            hub_redirect(hub_messages()->legacyNotificationDestination((int) $user['id'], $conversationId, $notificationId));
+        }
+    }
+
     if ($requestMethod === 'GET' && !$strippedCalendarRequest && ($user['position'] ?? '') !== 'Observer') {
         hub_notifications()->markReadForLocation((int) $user['id'], $path, $_GET);
     }
@@ -2828,8 +2848,9 @@ try {
         'accountPreferences' => hub_account_preferences()->forUser((int) $user['id']),
         'csrfToken' => hub_auth()->csrfToken(),
         'flash' => hub_take_flash(),
-        'notificationSummary' => ($user['position'] ?? '') === 'Observer' ? [] : hub_notifications()->summaryForUser((int) $user['id'], 6, $user),
-        'messageSummary' => ($user['position'] ?? '') === 'Observer' ? [] : hub_messages()->summary((int) $user['id']),
+        'notificationSummary' => ($user['position'] ?? '') === 'Observer' ? [] : hub_notifications()->inboxesForUser((int) $user['id'], 6, $user),
+        'messageSummary' => ($user['position'] ?? '') === 'Observer' || !ERCHub\PermissionRepository::allowsRankAccess($user, '/messages')
+            ? [] : hub_messages()->summary((int) $user['id']),
         'hoursReviewCount' => hub_hours_tracker()->reviewCount($user),
         'siteEditorState' => ($user['position'] ?? '') === 'Observer' ? ['can_edit' => false] : hub_site_editor()->state($user),
         'siteSettings' => $siteSettings,
@@ -3123,10 +3144,16 @@ try {
     }
 
     if ($path === '/notifications') {
+        $messagesInbox = ($_GET['inbox'] ?? null) === ERCHub\NotificationRepository::MESSAGES_INBOX;
+        if ($messagesInbox && !ERCHub\PermissionRepository::allowsRankAccess($user, '/messages')) {
+            hub_redirect('/notifications');
+        }
+        $inbox = $messagesInbox ? ERCHub\NotificationRepository::MESSAGES_INBOX : ERCHub\NotificationRepository::ACTIVITY_INBOX;
         hub_render('notifications', $common + [
-            'pageTitle' => 'Notifications',
+            'pageTitle' => $messagesInbox ? 'Message Notifications' : 'Notifications',
             'activePage' => 'notifications',
-            'notifications' => hub_notifications()->listForUser((int) $user['id'], 100, $user),
+            'notificationInbox' => $inbox,
+            'notifications' => hub_notifications()->listForUser((int) $user['id'], 100, $user, $inbox),
         ]);
     }
 

@@ -116,26 +116,26 @@ const fetched = (page) => page.evaluate(() => window.__memory.calls.filter((call
 try {
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 900 } });
-    const fromBell = width === 390;
-    const targetId = fromBell ? 49 : 181;
+    const fromPopover = width === 390;
+    const targetId = fromPopover ? 49 : 181;
     const notificationLink = `/messages?conversation=42&message=${targetId}`;
     const item = { id: 81, title: 'New private message from Leroy', message: `Example message ${targetId}`, type: 'private_message',
       created_at: '2026-10-01T09:00:00Z', link_url: notificationLink, is_read: false };
     const notificationReads = [];
-    const alertSelector = fromBell ? '[data-notification-id="81"]' : '[data-page-notification-id="81"]';
+    const alertSelector = fromPopover ? '[data-message-notification-list] [data-notification-id="81"]' : '[data-page-notification-id="81"]';
     await context.route(`${origin}/**`, async (route) => {
-      const { pathname } = new URL(route.request().url());
+      const { pathname, searchParams } = new URL(route.request().url());
       if (pathname.startsWith('/api/notifications')) {
         if (route.request().method() === 'POST') {
-          notificationReads.push(route.request().postDataJSON());
+          notificationReads.push({ inbox: searchParams.get('inbox'), body: route.request().postDataJSON() });
           // A coalesced notification can receive a new destination while its read request is pending.
           await route.request().frame().locator(alertSelector).evaluate(link => { link.href = '/messages?conversation=42&message=189'; });
         }
-        return route.fulfill({ json: { ok: true, data: { unread_count: 1, items: [item] } } });
+        return route.fulfill({ json: { ok: true, data: { unread_count: 0, items: [], messages: { unread_count: 1, items: [item] } } } });
       }
       const body = pathname === '/notifications' ? `<!doctype html><body data-notifications-live="0" data-session-idle-minutes="0">
-        <button data-notification-trigger>Notifications</button><div data-notification-menu hidden><div data-notification-list></div></div>
-        <section data-notification-page-list><article data-page-notification-row class="unread">
+        <button data-message-notification-trigger>Private Messages</button><div data-message-notification-menu hidden><div data-message-notification-list></div></div>
+        <section data-notification-page-list="messages"><article data-page-notification-row class="unread">
           <a data-page-notification-id="81" href="${notificationLink.replace('&', '&amp;')}">${item.title}</a>
         </article></section></body>` : (pathname === '/away' ? '<!doctype html><title>Another module</title>' : fixture);
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body });
@@ -219,13 +219,13 @@ try {
     await page.waitForFunction(() => window.__memory.calls.includes('POST /api/messages/42/read'));
     assert.equal(new URL(page.url()).searchParams.has('_find'), false);
 
-    await page.goto(`${origin}/notifications`);
+    await page.goto(`${origin}/notifications?inbox=messages`);
     await page.addScriptTag({ path: resolve(root, 'public/assets/app.js') });
-    if (fromBell) await page.locator('[data-notification-trigger]').click();
+    if (fromPopover) await page.locator('[data-message-notification-trigger]').click();
     const alert = page.locator(alertSelector);
     await Promise.all([page.waitForURL(`${origin}${notificationLink}`), alert.click()]);
-    assert.deepEqual(notificationReads, [{ ids: [81] }]);
-    await enhance(page, { notificationScenario: fromBell ? 'earlier' : 'recent' });
+    assert.deepEqual(notificationReads, [{ inbox: 'messages', body: { ids: [81] } }]);
+    await enhance(page, { notificationScenario: fromPopover ? 'earlier' : 'recent' });
     const bubble = page.locator(`[data-message-id="${targetId}"] .message-bubble`);
     const arrived = bubble.and(page.locator('.notification-arrival'));
     await arrived.waitFor();
@@ -243,15 +243,15 @@ try {
     assert.equal(animation.frames.at(-1), 'none');
     assert.equal(await page.locator('.notification-arrival').count(), 1);
     assert.equal(await bubble.locator('.notification-arrival-beams').count(), 0);
-    assert.equal(await page.locator('.message-search-context').isVisible(), fromBell);
-    assert.equal(await page.evaluate(() => window.__memory.calls.includes('POST /api/messages/42/read')), !fromBell);
-    if (fromBell) {
+    assert.equal(await page.locator('.message-search-context').isVisible(), fromPopover);
+    assert.equal(await page.evaluate(() => window.__memory.calls.includes('POST /api/messages/42/read')), !fromPopover);
+    if (fromPopover) {
       assert.equal(await page.evaluate(() => window.__memory.calls.includes('GET /api/messages/42?around=49')), true);
       assert.equal(await page.evaluate(() => window.__memory.calls.includes('POST /api/messages/42/presence')), false);
     }
     await arrived.evaluate(node => node.getAnimations()[0].finish());
     await arrived.waitFor({ state: 'detached' });
-    if (fromBell) {
+    if (fromPopover) {
       await page.locator('.message-search-context button').click();
       await page.locator('[data-message-id="190"]').waitFor();
       assert.equal(new URL(page.url()).searchParams.has('message'), false);

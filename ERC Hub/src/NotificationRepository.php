@@ -13,6 +13,11 @@ use Throwable;
 
 final class NotificationRepository
 {
+    public const ACTIVITY_INBOX = 'activity';
+    public const MESSAGES_INBOX = 'messages';
+
+    private const MESSAGE_NOTIFICATION = "(type = 'private_message' OR type LIKE 'private!_message!_%' ESCAPE '!')";
+
     public function __construct(private readonly PDO $db, private readonly ?LiveUpdateRepository $liveUpdates = null)
     {
     }
@@ -50,7 +55,7 @@ final class NotificationRepository
         }
     }
 
-    public function listForUser(int $userId, int $limit = 40, array $actor = []): array
+    public function listForUser(int $userId, int $limit = 40, array $actor = [], ?string $inbox = null): array
     {
         $limit = max(1, min(100, $limit));
         $batch = empty($actor['disabled_modules']) ? $limit : 100;
@@ -59,7 +64,7 @@ final class NotificationRepository
                     DATE_FORMAT(read_at, "%Y-%m-%dT%H:%i:%sZ") AS read_at,
                     DATE_FORMAT(created_at, "%Y-%m-%dT%H:%i:%sZ") AS created_at
              FROM hub_notifications
-             WHERE user_id = ?
+             WHERE user_id = ?' . $this->inboxFilter($inbox) . '
              ORDER BY created_at DESC, id DESC
              LIMIT ' . $batch . ' OFFSET ?'
         );
@@ -73,6 +78,9 @@ final class NotificationRepository
                 if (!PermissionRepository::allowsRankLink($actor, (string) ($item['link_url'] ?? ''))) continue;
                 $item['id'] = (int) $item['id'];
                 $item['is_read'] = (bool) $item['is_read'];
+                if ($item['type'] === 'private_message' && preg_match('#^/messages\?conversation=[1-9]\d*$#D', (string) $item['link_url'])) {
+                    $item['link_url'] .= '&notification=' . $item['id'];
+                }
                 $item['icon'] = match ($item['type']) {
                     'custom_reminder' => HubIcon::moduleName('admin-reminders'),
                     'daily_task_discrepancy' => 'flag',
@@ -86,9 +94,24 @@ final class NotificationRepository
         return $items;
     }
 
-    public function summaryForUser(int $userId, int $limit = 6, array $actor = []): array
+    public function summaryForUser(int $userId, int $limit = 6, array $actor = [], ?string $inbox = null): array
     {
-        return $this->unreadBreakdown($userId, $actor) + ['items' => $this->listForUser($userId, $limit, $actor)];
+        return $this->unreadBreakdown($userId, $actor, $inbox) + ['items' => $this->listForUser($userId, $limit, $actor, $inbox)];
+    }
+
+    public function inboxesForUser(int $userId, int $limit, array $actor, string $inbox = self::ACTIVITY_INBOX): array
+    {
+        $previewLimit = min($limit, 8);
+        $activityLimit = $inbox === self::ACTIVITY_INBOX ? $limit : $previewLimit;
+        $messageLimit = $inbox === self::MESSAGES_INBOX ? $limit : $previewLimit;
+        $activity = $this->summaryForUser($userId, $activityLimit, $actor, self::ACTIVITY_INBOX);
+        $messages = PermissionRepository::allowsRankAccess($actor, '/messages')
+            ? $this->summaryForUser($userId, $messageLimit, $actor, self::MESSAGES_INBOX)
+            : ['unread_count' => 0, 'module_counts' => [], 'items' => []];
+        foreach ($messages['module_counts'] as $module => $count) {
+            $activity['module_counts'][$module] = ($activity['module_counts'][$module] ?? 0) + $count;
+        }
+        return $activity + ['messages' => $messages];
     }
 
     /**
@@ -101,12 +124,12 @@ final class NotificationRepository
         return $this->unreadBreakdown($userId, [])['module_counts'];
     }
 
-    private function unreadBreakdown(int $userId, array $actor): array
+    private function unreadBreakdown(int $userId, array $actor, ?string $inbox = null): array
     {
         $statement = $this->db->prepare(
             'SELECT type, link_url, COUNT(*) AS unread_count
              FROM hub_notifications
-             WHERE user_id = ? AND is_read = 0
+             WHERE user_id = ? AND is_read = 0' . $this->inboxFilter($inbox) . '
              GROUP BY type, link_url'
         );
         $statement->execute([$userId]);
@@ -128,8 +151,7 @@ final class NotificationRepository
 
     /**
      * Visiting a module is equivalent to opening its notification destination.
-     * Notice reply alerts stay unread until the reply is seen or the user opens
-     * the alert. Other module alerts can be cleared when visiting their page.
+     * Private messages and notice replies keep their own read state.
      */
     public function markReadForLocation(int $userId, string $path, array $query = []): int
     {
@@ -145,7 +167,7 @@ final class NotificationRepository
         $statement = $this->db->prepare(
             'SELECT id, type, link_url
              FROM hub_notifications
-             WHERE user_id = ? AND is_read = 0'
+             WHERE user_id = ? AND is_read = 0' . $this->inboxFilter(self::ACTIVITY_INBOX)
         );
         $statement->execute([$userId]);
         $ids = [];
@@ -189,34 +211,25 @@ final class NotificationRepository
         if ($statement->rowCount() > 0) $this->touchUser($userId);
     }
 
-    public function markRead(int $userId, array $ids = [], bool $all = false): int
+    public function markRead(int $userId, array $ids = [], bool $all = false, ?string $inbox = null): int
     {
-        if ($all) {
-            $statement = $this->db->prepare(
-                'UPDATE hub_notifications SET is_read = 1, read_at = COALESCE(read_at, UTC_TIMESTAMP())
-                 WHERE user_id = ? AND is_read = 0'
-            );
-            $statement->execute([$userId]);
-            $updated = $statement->rowCount();
-            if ($updated > 0) {
-                $this->touchUser($userId);
+        $where = $this->inboxFilter($inbox);
+        $selected = [];
+        if (!$all) {
+            $selected = array_values(array_unique(array_filter(array_map(
+                static fn (mixed $id): int => (int) $id,
+                $ids
+            ), static fn (int $id): bool => $id > 0)));
+            if ($selected === []) {
+                throw new InvalidArgumentException('Choose at least one notification.');
             }
-            return $updated;
+            $where .= ' AND id IN (' . implode(',', array_fill(0, count($selected), '?')) . ')';
         }
-
-        $ids = array_values(array_unique(array_filter(array_map(
-            static fn (mixed $id): int => (int) $id,
-            $ids
-        ), static fn (int $id): bool => $id > 0)));
-        if ($ids === []) {
-            throw new InvalidArgumentException('Choose at least one notification.');
-        }
-        $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $statement = $this->db->prepare(
-            "UPDATE hub_notifications SET is_read = 1, read_at = COALESCE(read_at, UTC_TIMESTAMP())
-             WHERE user_id = ? AND is_read = 0 AND id IN ($placeholders)"
+            'UPDATE hub_notifications SET is_read = 1, read_at = COALESCE(read_at, UTC_TIMESTAMP())
+             WHERE user_id = ? AND is_read = 0' . $where
         );
-        $statement->execute([$userId, ...$ids]);
+        $statement->execute([$userId, ...$selected]);
         $updated = $statement->rowCount();
         if ($updated > 0) {
             $this->touchUser($userId);
@@ -224,20 +237,20 @@ final class NotificationRepository
         return $updated;
     }
 
-    public function deleteForUser(int $userId, int $notificationId): bool
+    public function deleteForUser(int $userId, int $notificationId, ?string $inbox = null): bool
     {
         if ($notificationId <= 0) {
             throw new InvalidArgumentException('Choose a valid notification.');
         }
-        return $this->deleteMatchingForUser($userId, [$notificationId]) > 0;
+        return $this->deleteMatchingForUser($userId, [$notificationId], $inbox) > 0;
     }
 
-    public function deleteAllForUser(int $userId): int
+    public function deleteAllForUser(int $userId, ?string $inbox = null): int
     {
-        return $this->deleteMatchingForUser($userId);
+        return $this->deleteMatchingForUser($userId, null, $inbox);
     }
 
-    public function deleteSelectedForUser(int $userId, array $ids): int
+    public function deleteSelectedForUser(int $userId, array $ids, ?string $inbox = null): int
     {
         if (!array_is_list($ids) || $ids === [] || count($ids) > 100) {
             throw new InvalidArgumentException('Select between one and 100 notifications.');
@@ -250,10 +263,10 @@ final class NotificationRepository
             }
             $selected[$validId] = $validId;
         }
-        return $this->deleteMatchingForUser($userId, array_values($selected));
+        return $this->deleteMatchingForUser($userId, array_values($selected), $inbox);
     }
 
-    private function deleteMatchingForUser(int $userId, ?array $ids = null): int
+    private function deleteMatchingForUser(int $userId, ?array $ids, ?string $inbox): int
     {
         if ($userId <= 0) {
             throw new InvalidArgumentException('Choose a valid account.');
@@ -265,7 +278,10 @@ final class NotificationRepository
         try {
             // Every delete is account-scoped. Only the explicit all-inbox action
             // omits the ID filter; an empty selection never reaches this method.
-            $where = $ids === null ? '' : ' AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+            $where = $this->inboxFilter($inbox);
+            if ($ids !== null) {
+                $where .= ' AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+            }
             $statement = $this->db->prepare('DELETE FROM hub_notifications WHERE user_id = ?' . $where);
             $statement->execute([$userId, ...($ids ?? [])]);
             $deleted = $statement->rowCount();
@@ -282,6 +298,16 @@ final class NotificationRepository
             }
             throw $error;
         }
+    }
+
+    private function inboxFilter(?string $inbox): string
+    {
+        return match ($inbox) {
+            self::ACTIVITY_INBOX => ' AND NOT ' . self::MESSAGE_NOTIFICATION,
+            self::MESSAGES_INBOX => ' AND ' . self::MESSAGE_NOTIFICATION,
+            null => '',
+            default => throw new InvalidArgumentException('Choose a valid notification inbox.'),
+        };
     }
 
     private function safeLink(?string $linkUrl): ?string

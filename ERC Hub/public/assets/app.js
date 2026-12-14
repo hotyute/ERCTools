@@ -408,30 +408,20 @@
 
   const profileTrigger = document.querySelector('[data-profile-trigger]');
   const profileMenu = document.querySelector('[data-profile-menu]');
-  if (profileTrigger && profileMenu) {
-    const closeProfile = () => {
-      profileMenu.hidden = true;
-      profileTrigger.setAttribute('aria-expanded', 'false');
+  const notificationPopovers = ['activity', 'messages'].map((inbox) => {
+    const prefix = inbox === 'messages' ? 'message-notification' : 'notification';
+    const menu = document.querySelector(`[data-${prefix}-menu]`);
+    return {
+      inbox, menu,
+      trigger: document.querySelector(`[data-${prefix}-trigger]`),
+      list: menu?.querySelector(`[data-${prefix}-list]`),
+      count: menu?.querySelector(`[data-${prefix}-count]`),
+      markAll: menu?.querySelector('[data-mark-all-read]'),
     };
-    profileTrigger.addEventListener('click', (event) => {
-      event.stopPropagation();
-      profileMenu.hidden = !profileMenu.hidden;
-      profileTrigger.setAttribute('aria-expanded', String(!profileMenu.hidden));
-    });
-    document.addEventListener('click', (event) => {
-      if (!profileMenu.contains(event.target)) closeProfile();
-    });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') closeProfile();
-    });
-  }
-
-  const notificationTrigger = document.querySelector('[data-notification-trigger]');
-  const notificationMenu = document.querySelector('[data-notification-menu]');
+  }).filter(({ trigger, menu }) => trigger && menu);
   const notificationBadge = document.querySelector('[data-notification-badge]');
-  const notificationCount = document.querySelector('[data-notification-count]');
-  const notificationList = document.querySelector('[data-notification-list]');
   const notificationPageList = document.querySelector('[data-notification-page-list]');
+  const notificationPageInbox = notificationPageList?.dataset.notificationPageList === 'messages' ? 'messages' : 'activity';
   const notificationPageMarkAll = document.querySelector('[data-page-mark-all-read]');
   const notificationPageDeleteAll = document.querySelector('[data-page-delete-all-notifications]');
   const notificationSelectionToolbar = document.querySelector('[data-notification-selection-toolbar]');
@@ -637,13 +627,29 @@
       badge.setAttribute('aria-label', count === 1 ? '1 unread notification' : `${count} unread notifications`);
     });
   }
+
+  function notificationInboxData(data, inbox) {
+    return inbox === 'messages' ? data?.messages : data;
+  }
+
+  function notificationHistoryUrl(inbox) {
+    return inbox === 'messages' ? '/notifications?inbox=messages' : '/notifications';
+  }
+
+  function notificationEndpoint(path, inbox, limit) {
+    const params = new URLSearchParams();
+    if (limit !== undefined) params.set('limit', String(limit));
+    if (inbox === 'messages') params.set('inbox', inbox);
+    const query = params.toString();
+    return query ? `${path}?${query}` : path;
+  }
+
   function renderNotifications(data) {
-    if (!data || !notificationList) return;
+    if (!data) return;
     const count = Number(data.unread_count || 0);
-    const items = Array.isArray(data.items) ? data.items : [];
-    let fresh = null;
+    const items = [...(data.items ?? []), ...(data.messages?.items ?? [])];
     if (notificationBaselineReady && !document.hidden && !document.querySelector('[data-test-attempt]')) {
-      fresh = items.find((item) => !item.is_read && (
+      const fresh = items.find((item) => !item.is_read && (
         Number(item.id) > latestNotificationId
         || (notificationDates.has(Number(item.id)) && notificationDates.get(Number(item.id)) !== item.created_at)
       ));
@@ -663,15 +669,26 @@
       notificationBadge.textContent = String(Math.min(99, count));
       notificationBadge.hidden = count === 0;
     }
-    if (notificationCount) notificationCount.textContent = String(count);
     if (data.message_unread_count !== undefined) {
       const messageCount = Math.max(0, Number(data.message_unread_count) || 0);
       previousMessageUnread = messageCount;
       document.querySelectorAll('[data-message-badge], [data-sidebar-message-badge]').forEach((badge) => {
         badge.textContent = String(Math.min(99, messageCount));
         badge.hidden = messageCount === 0;
+        badge.setAttribute('aria-label', `${messageCount} unread ${messageCount === 1 ? 'message' : 'messages'}`);
       });
     }
+    notificationPopovers.forEach((popover) => renderNotificationPopover(popover, notificationInboxData(data, popover.inbox)));
+  }
+
+  function renderNotificationPopover(popover, data) {
+    const { inbox, list, count, markAll } = popover;
+    const unread = Number(data?.unread_count || 0);
+    if (count) count.textContent = String(unread);
+    if (markAll) markAll.disabled = unread === 0;
+    if (!list) return;
+
+    const items = data?.items ?? [];
     notificationUpdater ||= createDOMUpdater();
     const content = document.createDocumentFragment();
     if (!items.length) {
@@ -679,9 +696,10 @@
       empty.className = 'notification-empty';
       const mark = document.createElement('span'); mark.append(icon('check-circle'));
       const strong = document.createElement('strong'); strong.textContent = 'You’re all caught up';
-      const small = document.createElement('small'); small.textContent = 'New workplace activity will appear here.';
+      const small = document.createElement('small');
+      small.textContent = inbox === 'messages' ? 'New message notifications will appear here.' : 'New workplace activity will appear here.';
       empty.append(mark, strong, small);
-      notificationUpdater.children(notificationList, [empty]);
+      notificationUpdater.children(list, [empty]);
       return;
     }
     items.slice(0, 8).forEach((item) => {
@@ -689,7 +707,7 @@
       row.className = 'notification-mini-item';
       row.dataset.liveKey = `notification:${item.id}`;
       const link = document.createElement('a');
-      link.href = notificationHref(url(item.link_url || '/notifications'));
+      link.href = notificationHref(url(item.link_url || notificationHistoryUrl(inbox)));
       link.dataset.notificationId = String(item.id);
       link.classList.toggle('unread', !item.is_read);
       const mark = document.createElement('i'); mark.append(icon(item.icon || 'bell'));
@@ -710,7 +728,7 @@
       row.append(link, remove);
       content.append(row);
     });
-    notificationUpdater.children(notificationList, content.childNodes);
+    notificationUpdater.children(list, content.childNodes);
   }
   function syncNotificationSelection({ animate = false } = {}) {
     if (!notificationPageList) return;
@@ -751,11 +769,12 @@
 
   function renderNotificationPage(data) {
     if (!notificationPageList) return;
-    const items = Array.isArray(data?.items) ? data.items : [];
+    const inbox = notificationInboxData(data, notificationPageInbox);
+    const items = inbox?.items ?? [];
     notificationPageItems.clear();
     items.forEach((item) => notificationPageItems.set(Number(item.id), item));
     syncNotificationSelection();
-    if (notificationPageMarkAll) notificationPageMarkAll.hidden = Number(data?.unread_count || 0) === 0;
+    if (notificationPageMarkAll) notificationPageMarkAll.hidden = Number(inbox?.unread_count || 0) === 0;
     if (notificationPageDeleteAll) notificationPageDeleteAll.hidden = items.length === 0;
     const signature = JSON.stringify(items.map((item) => [item.id, item.is_read, item.title, item.message, item.created_at, item.link_url, item.icon]));
     if (signature === notificationPageSignature) return;
@@ -763,10 +782,7 @@
     notificationUpdater ||= createDOMUpdater();
     const content = document.createDocumentFragment();
     if (!items.length) {
-      const empty = document.createElement('div');
-      empty.className = 'empty-state test-empty';
-      empty.innerHTML = `<span>${icon('check-circle').outerHTML}</span><strong>You’re all caught up</strong><p>New activity will appear here.</p>`;
-      notificationUpdater.children(notificationPageList, [empty]);
+      notificationUpdater.children(notificationPageList, [emptyNotificationPage()]);
       return;
     }
     items.forEach((item) => {
@@ -784,7 +800,7 @@
       checkbox.setAttribute('aria-label', `Select notification: ${item.title}`);
       selection.append(checkbox);
       const link = document.createElement('a');
-      link.href = notificationHref(url(item.link_url || '/notifications'));
+      link.href = notificationHref(url(item.link_url || notificationHistoryUrl(notificationPageInbox)));
       link.dataset.pageNotificationId = String(item.id);
       const mark = document.createElement('i'); mark.append(icon(item.icon || 'bell'));
       const copy = document.createElement('span');
@@ -816,10 +832,19 @@
     notificationUpdater.children(notificationPageList, content.childNodes);
     syncNotificationSelection();
   }
+
+  function emptyNotificationPage() {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state test-empty';
+    const updates = notificationPageInbox === 'messages' ? 'New message notifications' : 'New activity';
+    empty.innerHTML = `<span>${icon('check-circle').outerHTML}</span><strong>You’re all caught up</strong><p>${updates} will appear here.</p>`;
+    return empty;
+  }
+
   async function refreshNotifications(silent = true) {
     const requestId = ++notificationRequestId;
     try {
-      const response = await api(`/api/notifications?limit=${notificationLimit}`);
+      const response = await api(notificationEndpoint('/api/notifications', notificationPageInbox, notificationLimit));
       if (requestId !== notificationRequestId) return;
       renderNotifications(response.data);
       renderNotificationPage(response.data);
@@ -828,7 +853,7 @@
     }
   }
 
-  async function deleteNotification(id, pageRow = null, button = null) {
+  async function deleteNotification(id, inbox, pageRow = null, button = null) {
     if (notificationPageBusy) return;
     const confirmed = await confirmOverlay({
       title: 'Delete this notification?',
@@ -839,20 +864,16 @@
     if (!confirmed) return;
     if (button) button.disabled = true;
     try {
-      const response = await api(`/api/notifications/${id}`, { method: 'DELETE' });
+      const response = await api(notificationEndpoint(`/api/notifications/${id}`, inbox), { method: 'DELETE' });
       notificationSelectedIds.delete(id);
       notificationPageItems.delete(id);
       if (pageRow) {
         pageRow.remove();
-        const pageList = document.querySelector('[data-notification-page-list]');
-        if (pageList && !pageList.querySelector('[data-page-notification-row]')) {
-          const empty = document.createElement('div');
-          empty.className = 'empty-state test-empty';
-          empty.innerHTML = `<span>${icon('check-circle').outerHTML}</span><strong>You’re all caught up</strong><p>New activity will appear here.</p>`;
-          pageList.append(empty);
+        if (!notificationPageList.querySelector('[data-page-notification-row]')) {
+          notificationPageList.append(emptyNotificationPage());
         }
       }
-      if (Number(response.data?.unread_count || 0) === 0) {
+      if (Number(notificationInboxData(response.data, notificationPageInbox)?.unread_count || 0) === 0) {
         if (notificationPageMarkAll) notificationPageMarkAll.hidden = true;
       }
       notificationRequestId++;
@@ -865,42 +886,68 @@
       toast('Notification not deleted', error.message, 'error', 5000);
     }
   }
-  if (notificationTrigger && notificationMenu) {
-    const closeNotifications = () => {
-      notificationMenu.hidden = true;
-      notificationTrigger.setAttribute('aria-expanded', 'false');
-    };
-    notificationTrigger.addEventListener('click', (event) => {
-      event.stopPropagation();
-      const opening = notificationMenu.hidden;
-      notificationMenu.hidden = !opening;
-      notificationTrigger.setAttribute('aria-expanded', String(opening));
-      if (opening) refreshNotifications();
+
+  const topbarPopovers = [...notificationPopovers];
+  if (profileTrigger && profileMenu) topbarPopovers.push({ trigger: profileTrigger, menu: profileMenu });
+
+  function setPopoverOpen({ trigger, menu }, open) {
+    menu.hidden = !open;
+    trigger.setAttribute('aria-expanded', String(open));
+  }
+
+  topbarPopovers.forEach((popover) => {
+    popover.trigger.addEventListener('click', (event) => {
+      const opening = popover.menu.hidden;
+      topbarPopovers.forEach((item) => setPopoverOpen(item, opening && item === popover));
+      if (opening && popover.inbox) {
+        if (event.detail === 0) popover.menu.querySelector('a')?.focus({ preventScroll: true });
+        refreshNotifications();
+      }
     });
+  });
+  if (topbarPopovers.length) {
     document.addEventListener('click', (event) => {
-      if (!notificationMenu.contains(event.target)) closeNotifications();
+      topbarPopovers.forEach((popover) => {
+        if (!popover.menu.hidden && !popover.menu.contains(event.target) && !popover.trigger.contains(event.target)) {
+          setPopoverOpen(popover, false);
+        }
+      });
     });
-    notificationList?.addEventListener('click', async (event) => {
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      const popover = topbarPopovers.find(({ menu }) => !menu.hidden);
+      if (!popover) return;
+      const returnFocus = popover.menu.contains(document.activeElement);
+      setPopoverOpen(popover, false);
+      if (returnFocus) popover.trigger.focus({ preventScroll: true });
+    });
+  }
+
+  async function openNotification(event, link, id, inbox) {
+    event.preventDefault();
+    const destination = link.href;
+    try {
+      await api(notificationEndpoint('/api/notifications/read', inbox), { method: 'POST', body: { ids: [id] } });
+    } finally {
+      window.location.assign(destination);
+    }
+  }
+
+  notificationPopovers.forEach(({ inbox, list, markAll }) => {
+    list?.addEventListener('click', async (event) => {
       const remove = event.target.closest('[data-delete-notification]');
       if (remove) {
         event.preventDefault();
         event.stopPropagation();
-        await deleteNotification(Number(remove.dataset.deleteNotification), null, remove);
+        await deleteNotification(Number(remove.dataset.deleteNotification), inbox, null, remove);
         return;
       }
       const link = event.target.closest('[data-notification-id]');
-      if (!link) return;
-      event.preventDefault();
-      const destination = link.href;
-      try {
-        await api('/api/notifications/read', { method: 'POST', body: { ids: [Number(link.dataset.notificationId)] } });
-      } finally {
-        window.location.assign(destination);
-      }
+      if (link) await openNotification(event, link, Number(link.dataset.notificationId), inbox);
     });
-    document.querySelector('[data-mark-all-read]')?.addEventListener('click', async () => {
+    markAll?.addEventListener('click', async () => {
       try {
-        const response = await api('/api/notifications/read', { method: 'POST', body: { all: true } });
+        const response = await api(notificationEndpoint('/api/notifications/read', inbox), { method: 'POST', body: { all: true } });
         notificationRequestId++;
         renderNotifications(response.data);
         if (notificationPageList) refreshNotifications();
@@ -908,9 +955,9 @@
         toast('Could not update notifications', error.message, 'error');
       }
     });
-  }
+  });
 
-  if (notificationTrigger && body.dataset.notificationsLive === '1') {
+  if (notificationPopovers.length && body.dataset.notificationsLive === '1') {
     const channel = `notifications-${Number(body.dataset.userId)}`;
     const anotherLiveStream = Boolean(document.querySelector('[data-live-module]:not([data-live-local="1"]), [data-rota-card]'));
     let revision = 0;
@@ -984,7 +1031,9 @@
     notificationPageBusy = true;
     syncNotificationSelection();
     try {
-      const response = await api('/api/notifications/read?limit=100', { method: 'POST', body: ids === null ? { all: true } : { ids } });
+      const response = await api(notificationEndpoint('/api/notifications/read', notificationPageInbox, 100), {
+        method: 'POST', body: ids === null ? { all: true } : { ids },
+      });
       notificationRequestId++;
       renderNotifications(response.data);
       renderNotificationPage(response.data);
@@ -1005,13 +1054,15 @@
       const confirmed = await confirmOverlay({
         title: ids === null ? 'Delete all notifications?' : `Delete ${ids.length} selected ${ids.length === 1 ? 'notification' : 'notifications'}?`,
         message: ids === null
-          ? 'Permanently delete all read and unread notifications from your inbox, including older notifications not shown here? Related messages, reminders, notices and records will not be deleted. New notifications can still arrive.'
+          ? `Permanently delete all read and unread notifications in ${notificationPageInbox === 'messages' ? 'the message inbox' : 'the activity inbox'}, including older alerts?`
           : 'Only the selected notifications will be removed from your inbox. Related messages, reminders, notices and records will not be deleted.',
         confirmLabel: ids === null ? 'Delete all notifications' : 'Delete selected',
         danger: true,
       });
       if (!confirmed) return;
-      const response = await api('/api/notifications', { method: 'DELETE', ...(ids === null ? {} : { body: { ids } }) });
+      const response = await api(notificationEndpoint('/api/notifications', notificationPageInbox), {
+        method: 'DELETE', ...(ids === null ? {} : { body: { ids } }),
+      });
       // Supersede any inbox refresh started before the deletion completed.
       notificationRequestId++;
       renderNotifications(response.data);
@@ -1050,13 +1101,14 @@
   });
   if (notificationSelectionSize) window.addEventListener('resize', notificationSelectionSize.cancel);
   syncNotificationSelection();
-  document.querySelector('[data-notification-page-list]')?.addEventListener('click', async (event) => {
+  notificationPageList?.addEventListener('click', async (event) => {
     const remove = event.target.closest('[data-delete-notification]');
     if (remove) {
       event.preventDefault();
       event.stopPropagation();
       await deleteNotification(
         Number(remove.dataset.deleteNotification),
+        notificationPageInbox,
         remove.closest('[data-page-notification-row]'),
         remove,
       );
@@ -1064,13 +1116,7 @@
     }
     const link = event.target.closest('[data-page-notification-id]');
     if (!link?.closest('[data-page-notification-row]')?.classList.contains('unread')) return;
-    event.preventDefault();
-    const destination = link.href;
-    try {
-      await api('/api/notifications/read', { method: 'POST', body: { ids: [Number(link.dataset.pageNotificationId)] } });
-    } finally {
-      window.location.assign(destination);
-    }
+    await openNotification(event, link, Number(link.dataset.pageNotificationId), notificationPageInbox);
   });
 
   const mainNavigation = document.querySelector('.main-nav:not([hidden])');

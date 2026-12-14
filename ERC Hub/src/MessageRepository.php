@@ -235,6 +235,45 @@ final class MessageRepository
         return ['unread_count' => (int) $statement->fetchColumn()];
     }
 
+    public function legacyNotificationDestination(int $userId, int $conversationId, int $notificationId): string
+    {
+        $chatLink = $this->conversationNotificationLink($conversationId);
+        $alert = $this->db->prepare("SELECT actor_user_id, title, message, created_at FROM hub_notifications
+            WHERE id = ? AND user_id = ? AND type = 'private_message' AND link_url = ? AND actor_user_id <> user_id");
+        $alert->execute([$notificationId, $userId, $chatLink]);
+        $notification = $alert->fetch();
+        if (!$notification) return $chatLink;
+
+        $preview = trim((string) $notification['message']);
+        // Group invitations, deletion alerts and batch summaries lead to the conversation.
+        if (in_array($preview, ['', 'The group is ready to use.', 'This message was deleted by its sender.'], true)
+            || ($preview === 'New messages in this group will appear in your inbox.' && str_starts_with($notification['title'], 'Added to group: '))
+            || preg_match('/^(?:Sent \d+ attachments|\d+ forwarded messages)$/D', $preview)) {
+            return $chatLink;
+        }
+
+        // Old alerts were written just after the message and only stored its preview.
+        $candidates = $this->db->prepare('SELECT message.id, message.body, image.id IS NOT NULL AS has_image
+            FROM hub_private_messages message
+            JOIN hub_message_participants me
+              ON me.conversation_id = message.conversation_id AND me.user_id = ? AND me.left_at IS NULL
+            LEFT JOIN hub_private_message_images image ON image.message_id = message.id
+            WHERE message.conversation_id = ? AND message.sender_user_id = ?
+              AND message.id > GREATEST(COALESCE(me.cleared_through_message_id, 0), COALESCE(me.deleted_through_message_id, 0))
+              AND message.deleted_at IS NULL AND message.system_event IS NULL
+              AND message.created_at BETWEEN DATE_SUB(?, INTERVAL 5 SECOND) AND ?');
+        $candidates->execute([$userId, $conversationId, $notification['actor_user_id'], $notification['created_at'], $notification['created_at']]);
+
+        $match = null;
+        while ($candidate = $candidates->fetch()) {
+            $candidatePreview = $this->messagePreview((string) $candidate['body'], (bool) $candidate['has_image']);
+            if (trim(mb_substr($candidatePreview, 0, 220)) !== $preview) continue;
+            if ($match !== null) return $chatLink;
+            $match = (int) $candidate['id'];
+        }
+        return $this->conversationNotificationLink($conversationId, $match);
+    }
+
     public function conversation(int $conversationId, int $userId, ?int $focusMessageId = null): array
     {
         $conversation = $this->conversationMeta($conversationId, $userId);

@@ -135,6 +135,12 @@ $layoutCustomNavigationActive = static function (array $item) use ($layoutCurren
 $layoutNotificationCounts = is_array($notificationSummary['module_counts'] ?? null)
     ? $notificationSummary['module_counts']
     : [];
+$layoutCanOpenMessages = ERCHub\PermissionRepository::allowsRankAccess($user, '/messages');
+$layoutMessageUnread = (int) ($messageSummary['unread_count'] ?? 0);
+$layoutNotificationPopovers = ['notification' => $notificationSummary ?? []];
+if ($layoutCanOpenMessages) {
+    $layoutNotificationPopovers['message-notification'] = $notificationSummary['messages'] ?? [];
+}
 $layoutNotificationBadge = static function (string $moduleId) use ($layoutNotificationCounts): string {
     $count = max(0, (int) ($layoutNotificationCounts[$moduleId] ?? 0));
     $label = $count === 1 ? '1 unread notification' : $count . ' unread notifications';
@@ -297,11 +303,13 @@ $siteEditorJson = json_encode(
         <div class="topbar-actions">
           <?php if ($siteCanEdit): ?><button class="site-editor-toggle" type="button" data-site-editor-toggle aria-label="Turn on interactive site edit mode" aria-pressed="false" title="Interactive site edit mode · Ctrl+Shift+E"><span aria-hidden="true"><?= ERCHub\HubIcon::svg('pencil-simple') ?></span><span><strong>Edit site</strong><small>Administrator</small></span></button><?php endif; ?>
           <?php include __DIR__ . '/_hub-search-trigger.php'; ?>
-          <a class="topbar-icon notification-trigger message-shortcut" href="<?= e(hub_url('/messages')) ?>" aria-label="Open private messages">
+          <?php if ($layoutCanOpenMessages): ?>
+          <button class="topbar-icon notification-trigger message-shortcut" type="button" data-message-notification-trigger aria-label="Open private message notifications" aria-expanded="false" aria-controls="message-notification-popover" aria-describedby="private-messages-unread">
             <span aria-hidden="true"><?= ERCHub\HubIcon::svg('chats-circle', 'topbar-action-icon') ?></span>
-            <b data-message-badge <?= empty($messageSummary['unread_count']) ? 'hidden' : '' ?>><?= e(min(99, (int) ($messageSummary['unread_count'] ?? 0))) ?></b>
-          </a>
-          <button class="topbar-icon notification-trigger" type="button" data-notification-trigger aria-label="Open notifications" aria-expanded="false">
+            <b id="private-messages-unread" data-message-badge aria-label="<?= e($layoutMessageUnread . ($layoutMessageUnread === 1 ? ' unread message' : ' unread messages')) ?>" <?= $layoutMessageUnread === 0 ? 'hidden' : '' ?>><?= e(min(99, $layoutMessageUnread)) ?></b>
+          </button>
+          <?php endif; ?>
+          <button class="topbar-icon notification-trigger" type="button" data-notification-trigger aria-label="Open notifications" aria-expanded="false" aria-controls="notification-popover">
             <span aria-hidden="true"><?= ERCHub\HubIcon::svg('bell', 'topbar-action-icon topbar-bell-icon') ?></span>
             <b data-notification-badge <?= empty($notificationSummary['unread_count']) ? 'hidden' : '' ?>><?= e(min(99, (int) ($notificationSummary['unread_count'] ?? 0))) ?></b>
           </button>
@@ -316,15 +324,23 @@ $siteEditorJson = json_encode(
           <a href="<?= e(hub_url('/account')) ?>">My account <span><?= ERCHub\HubIcon::svg('caret-right') ?></span></a>
           <?php include __DIR__ . '/_sign-out-options.php'; ?>
         </div>
-        <div class="notification-popover overlay-popover" data-notification-menu hidden>
-          <header><span><strong>Notifications</strong><small><b data-notification-count><?= e((int) ($notificationSummary['unread_count'] ?? 0)) ?></b> unread</small></span><button type="button" data-mark-all-read>Mark all read</button></header>
-          <div class="notification-mini-list" data-notification-list>
-            <?php if (empty($notificationSummary['items'])): ?>
-              <div class="notification-empty"><span><?= ERCHub\HubIcon::svg('check-circle') ?></span><strong>You’re all caught up</strong><small>New workplace activity will appear here.</small></div>
+        <?php foreach ($layoutNotificationPopovers as $prefix => $inboxSummary):
+            $isMessagePopover = $prefix === 'message-notification';
+            $unreadAlerts = (int) ($inboxSummary['unread_count'] ?? 0);
+            $historyUrl = $isMessagePopover ? '/notifications?inbox=messages' : '/notifications';
+        ?>
+        <section id="<?= e($prefix) ?>-popover" class="notification-popover overlay-popover<?= $isMessagePopover ? ' message-notification-popover' : '' ?>" data-<?= e($prefix) ?>-menu aria-labelledby="<?= e($prefix) ?>-heading" hidden>
+          <header>
+            <span><strong id="<?= e($prefix) ?>-heading"><?= $isMessagePopover ? 'Private Messages' : 'Notifications' ?></strong><small><b data-<?= e($prefix) ?>-count><?= e($unreadAlerts) ?></b> unread</small></span>
+            <button type="button" data-mark-all-read <?= $unreadAlerts === 0 ? 'disabled' : '' ?>>Mark all read</button>
+          </header>
+          <div class="notification-mini-list" data-<?= e($prefix) ?>-list>
+            <?php if (empty($inboxSummary['items'])): ?>
+              <div class="notification-empty"><span><?= ERCHub\HubIcon::svg('check-circle') ?></span><strong>You’re all caught up</strong><small><?= $isMessagePopover ? 'New message notifications will appear here.' : 'New workplace activity will appear here.' ?></small></div>
             <?php else: ?>
-              <?php foreach ($notificationSummary['items'] as $notification): ?>
-                <article class="notification-mini-item">
-                  <a class="<?= empty($notification['is_read']) ? 'unread' : '' ?>" href="<?= e(hub_url($notification['link_url'] ?: '/notifications')) ?>" data-notification-id="<?= e($notification['id']) ?>">
+              <?php foreach ($inboxSummary['items'] as $notification): ?>
+                <article class="notification-mini-item" data-live-key="notification:<?= e($notification['id']) ?>">
+                  <a class="<?= empty($notification['is_read']) ? 'unread' : '' ?>" href="<?= e(hub_url($notification['link_url'] ?: $historyUrl)) ?>" data-notification-id="<?= e($notification['id']) ?>">
                     <i><?= ERCHub\HubIcon::svg($notification['icon'] ?? 'bell') ?></i>
                     <span><strong><?= e($notification['title']) ?></strong><small><?= e($notification['message']) ?></small><time datetime="<?= e($notification['created_at']) ?>" data-relative-time><?= e($notification['created_at']) ?></time></span>
                   </a>
@@ -333,8 +349,12 @@ $siteEditorJson = json_encode(
               <?php endforeach; ?>
             <?php endif; ?>
           </div>
-          <footer><a href="<?= e(hub_url('/notifications')) ?>">View all notifications <span><?= ERCHub\HubIcon::svg('arrow-right') ?></span></a></footer>
-        </div>
+          <footer>
+            <?php if ($isMessagePopover): ?><a href="<?= e(hub_url('/messages')) ?>">Open Messages</a><?php endif; ?>
+            <a href="<?= e(hub_url($historyUrl)) ?>"><?= $isMessagePopover ? 'View all message alerts' : 'View all notifications' ?> <span><?= ERCHub\HubIcon::svg('arrow-right') ?></span></a>
+          </footer>
+        </section>
+        <?php endforeach; ?>
       </header>
 
       <?php if (!empty($flash)): ?>

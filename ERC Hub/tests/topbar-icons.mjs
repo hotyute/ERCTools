@@ -17,12 +17,24 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 950 } });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    const reads = [];
+    const alert = (id, title, link_url) => ({ id, title, link_url, message: 'Example alert', is_read: false, created_at: '2026-12-14T10:00:00Z' });
+    const activity = alert(1, 'Reminder', '/rota');
+    const privateAlerts = [alert(2, 'New message', '/messages?conversation=42&message=49'), alert(3, 'Older message', '/messages?conversation=42&notification=3')];
+    const notificationData = () => ({ data: {
+      unread_count: 7, message_unread_count: 3, hours_review_count: 0, module_counts: {}, items: [activity],
+      messages: { unread_count: privateAlerts.filter(item => !item.is_read).length, items: privateAlerts },
+    } });
     await page.route('https://topbar.test/**', (route) => {
-      const path = new URL(route.request().url()).pathname;
-      if (path === '/assets/hub-icons.svg') return route.fulfill({ contentType: 'image/svg+xml', body: sprite });
-      if (path === '/api/notifications') return route.fulfill({ json: { data: {
-        unread_count: 7, message_unread_count: 3, hours_review_count: 0, module_counts: {}, items: [],
-      } } });
+      const { pathname, searchParams } = new URL(route.request().url());
+      if (pathname === '/assets/hub-icons.svg') return route.fulfill({ contentType: 'image/svg+xml', body: sprite });
+      if (pathname === '/api/notifications/read') {
+        const inbox = searchParams.get('inbox');
+        reads.push({ inbox, body: route.request().postDataJSON() });
+        if (inbox === 'messages') privateAlerts.forEach(item => { item.is_read = true; });
+        return route.fulfill({ json: notificationData() });
+      }
+      if (pathname === '/api/notifications') return route.fulfill({ json: notificationData() });
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html });
     });
     await page.goto('https://topbar.test/fixture');
@@ -42,8 +54,7 @@ try {
     await page.waitForFunction(() => [...document.querySelectorAll('.topbar-actions .topbar-icon svg')].every(node =>
       node.parentElement.parentElement.offsetWidth === 0 || node.getBBox().width > 0));
     assert.equal(await search.getAttribute('aria-label'), 'Search ERC Hub');
-    assert.equal(await messages.getAttribute('aria-label'), 'Open private messages');
-    assert.equal(await messages.getAttribute('href'), '/messages');
+    assert.equal(await messages.getAttribute('aria-label'), 'Open private message notifications');
     assert.equal(await page.locator('.topbar-actions .topbar-icon').evaluateAll((nodes) => nodes.every((node) => {
       if (getComputedStyle(node).display === 'none') return true;
       const frame = node.getBoundingClientRect(), svg = node.querySelector('svg').getBoundingClientRect();
@@ -59,13 +70,33 @@ try {
     await bell.locator('svg').click();
     await page.waitForFunction(() => document.querySelector('[data-notification-badge]').textContent === '7');
     assert.equal(await bell.getAttribute('aria-expanded'), 'true');
-    assert.equal(await page.locator('[data-notification-menu]').isVisible(), true);
+    const bellMenu = page.locator('[data-notification-menu]');
+    const messageMenu = page.locator('[data-message-notification-menu]');
+    assert.equal(await bellMenu.isVisible(), true);
+    assert.deepEqual(await bellMenu.locator('[data-notification-id]').evaluateAll(links => links.map(link => link.dataset.notificationId)), ['1']);
     assert.equal(await page.locator('[data-message-badge]').textContent(), '3', 'Unread message counts must stay independent of the icon.');
-    await bell.click();
-    assert.equal(await bell.getAttribute('aria-expanded'), 'false');
-    await messages.evaluate((anchor) => anchor.addEventListener('click', (event) => { event.preventDefault(); window.__messageClicked = true; }, { once: true }));
     await messages.locator('svg').click();
-    assert.equal(await page.evaluate(() => window.__messageClicked), true, 'Clicks on the SVG must still activate the message link.');
+    assert.equal(await bell.getAttribute('aria-expanded'), 'false');
+    assert.equal(await bellMenu.isVisible(), false);
+    assert.equal(await messages.getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(await messageMenu.locator('[data-notification-id]').evaluateAll(links => links.map(link => link.dataset.notificationId)), ['2', '3']);
+    assert.equal(await messageMenu.getByRole('link', { name: 'Open Messages' }).getAttribute('href'), '/messages');
+    assert.equal(await messageMenu.getByRole('link', { name: 'View all message alerts' }).getAttribute('href'), '/notifications?inbox=messages');
+    assert.equal(await messageMenu.locator('[data-notification-id="3"]').getAttribute('href'), '/messages?conversation=42&notification=3');
+    const bounds = await messageMenu.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
+    await messageMenu.getByRole('button', { name: 'Mark all read' }).click();
+    await page.waitForFunction(() => document.querySelector('[data-message-notification-count]').textContent === '0');
+    assert.deepEqual(reads, [{ inbox: 'messages', body: { all: true } }]);
+    assert.equal(await page.locator('[data-message-badge]').textContent(), '3');
+    assert.equal(await page.locator('[data-notification-badge]').textContent(), '7');
+    await page.keyboard.press('Escape');
+    assert.equal(await messageMenu.isVisible(), false);
+    await messages.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await messageMenu.locator('[data-notification-id="2"]').evaluate(link => link === document.activeElement), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await messages.evaluate(button => button === document.activeElement), true);
     if (process.env.ERC_TOPBAR_ICONS_OUTPUT && width === 1440) {
       // Isolate the three real controls for a clear visual comparison.
       await page.locator('.topbar-actions > :not(.topbar-icon)').evaluateAll((nodes) => nodes.forEach((node) => { node.hidden = true; }));
@@ -73,6 +104,6 @@ try {
     }
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(`Topbar icons ${width}px: matching icon sizing, centred unchanged buttons, quick actions, message link and live badges passed.`);
+    console.log(`Topbar icons ${width}px: separate notification menus, keyboard access, scoped read actions, message links and independent badges passed.`);
   }
 } finally { await browser.close(); }
