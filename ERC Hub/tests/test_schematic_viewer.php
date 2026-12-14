@@ -327,7 +327,8 @@ try {
         'The read-only viewer exposed upload controls.');
     $writerHtml = renderViewer($repository->library($writer, false, $setId), $writer);
     check(str_contains($writerHtml, 'data-schematic-camera-add') && str_contains($writerHtml, 'data-last-seen-action')
-        && !preg_match('/data-annotation-tool="(?:select|crosshair|oval|polygon)"/', $writerHtml),
+        && !preg_match('/data-annotation-tool="(?:select|crosshair|oval|polygon)"/', $writerHtml)
+        && !str_contains($writerHtml, 'data-annotation-edit'),
         'A non-Administrator schematic writer received annotation editing controls.');
 
     $repository->updateSet($writer, $added['id'], 'rename', ['version' => 1, 'name' => 'Updated title']);

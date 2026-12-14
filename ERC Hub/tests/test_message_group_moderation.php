@@ -84,6 +84,10 @@ $deleted=$repo->moderateGroup($group,['action'=>'delete','confirm_name'=>$metada
 messageCheck($deleted['deleted'] && !$deleted['attachment_cleanup_pending'] && !is_file($storage.'/'.$storageName) && is_file($storage.'/keep.txt'),'Permanent deletion did not safely clean only its files.');
 foreach(['hub_message_participants','hub_private_messages','hub_message_presence'] as $table) messageCheck((int)$db->query("SELECT COUNT(*) FROM $table WHERE conversation_id=$group")->fetchColumn()===0,'Group data survived permanent deletion.');
 foreach(['hub_private_message_images','hub_private_message_likes','hub_private_message_reports'] as $table) messageCheck((int)$db->query("SELECT COUNT(*) FROM $table WHERE message_id=$messageId")->fetchColumn()===0,'Child data survived deletion.');
+$remainingLinks = $db->query("SELECT link_url FROM hub_notifications WHERE type='private_message'")->fetchAll(PDO::FETCH_COLUMN);
+messageCheck(count($remainingLinks) > 0 && !array_filter($remainingLinks, static fn (string $link): bool =>
+    $link === '/messages?conversation=' . $group || str_starts_with($link, '/messages?conversation=' . $group . '&message=')),
+    'Deleting the group left a notification linked to its conversation or messages.');
 messageCheck(count($repo->conversation($other,1)['messages'])===2 && count($repo->conversation($direct,1)['messages'])===1,'Deleting a group affected another conversation.');
 messageCheck($db->query("SELECT new_value FROM hub_site_edit_audit ORDER BY id DESC LIMIT 1")->fetchColumn()==='permanently_deleted','Permanent deletion audit missing.');
 messageCheck(!str_contains(json_encode($db->query('SELECT * FROM hub_site_edit_audit')->fetchAll()),'Confidential'),'Audit retained private message contents.');

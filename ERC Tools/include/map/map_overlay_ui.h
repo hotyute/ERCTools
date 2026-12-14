@@ -49,6 +49,14 @@ struct OverlaySlider
     bool hot = false;
 };
 
+struct OverlayPanelAccent
+{
+    D2D1_COLOR_F colour;
+    float fillOpacity;
+    float borderOpacity;
+    float borderWidth;
+};
+
 class MapOverlayUiRenderer
 {
 public:
@@ -61,7 +69,7 @@ public:
     float MeasureTextHeight(const std::wstring& text, IDWriteTextFormat* format, float width) const;
     float MeasureTextWidth(const std::wstring& text, IDWriteTextFormat* format, float width) const;
 
-    void DrawGlassPanel(const D2D1_RECT_F& rect, float radius = 12.0f);
+    void DrawGlassPanel(const D2D1_RECT_F& rect, float radius = 12.0f, const OverlayPanelAccent* accent = nullptr);
     void DrawLabel(const std::wstring& text, IDWriteTextFormat* format, const D2D1_RECT_F& rect, ID2D1Brush* brush = nullptr);
     void DrawButton(const OverlayButton& button);
     void DrawTab(const std::wstring& text, const D2D1_RECT_F& bounds, bool selected, bool hot);
@@ -91,6 +99,7 @@ private:
     ID2D1RenderTarget* m_boundRenderTarget = nullptr;
     IDWriteFactory* m_boundWriteFactory = nullptr;
     ComPtr<ID2D1SolidColorBrush> m_panelBrush;
+    ComPtr<ID2D1SolidColorBrush> m_panelAccentBrush;
     ComPtr<ID2D1SolidColorBrush> m_panelStrongBrush;
     ComPtr<ID2D1SolidColorBrush> m_borderBrush;
     ComPtr<ID2D1SolidColorBrush> m_textBrush;

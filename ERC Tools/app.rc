@@ -1,3 +1,4 @@
 #include "include/app/resource_ids.h"
 
 IDI_ERC_TOOLS ICON "assets\\ag-lockdown.ico"
+IDW_COUNTDOWN_COMPLETE WAVE "assets\\sounds\\timer_complete.wav"

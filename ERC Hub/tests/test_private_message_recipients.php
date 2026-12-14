@@ -117,6 +117,11 @@ function testMessageRecipients(?array $upload = null, bool $replyBatch = false):
         $result = $repo->startMany(1, ['2', 3, 2], ' Hello both ', $actor);
         messageCheck($result['recipient_user_ids'] === [2, 3] && count($result['deliveries']) === 2, 'Recipients were not deduplicated.');
         messageCheck(messageCounts($db) === [2, 2, 2, 0], 'Expected two independent conversations/messages/notifications.');
+        $notificationQuery = $db->prepare('SELECT link_url, message, is_read FROM hub_notifications WHERE user_id = ? ORDER BY id DESC LIMIT 1');
+        $notificationFor = static function (int $recipient) use ($notificationQuery): array {
+            $notificationQuery->execute([$recipient]);
+            return $notificationQuery->fetch();
+        };
         foreach ($result['deliveries'] as $delivery) {
             $id = $delivery['conversation_id'];
             $recipient = $delivery['recipient']['id'];
@@ -125,11 +130,35 @@ function testMessageRecipients(?array $upload = null, bool $replyBatch = false):
             messageCheck(array_map('intval', $query->fetchAll(PDO::FETCH_COLUMN)) === [1, $recipient], 'Another recipient was exposed as a participant.');
             $detail = $repo->conversation($id, $recipient);
             messageCheck($detail['messages'][0]['body'] === 'Hello both', 'Recipient did not receive the text.');
+            messageCheck($notificationFor($recipient)['link_url'] === "/messages?conversation=$id&message=" . $delivery['message_id'],
+                'The alert must link to this recipient’s copy of the message.');
             messageReject(fn () => $repo->conversation($id, $recipient === 2 ? 3 : 2), 'not available');
         }
+        $conversationId = $result['deliveries'][0]['conversation_id'];
+        $chatLink = '/messages?conversation=' . $conversationId;
+        $db->prepare('UPDATE hub_notifications SET link_url = ? WHERE user_id = 2')->execute([$chatLink]);
         $again = $repo->start(1, 2, 'Existing private chat', $actor);
-        messageCheck($again['conversation_id'] === $result['deliveries'][0]['conversation_id'], 'An existing direct chat was duplicated.');
+        messageCheck($again['conversation_id'] === $conversationId, 'An existing direct chat was duplicated.');
         messageCheck(messageCounts($db) === [2, 3, 2, 0], 'Legacy single-recipient sends or notification reuse regressed.');
+        messageCheck($notificationFor(2)['link_url'] === $chatLink . '&message=' . $again['message_id'], 'Refreshing an older alert must add the new message ID.');
+        $reply = $repo->reply($conversationId, 1, 'Latest message', null, $actor);
+        $messageLink = $chatLink . '&message=' . $reply['message_id'];
+        messageCheck($notificationFor(2)['link_url'] === $messageLink && messageCounts($db) === [2, 4, 2, 0],
+            'The unread alert should keep its place and link to the latest message it previews.');
+        $repo->editMessage($conversationId, $again['message_id'], 1, 'Older edit');
+        messageCheck($notificationFor(2)['message'] === 'Latest message', 'Editing another message changed the linked preview.');
+        $repo->editMessage($conversationId, $reply['message_id'], 1, 'Edited latest message');
+        messageCheck($notificationFor(2)['message'] === 'Edited latest message', 'The linked preview did not follow its message edit.');
+        $repo->deleteMessage($conversationId, $reply['message_id'], 1);
+        messageCheck($notificationFor(2)['message'] === 'This message was deleted by its sender.' && $notificationFor(2)['link_url'] === $messageLink,
+            'Deleting the linked message left its original preview.');
+
+        $notifier = new NotificationRepository($db);
+        $notifier->create(2, 'private_message', 'Earlier alert', 'Conversation only', $chatLink);
+        $notifier->create(2, 'private_message', 'Other conversation', 'Different chat', $chatLink . '0&message=99');
+        $repo->markRead($conversationId, 2);
+        $readStatus = $db->query('SELECT is_read FROM hub_notifications WHERE user_id = 2 ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+        messageCheck(array_map('intval', $readStatus) === [1, 1, 0], 'Reading the chat must acknowledge both its link formats and leave other chats unread.');
         $before = messageCounts($db);
         foreach ([[], [1], [0], [2, 4], [2, 999], [2, 'bad'], [2, [3]], range(2, 47)] as $ids) {
             messageReject(fn () => $repo->startMany(1, $ids, 'Invalid', $actor), match (true) {

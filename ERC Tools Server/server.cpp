@@ -15,6 +15,7 @@
 #include <winhttp.h>
 
 #include "../shared/payload_codec.h"
+#include "incident_read_store.h"
 
 #include <nlohmann/json.hpp>
 
@@ -22,7 +23,9 @@
 #include <atomic>
 #include <condition_variable>
 #include <cctype>
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cwchar>
 #include <cwctype>
@@ -345,6 +348,17 @@ static std::wstring TrimWide(std::wstring s)
     while (!s.empty() && std::iswspace(s.back()))
         s.pop_back();
     return s;
+}
+
+static std::optional<double> ParseStoredNoteCoordinate(const std::wstring& text)
+{
+    const auto number = WideToUtf8(text);
+    double coordinate = 0.0;
+    const auto* end = number.data() + number.size();
+    const auto result = std::from_chars(number.data(), end, coordinate);
+    if (result.ec != std::errc{} || result.ptr != end || !std::isfinite(coordinate))
+        return std::nullopt;
+    return coordinate;
 }
 
 static std::wstring CanonicalPosition(std::wstring position)
@@ -1654,18 +1668,28 @@ public:
     json Notes(std::wstring& errorOut)
     {
         OdbcConnection db(m_config.databaseConnectionString);
+        // Wine/MariaDB ODBC can return only the first character when a native
+        // DOUBLE is fetched as SQL_C_WCHAR. Convert to text in SQL instead.
         auto rows = db.Query(
-            L"SELECT id, author, body, latitude, longitude, DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') FROM map_notes WHERE deleted_at IS NULL ORDER BY updated_at ASC",
+            L"SELECT id, author, body, CAST(latitude AS CHAR), CAST(longitude AS CHAR), "
+            L"DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') FROM map_notes WHERE deleted_at IS NULL ORDER BY updated_at ASC",
             {},
             errorOut);
         json notes = json::array();
         for (const auto& row : rows) {
+            if (row.size() < 6)
+                continue;
+            const auto lat = ParseStoredNoteCoordinate(row[3]);
+            const auto lon = ParseStoredNoteCoordinate(row[4]);
+            // A corrupt coordinate is not the same as a valid zero.
+            if (!lat || !lon || std::abs(*lat) > 90.0)
+                continue;
             notes.push_back({
                 { "id", WideToUtf8(row[0]) },
                 { "author", WideToUtf8(row[1]) },
                 { "text", WideToUtf8(row[2]) },
-                { "lat", _wtof(row[3].c_str()) },
-                { "lon", _wtof(row[4].c_str()) },
+                { "lat", *lat },
+                { "lon", std::abs(*lon) <= 180.0 ? *lon : std::remainder(*lon, 360.0) },
                 { "timestamp", WideToUtf8(row[5]) }
                 });
         }
@@ -1701,12 +1725,12 @@ public:
     bool UpdateNote(const UserRecord& user, const std::wstring& id, const json& body, std::wstring& errorOut)
     {
         std::wstring text = PickWide(body, { "text", "note", "body" });
-        double lat = body.value("lat", body.value("latitude", 0.0));
-        double lon = body.value("lon", body.value("longitude", 0.0));
+        // Editing note text must not overwrite the stored anchor, even if an
+        // older client sends a stale copy of its coordinates.
         OdbcConnection db(m_config.databaseConnectionString);
         return db.Execute(
-            L"UPDATE map_notes SET body = ?, latitude = ?, longitude = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL",
-            { text, std::to_wstring(lat), std::to_wstring(lon), user.id, id },
+            L"UPDATE map_notes SET body = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL",
+            { text, user.id, id },
             errorOut);
     }
 
@@ -2822,6 +2846,8 @@ public:
                 return HandleClearAdminLogs(req, user);
             if (req.method == "GET" && req.path == "/api/incidents/exclusions")
                 return HandleGetIncidentExclusions();
+            if (req.method == "POST" && req.path == "/api/incidents/read-state")
+                return HandleIncidentReadState(req, user);
             if (req.method == "POST" && req.path == "/api/incidents/exclusions")
                 return HandleAddIncidentExclusion(req, user);
             if (req.method == "POST" && req.path == "/api/incidents/exclusions/remove")
@@ -4371,6 +4397,21 @@ private:
         return JsonResponse(200, { { "ok", true } });
     }
 
+    HttpResponse HandleIncidentReadState(const HttpRequest& req, const UserRecord& user)
+    {
+        if (req.body.size() > incident_reads::MaxRequestBytes)
+            return ErrorResponse(400, L"Incident read state is too large.", "invalid_read_state");
+        const auto document = json::parse(req.body, nullptr, false);
+        if (!document.is_object())
+            return ErrorResponse(400, L"Invalid incident read state.", "invalid_read_state");
+
+        json response;
+        const auto folder = m_config.globalSettingsPath.parent_path() / L"incident_read_state";
+        if (!m_incidentReadStore.Sync(folder, user.id, document, response))
+            return ErrorResponse(500, L"Could not save or load incident read state.", "read_state_unavailable");
+        return JsonResponse(200, std::move(response));
+    }
+
     HttpResponse HandleGetIncidentExclusions()
     {
         std::wstring error;
@@ -4644,6 +4685,7 @@ private:
     std::vector<std::thread> m_sourceLoadWorkers;
     uint32_t m_nextSourceCacheGeneration = 1;
     std::mutex m_sourceRefreshMutex;
+    IncidentReadStore m_incidentReadStore;
     std::condition_variable m_sourceRefreshCv;
     std::thread m_sourceRefreshThread;
     std::atomic_bool m_sourceRefreshStop{ false };

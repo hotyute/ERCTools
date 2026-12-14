@@ -45,6 +45,7 @@ class MapView
 public:
     using SelectCallback = std::function<void(const std::wstring& id)>;
     using EventSelectCallback = std::function<void(const std::wstring& sourceType, const std::wstring& id)>;
+    using IncidentDeselectCallback = std::function<bool()>;
     using EventActionCallback = std::function<void(
         const std::wstring& sourceType,
         const std::wstring& id,
@@ -56,7 +57,6 @@ public:
     using PolygonPointMoveCallback = std::function<void(size_t polygonIndex, size_t pointIndex, double lat, double lon)>;
     using PolygonPointDeleteCallback = std::function<void(size_t polygonIndex, size_t pointIndex)>;
     using PolygonClearCallback = std::function<void(size_t polygonIndex)>;
-    using RefreshCallback = std::function<void()>;
     using NotificationHistoryClearCallback = std::function<void()>;
     using NotificationHistoryActivateCallback = std::function<void(const AppNotification&)>;
     using NotificationHistoryDeleteCallback = std::function<void(size_t index)>;
@@ -75,6 +75,7 @@ public:
     using RoadIncidentFilterCallback = std::function<void(const std::wstring& searchText, int severityIndex)>;
     using AllIncidentsSelectCallback = std::function<void(AllIncidentsTab tab, const std::wstring& id)>;
     using AllIncidentsRefreshCallback = std::function<void(AllIncidentsTab tab)>;
+    using AllIncidentsReadChangedCallback = std::function<void()>;
     using RoadDepictionsCallback = std::function<void(RoadDepictionsOverlay::Action action, const std::wstring& text)>;
 
     MapView();
@@ -89,6 +90,7 @@ public:
     HWND Hwnd() const;
     void SetSelectCallback(SelectCallback cb);
     void SetEventSelectCallback(EventSelectCallback cb);
+    void SetIncidentDeselectCallback(IncidentDeselectCallback cb);
     void SetEventActionCallback(EventActionCallback cb);
     void SetNoteCreateCallback(NoteCreateCallback cb);
     void SetNoteUpdateCallback(NoteUpdateCallback cb);
@@ -97,7 +99,6 @@ public:
     void SetPolygonPointMoveCallback(PolygonPointMoveCallback cb);
     void SetPolygonPointDeleteCallback(PolygonPointDeleteCallback cb);
     void SetPolygonClearCallback(PolygonClearCallback cb);
-    void SetRefreshCallback(RefreshCallback cb);
     void SetNotificationHistoryClearCallback(NotificationHistoryClearCallback cb);
     void SetNotificationHistoryActivateCallback(NotificationHistoryActivateCallback cb);
     void SetNotificationHistoryDeleteCallback(NotificationHistoryDeleteCallback cb);
@@ -114,10 +115,16 @@ public:
     void SetIrelandVisibilityCallback(IrelandVisibilityCallback cb);
     void SetOverlayPositionsChangedCallback(OverlayPositionsChangedCallback cb);
     void SetRoadIncidentFilterCallback(RoadIncidentFilterCallback cb);
-    void SetAllIncidentsCallbacks(AllIncidentsSelectCallback select, AllIncidentsRefreshCallback refresh);
+    void SetAllIncidentsCallbacks(AllIncidentsSelectCallback select, AllIncidentsRefreshCallback refresh,
+        AllIncidentsReadChangedCallback readChanged);
     void ShowAllIncidents();
     bool AllIncidentsVisible() const;
+    void RestoreAllIncidentsReadState(const json& document, bool syncEnabled);
+    json AllIncidentsReadStateDocument(bool forSync = false) const;
+    bool MergeAllIncidentsReadState(const json& document);
+    bool SetAllIncidentsSnapshot(AllIncidentsTab tab, const std::string& source, std::unordered_set<std::wstring> keys);
     void SetAllIncidentsRows(AllIncidentsTab tab, std::vector<AllIncidentsRow> rows);
+    bool ClearAllIncidentsSelections();
     void SetRoadDepictionsCallback(RoadDepictionsCallback callback);
     void ShowRoadDepictions();
     void SetRoadDepictionChoices(std::vector<RoadDepictionChoice> choices);

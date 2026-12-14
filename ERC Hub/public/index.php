@@ -3319,14 +3319,18 @@ try {
             $messageData['conversations']
         );
         $requestedConversationId = filter_var($_GET['conversation'] ?? null, FILTER_VALIDATE_INT) ?: 0;
-        // A search may target an owned conversation older than the compact inbox list.
-        if ($requestedConversationId > 0 && !in_array($requestedConversationId, $availableConversationIds, true)
-            && preg_match('/^messages:([1-9]\d*)$/D', (string) ($_GET['_find'] ?? ''), $searchMessage)) {
+        $focusMessageId = filter_var($_GET['message'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+        $searchTarget = $_GET['_find'] ?? '';
+        if ($focusMessageId === null && is_string($searchTarget) && preg_match('/^messages:([1-9]\d*)$/D', $searchTarget, $searchMessage)) {
+            $focusMessageId = (int) $searchMessage[1];
+        }
+        // A message link can point to an authorised conversation outside the compact inbox list.
+        if ($requestedConversationId > 0 && $focusMessageId !== null && !in_array($requestedConversationId, $availableConversationIds, true)) {
             try {
-                $focused = hub_messages()->conversation($requestedConversationId, (int) $user['id'], (int) $searchMessage[1]);
+                $focused = hub_messages()->conversation($requestedConversationId, (int) $user['id'], $focusMessageId);
                 $messageData['conversations'][] = $focused['conversation'];
                 $availableConversationIds[] = $requestedConversationId;
-            } catch (InvalidArgumentException) { /* Removed or unowned results do not reopen a hidden chat. */ }
+            } catch (InvalidArgumentException) { /* Keep the authorised inbox selection. */ }
         }
         $initialConversationId = in_array($requestedConversationId, $availableConversationIds, true)
             ? $requestedConversationId

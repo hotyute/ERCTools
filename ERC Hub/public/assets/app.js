@@ -475,16 +475,15 @@
     return match[2];
   }
 
-  function highlightNotificationEntry(card) {
+  function highlightNotificationEntry(card, { liftDuration = 3000, beams = true } = {}) {
     const dialog = card instanceof HTMLDialogElement ? card : null;
     if (!card.isConnected || card.closest('[hidden]') || (dialog && !dialog.open)
       || card.classList.contains('notification-arrival')) return;
     if (document.hidden) {
-      document.addEventListener('visibilitychange', () => highlightNotificationEntry(card), { once: true });
+      document.addEventListener('visibilitychange', () => highlightNotificationEntry(card, { liftDuration, beams }), { once: true });
       return;
     }
 
-    const liftDuration = 3000;
     const beamDuration = 6000;
     const needsTabIndex = !dialog && !card.hasAttribute('tabindex');
     card.classList.add('notification-arrival');
@@ -505,7 +504,7 @@
         dialog?.removeEventListener('close', finish);
         clearHighlight();
       };
-      const timer = window.setTimeout(finish, beamDuration);
+      const timer = window.setTimeout(finish, beams ? beamDuration : liftDuration);
       dialog?.addEventListener('close', finish, { once: true });
       return;
     }
@@ -521,6 +520,11 @@
       { transform: `translateY(${-liftDistance * .7}px) scale(${1 + (scale - 1) * .78})`, boxShadow: '0 16px 38px #102b4e38, 0 3px 8px #194c4b29', offset: .71, easing: 'ease-in-out' },
       { transform: 'none', boxShadow: restShadow, offset: 1 },
     ], { duration: liftDuration });
+
+    if (!beams) {
+      lift.finished.then(clearHighlight, clearHighlight);
+      return;
+    }
 
     const svgNode = name => document.createElementNS('http://www.w3.org/2000/svg', name);
     const frame = svgNode('svg');
@@ -887,10 +891,11 @@
       const link = event.target.closest('[data-notification-id]');
       if (!link) return;
       event.preventDefault();
+      const destination = link.href;
       try {
         await api('/api/notifications/read', { method: 'POST', body: { ids: [Number(link.dataset.notificationId)] } });
       } finally {
-        window.location.assign(link.href);
+        window.location.assign(destination);
       }
     });
     document.querySelector('[data-mark-all-read]')?.addEventListener('click', async () => {
@@ -1060,10 +1065,11 @@
     const link = event.target.closest('[data-page-notification-id]');
     if (!link?.closest('[data-page-notification-row]')?.classList.contains('unread')) return;
     event.preventDefault();
+    const destination = link.href;
     try {
       await api('/api/notifications/read', { method: 'POST', body: { ids: [Number(link.dataset.pageNotificationId)] } });
     } finally {
-      window.location.assign(link.href);
+      window.location.assign(destination);
     }
   });
 

@@ -262,7 +262,7 @@
 .schematic-canvas > img { object-fit: contain; pointer-events: none; }
 .schematic-annotation-layer { overflow: visible; pointer-events: none; }
 .schematic-annotation { pointer-events: none; }
-.schematic-annotation-layer:is([data-mode="select"], [data-mode="info"], [data-mode="pan"][data-last-seen-edit]) .schematic-annotation { pointer-events: all; }
+.schematic-annotation-layer:is([data-mode="select"], [data-mode="info"], [data-mode="pan"][data-annotation-menu-enabled]) .schematic-annotation { pointer-events: all; }
 .schematic-annotation-layer[data-mode="select"] .schematic-annotation { cursor: move; }
 .schematic-annotation-layer[data-mode="info"] .schematic-annotation { cursor: pointer; }
 .schematic-annotation-shape { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }

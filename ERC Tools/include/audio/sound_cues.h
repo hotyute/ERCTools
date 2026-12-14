@@ -30,3 +30,4 @@ bool SoundCueEnabled(SoundCue cue);
 void SetSoundOutputDeviceId(unsigned int deviceId);
 unsigned int SoundOutputDeviceId();
 void PlaySoundCue(SoundCue cue);
+void StopCountdownAlarm();

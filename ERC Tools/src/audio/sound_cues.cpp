@@ -1,4 +1,5 @@
 #include "audio/sound_cues.h"
+#include "app/resource_ids.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -11,7 +12,9 @@
 #include <cstring>
 #include <fstream>
 #include <filesystem>
+#include <memory>
 #include <mutex>
+#include <sstream>
 #include <thread>
 #include <vector>
 
@@ -25,6 +28,13 @@ namespace
     std::mutex g_soundSettingsMutex;
     std::array<bool, kCueCount> g_cueEnabled{ true, true, true, true, true, true };
     unsigned int g_soundOutputDeviceId = kDefaultSoundOutputDeviceId;
+
+    struct PlaybackStop
+    {
+        const HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        ~PlaybackStop() { if (event) CloseHandle(event); }
+    };
+    std::shared_ptr<PlaybackStop> g_countdownAlarm;
 
     struct WavData
     {
@@ -93,18 +103,18 @@ namespace
         return ExecutableDirectory() / L"assets" / L"sounds" / CueFilename(cue);
     }
 
-    bool ReadBytes(std::ifstream& stream, void* destination, std::streamsize count)
+    bool ReadBytes(std::istream& stream, void* destination, std::streamsize count)
     {
         stream.read(static_cast<char*>(destination), count);
         return stream.gcount() == count;
     }
 
-    bool ReadChunkId(std::ifstream& stream, char (&id)[4])
+    bool ReadChunkId(std::istream& stream, char (&id)[4])
     {
         return ReadBytes(stream, id, 4);
     }
 
-    std::uint32_t ReadU32LE(std::ifstream& stream, bool& ok)
+    std::uint32_t ReadU32LE(std::istream& stream, bool& ok)
     {
         std::array<unsigned char, 4> bytes{};
         ok = ReadBytes(stream, bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -135,12 +145,8 @@ namespace
         return std::memcmp(id, expected, 4) == 0;
     }
 
-    bool LoadPcmWav(const std::filesystem::path& path, WavData& wav)
+    bool LoadPcmWav(std::istream& stream, WavData& wav)
     {
-        std::ifstream stream(path, std::ios::binary);
-        if (!stream)
-            return false;
-
         char riff[4]{};
         char wave[4]{};
         bool ok = false;
@@ -204,12 +210,29 @@ namespace
         return true;
     }
 
-    bool PlayWaveOnDevice(const std::filesystem::path& path, unsigned int deviceId)
+    bool LoadCountdownWave(WavData& wav)
     {
-        WavData wav;
-        if (!LoadPcmWav(path, wav))
+        const auto module = GetModuleHandleW(nullptr);
+        const auto resource = FindResourceW(module, MAKEINTRESOURCEW(IDW_COUNTDOWN_COMPLETE), L"WAVE");
+        if (!resource)
             return false;
+        const auto size = SizeofResource(module, resource);
+        const auto* bytes = static_cast<const char*>(LockResource(LoadResource(module, resource)));
+        if (!bytes || size == 0)
+            return false;
+        std::istringstream stream(std::string(bytes, size), std::ios::binary | std::ios::in);
+        return LoadPcmWav(stream, wav);
+    }
 
+    bool PlaybackStopped(HANDLE stopEvent)
+    {
+        return stopEvent && WaitForSingleObject(stopEvent, 0) == WAIT_OBJECT_0;
+    }
+
+    bool PlayWaveOnDevice(WavData& wav, unsigned int deviceId, HANDLE stopEvent = nullptr)
+    {
+        if (PlaybackStopped(stopEvent))
+            return true;
         HANDLE doneEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         if (!doneEvent)
             return false;
@@ -238,10 +261,12 @@ namespace
             return false;
         }
 
-        result = waveOutWrite(waveOut, &header, sizeof(header));
+        result = PlaybackStopped(stopEvent) ? MMSYSERR_ERROR : waveOutWrite(waveOut, &header, sizeof(header));
         if (result == MMSYSERR_NOERROR) {
             const DWORD timeoutMs = wav.durationMs + 3000;
-            if (WaitForSingleObject(doneEvent, timeoutMs) != WAIT_OBJECT_0)
+            const HANDLE events[]{ doneEvent, stopEvent };
+            const auto wait = WaitForMultipleObjects(stopEvent ? 2 : 1, events, FALSE, timeoutMs);
+            if (wait != WAIT_OBJECT_0)
                 waveOutReset(waveOut);
         } else {
             waveOutReset(waveOut);
@@ -271,6 +296,43 @@ namespace
         std::lock_guard<std::mutex> lock(g_soundSettingsMutex);
         return g_cueEnabled[CueIndex(cue)];
     }
+
+    void StopCountdownAlarmLocked()
+    {
+        if (g_countdownAlarm) {
+            SetEvent(g_countdownAlarm->event);
+            g_countdownAlarm.reset();
+        }
+    }
+
+    void PlayCountdownAlarm()
+    {
+        auto stop = std::make_shared<PlaybackStop>();
+        if (!stop->event)
+            return;
+        unsigned int deviceId = kDefaultSoundOutputDeviceId;
+        {
+            std::lock_guard<std::mutex> lock(g_soundSettingsMutex);
+            if (!g_soundCuesEnabled.load() || !g_cueEnabled[CueIndex(SoundCue::TimerComplete)])
+                return;
+            StopCountdownAlarmLocked();
+            g_countdownAlarm = stop;
+            deviceId = g_soundOutputDeviceId;
+        }
+
+        std::thread([stop = std::move(stop), deviceId]() {
+            WavData wav;
+            if (!LoadCountdownWave(wav)) {
+                OutputDebugStringW(L"ERC Tools could not load the embedded countdown alarm.\n");
+                return;
+            }
+            // Separate playback keeps ordinary chat cues from interrupting the alarm.
+            if (!PlayWaveOnDevice(wav, deviceId, stop->event) && deviceId != kDefaultSoundOutputDeviceId &&
+                !PlaybackStopped(stop->event)) {
+                PlayWaveOnDevice(wav, kDefaultSoundOutputDeviceId, stop->event);
+            }
+        }).detach();
+    }
 }
 
 std::vector<SoundOutputDevice> EnumerateSoundOutputDevices()
@@ -297,8 +359,10 @@ std::vector<SoundOutputDevice> EnumerateSoundOutputDevices()
 void SetSoundCuesEnabled(bool enabled)
 {
     g_soundCuesEnabled.store(enabled);
-    if (!enabled)
+    if (!enabled) {
+        StopCountdownAlarm();
         PlaySoundW(nullptr, nullptr, 0);
+    }
 }
 
 bool SoundCuesEnabled()
@@ -310,6 +374,8 @@ void SetSoundCueEnabled(SoundCue cue, bool enabled)
 {
     std::lock_guard<std::mutex> lock(g_soundSettingsMutex);
     g_cueEnabled[CueIndex(cue)] = enabled;
+    if (cue == SoundCue::TimerComplete && !enabled)
+        StopCountdownAlarmLocked();
 }
 
 bool SoundCueEnabled(SoundCue cue)
@@ -335,6 +401,11 @@ void PlaySoundCue(SoundCue cue)
     if (!CueAllowed(cue))
         return;
 
+    if (cue == SoundCue::TimerComplete) {
+        PlayCountdownAlarm();
+        return;
+    }
+
     const auto path = CuePath(cue);
     if (!std::filesystem::is_regular_file(path)) {
         const std::wstring message = L"ERC Tools sound asset missing: " + path.wstring() + L"\n";
@@ -345,7 +416,9 @@ void PlaySoundCue(SoundCue cue)
     const unsigned int deviceId = SelectedOutputDeviceId();
     if (deviceId != kDefaultSoundOutputDeviceId) {
         std::thread([path, deviceId]() {
-            if (!PlayWaveOnDevice(path, deviceId)) {
+            std::ifstream stream(path, std::ios::binary);
+            WavData wav;
+            if (!LoadPcmWav(stream, wav) || !PlayWaveOnDevice(wav, deviceId)) {
                 const std::wstring message = L"ERC Tools selected audio device failed, falling back to default: "
                     + path.wstring() + L"\n";
                 OutputDebugStringW(message.c_str());
@@ -356,4 +429,10 @@ void PlaySoundCue(SoundCue cue)
     }
 
     PlaySoundW(path.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+}
+
+void StopCountdownAlarm()
+{
+    std::lock_guard<std::mutex> lock(g_soundSettingsMutex);
+    StopCountdownAlarmLocked();
 }

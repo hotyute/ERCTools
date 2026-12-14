@@ -146,8 +146,8 @@ trait MessageGroupModeration
             foreach (['hub_message_presence', 'hub_private_messages', 'hub_message_participants'] as $table) {
                 $this->db->prepare("DELETE FROM $table WHERE conversation_id = ?")->execute([$groupId]);
             }
-            $this->db->prepare("DELETE FROM hub_notifications WHERE type IN ('private_message','private_message_group_review') AND link_url = ?")
-                ->execute(['/messages?conversation=' . $groupId]);
+            $this->db->prepare("DELETE FROM hub_notifications WHERE type IN ('private_message','private_message_group_review') AND (link_url = ? OR link_url LIKE ?)")
+                ->execute($this->conversationNotificationLinks($groupId));
             $this->db->prepare('UPDATE hub_message_group_requests SET conversation_id = NULL WHERE conversation_id = ?')->execute([$groupId]);
             $delete = $this->db->prepare('DELETE FROM hub_message_conversations WHERE id = ? AND group_name IS NOT NULL');
             $delete->execute([$groupId]);

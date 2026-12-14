@@ -83,6 +83,20 @@ Observer is a recognised position below ERC. An Observer can sign in without cho
 
 Use `ERC Tools Account Creator.exe` on the server side to create or update rows in `users`. It uses the same PBKDF2 password hashing as `ERC Tools Server.exe`.
 
+## All Incidents read state
+
+The desktop syncs read state through `POST /api/incidents/read-state`. The bearer session determines the account; the endpoint does not accept a target user. The server keeps each account's incident keys in `incident_read_state/` next to `globalSettingsPath`. Keep that private, writable directory with the server's persistent data when upgrading or moving the server. No database migration is required.
+
+Read selections win when two PCs sync different copies. Recent state is retained for up to 30 days after a key was last synced (at most 4,096 keys per source). Both binaries need this version for cross-PC sync; an older or unreachable server does not stop the local read indicators from working.
+
+## Publish the live Ubuntu server
+
+Double-click **Publish ERC Tools Server.cmd** to build Release x64 with VS2022 and publish it to the live Ubuntu server. The launcher checks the SSH host key, tries PuTTY key/connection-sharing authentication, and otherwise reuses the literal SSH preset in the sibling Hub publisher if its host and user match. It reads only those defaults; it does not run the Hub publisher, prompt for a password, or create a plaintext password file.
+
+The publisher expects the ERC Tools executable to be running under Wine from `/home/sam/Desktop/ERC Files/server` with the default config. It verifies the upload, keeps a timestamped executable backup, restarts only ERC Tools using the existing process's Wine and GNOME environment, and checks `/health`. A failed new start triggers rollback. If ERC Tools is already stopped, start it once from GNOME Terminal so the publisher can identify the process and use its display settings. The publish does not change the Wine prefix, database, server config, or NTIS receiver.
+
+Run `"Publish ERC Tools Server.cmd" -BuildOnly` from Command Prompt for a local build, or `"Publish ERC Tools Server.cmd" -Preflight` for a read-only SSH and server check. Local builds and logs are under `artifacts/server-publish/`. Each live publish also leaves a publish log and a separate Wine server log in the Ubuntu server directory.
+
 ## Update Protocol
 
 The client checks:

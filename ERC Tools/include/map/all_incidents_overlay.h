@@ -1,6 +1,7 @@
 #pragma once
 
 #include "map/map_overlay_ui.h"
+#include "../../../shared/incident_read_state.h"
 #include <array>
 
 enum class AllIncidentsTab : size_t
@@ -21,6 +22,10 @@ struct AllIncidentsRow
     std::wstring details;
     std::wstring roadSeverity;
     bool excluded = false;
+    // Some feeds use generated row IDs. Track those by their stable incident key.
+    std::wstring unreadKey;
+
+    const std::wstring& UnreadKey() const { return unreadKey.empty() ? id : unreadKey; }
 };
 
 // Display and interaction state only. MainWindow owns the filtered feeds and
@@ -36,6 +41,7 @@ public:
         Action action = Action::None;
         AllIncidentsTab tab = AllIncidentsTab::Roads;
         std::wstring id;
+        bool readStateChanged = false;
     };
 
     struct RowTarget
@@ -43,6 +49,7 @@ public:
         AllIncidentsTab tab = AllIncidentsTab::Count;
         std::wstring id;
         bool excluded = false;
+        std::wstring unreadKey; // Empty when the row has no unread action.
     };
 
     struct SeverityBrushes
@@ -56,7 +63,12 @@ public:
     void Show();
     void Hide();
     bool Visible() const { return m_visible; }
+    void RestoreReadState(const json& document, bool syncEnabled);
+    json ReadStateDocument(bool forSync = false) const;
+    bool MergeRemoteReadState(const json& document);
+    bool SetIncidentSnapshot(AllIncidentsTab tab, const std::string& source, std::unordered_set<std::wstring> keys);
     void SetRows(AllIncidentsTab tab, std::vector<AllIncidentsRow> rows);
+    bool ClearSelections();
 
     void SetPosition(float x, float y);
     float OffsetX() const { return m_x; }
@@ -65,6 +77,7 @@ public:
     D2D1_RECT_F Bounds(int width, int height) const;
     bool HitTest(int width, int height, int x, int y) const;
     RowTarget HitTestRow(int width, int height, int x, int y) const;
+    Request MarkUnreadAsRead(AllIncidentsTab tab, const std::wstring& key);
     Request PointerDown(int width, int height, int x, int y, MapOverlayUiRenderer& ui);
     bool PointerMove(int width, int height, int x, int y, MapOverlayUiRenderer& ui);
     bool EndPointer(); // True if the panel was moved.
@@ -77,9 +90,20 @@ private:
     static constexpr size_t NoRow = static_cast<size_t>(-1);
     enum class Drag { None, Panel, List, Details };
 
+    struct FeedState
+    {
+        std::unordered_set<std::wstring> currentKeys;
+        // Keep missing keys in memory so a brief feed gap can't undo a read.
+        std::unordered_map<std::wstring, incident_reads::Status> known;
+        std::unordered_set<std::wstring> pendingReads;
+    };
+
     struct TabState
     {
         std::vector<AllIncidentsRow> rows;
+        std::unordered_map<std::string, FeedState> feeds;
+        std::unordered_set<std::wstring> unreadKeys;
+        size_t visibleUnread = 0;
         size_t selected = NoRow;
         float listScroll = 0.0f;
         float detailsScroll = 0.0f;
@@ -119,6 +143,11 @@ private:
     float& ScrollOffset(Drag kind);
     bool MoveScrollbar(const ScrollRange& range, float y, float& offset) const;
     Request SelectRow(size_t row, const Layout& layout);
+    bool MarkRead(TabState& state, const std::wstring& key);
+    size_t UnreadCount() const;
+    float CollapsedWidth() const;
+    static void UpdateUnreadKeys(TabState& state);
+    static void UpdateVisibleUnread(TabState& state);
 
     std::array<TabState, TabCount> m_tabs;
     size_t m_tab = 0;
@@ -132,4 +161,5 @@ private:
     bool m_moved = false;
     bool m_visible = false;
     bool m_collapsed = false;
+    bool m_syncReadState = false;
 };

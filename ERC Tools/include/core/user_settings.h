@@ -24,8 +24,11 @@ public:
     explicit LocalUserSettings(const ClientSession& session);
     Loaded Load() const;
     bool Save(const json& document) const;
+    json LoadIncidentReadState() const;
+    bool SaveIncidentReadState(const json& document) const;
 
 private:
+    std::filesystem::path IncidentReadStatePath() const;
     std::filesystem::path m_path;
     bool m_canImportLegacy = false;
 };

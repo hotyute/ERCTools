@@ -352,6 +352,7 @@
     const annotationMenu = panel.querySelector('[data-annotation-menu]');
     const annotationMenuButton = panel.querySelector('[data-annotation-menu-open]');
     const annotationMenuLabel = annotationMenu?.querySelector('[data-annotation-menu-label]');
+    const annotationMenuItems = [...(annotationMenu?.querySelectorAll('[role="menuitem"]') ?? [])];
     const lastSeenAction = annotationMenu?.querySelector('[data-last-seen-action]');
     const lastSeenTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
     const badgeGap = 5;
@@ -363,8 +364,7 @@
     const toolHelp = {
       pan: 'Drag to pan. Use +, − and 0 when the drawing is focused.',
       select: 'Drag an annotation to move it. Drag a handle to resize; drag polygon vertices to edit them.',
-      info: 'Hover to preview details. Click or tap an annotation to keep its details visible. Click or tap again to clear.'
-        + (annotationMenu ? ' Right-click for annotation actions.' : ''),
+      info: 'Hover to preview details. Click or tap an annotation to keep its details visible. Click or tap again to clear.',
       polygon: 'Click to add polygon points. Double-click or press Enter to finish; Escape cancels.',
     };
     let tool = 'pan';
@@ -381,6 +381,7 @@
     let loadSequence = 0;
     let loading = false;
     let editorSession = 0;
+    let editorAnnotationId = null;
 
     const svg = (name, attributes = {}) => {
       const element = document.createElementNS(svgNS, name);
@@ -450,13 +451,15 @@
       stage.classList.toggle('is-drawing-annotation', ['crosshair', 'oval', 'polygon'].includes(tool));
       stage.classList.toggle('is-selecting-annotation', tool === 'select');
       layer.dataset.mode = tool;
-      const toolHint = toolHelp[tool] ?? `Drag on the drawing to place a ${tool}. Press Escape to cancel.`;
+      const canSelectAnnotation = tool === 'select' || tool === 'info';
+      const menuHint = annotationMenu && (canSelectAnnotation || tool === 'pan') ? ' Right-click an annotation for actions.' : '';
+      const toolHint = (toolHelp[tool] ?? `Drag on the drawing to place a ${tool}. Press Escape to cancel.`) + menuHint;
       const noMatches = !busy && categoryFilter.value && !layer.querySelector('[data-annotation-id]');
       help.textContent = noMatches ? `No matching annotations on this drawing. ${toolHint}` : toolHint;
       categoryFilter.disabled = busy;
       if (manageCategories) manageCategories.disabled = busy;
       if (annotationMenuButton) {
-        annotationMenuButton.hidden = tool !== 'info' || !records.has(selectedId);
+        annotationMenuButton.hidden = !canSelectAnnotation || !records.has(selectedId);
         annotationMenuButton.disabled = busy || lastSeenWrite !== null;
       }
       if (!canEdit) return;
@@ -651,6 +654,7 @@
       closeAnnotationMenu();
       if (nextSheetId !== sheetId && dialog?.open) {
         editorSession++;
+        editorAnnotationId = null;
         hub.closeDialog(dialog);
       }
       sheetId = nextSheetId;
@@ -682,6 +686,7 @@
         setCategories(payload.categories ?? []);
         if (records.has(reselectId)) selectedId = reselectId;
         render();
+        if (tool === 'info') updateInfo();
       } catch (error) {
         if (sequence === loadSequence) hub.toast('Annotations could not be loaded', error.message, 'error');
       } finally {
@@ -851,16 +856,17 @@
         if (sequence !== loadSequence) return null;
         const saved = payload.annotation;
         records.set(saved.id, saved);
-        selectedId = saved.id;
         if (isNew && draft === annotation) {
+          selectedId = saved.id;
           draft = null;
           tool = 'select';
         }
         render();
+        if (tool === 'info') updateInfo();
         return saved;
       } catch (error) {
         hub.toast('Annotation could not be saved', error.message, 'error');
-        if (sequence === loadSequence) load(sheetId, null, id);
+        if (sequence === loadSequence) load(sheetId, null, selectedId);
         return null;
       }
     }
@@ -890,9 +896,11 @@
     }
 
     function openEditor() {
-      const annotation = records.get(selectedId);
+      const annotation = records.get(menuTarget?.id);
       if (!annotation || !dialog || isBusy()) return;
+      closeAnnotationMenu(true);
       editorSession++;
+      editorAnnotationId = annotation.id;
       form.reset();
       form.elements.label.value = annotation.label;
       form.elements.category_id.replaceChildren(new Option('Uncategorised', ''), ...categoryOptions());
@@ -955,7 +963,7 @@
       const marked = lastSeen?.annotation_id !== annotation.id;
       menuTarget = { id: annotation.id, marked, trigger };
       annotationMenuLabel.textContent = annotation.label || 'Annotation';
-      lastSeenAction.textContent = marked ? 'Set as Last Seen' : 'Clear Last Seen';
+      if (lastSeenAction) lastSeenAction.textContent = marked ? 'Set as Last Seen' : 'Clear Last Seen';
       annotationMenu.hidden = false;
       if (trigger === annotationMenuButton) trigger.setAttribute('aria-expanded', 'true');
       const anchor = trigger.getBoundingClientRect();
@@ -963,7 +971,7 @@
       const top = clamp(point?.clientY ?? anchor.bottom + 4, 8, Math.max(8, window.innerHeight - annotationMenu.offsetHeight - 8));
       annotationMenu.style.left = `${left}px`;
       annotationMenu.style.top = `${top}px`;
-      lastSeenAction.focus({ preventScroll: true });
+      annotationMenuItems[0].focus({ preventScroll: true });
       return true;
     }
 
@@ -1007,11 +1015,19 @@
         const group = layer.querySelector(`[data-annotation-id="${selectedId}"]`);
         openAnnotationMenu(group, null, annotationMenuButton);
       });
-      lastSeenAction.addEventListener('click', saveLastSeen);
+      annotationMenu.querySelector('[data-annotation-edit]')?.addEventListener('click', openEditor);
+      lastSeenAction?.addEventListener('click', saveLastSeen);
       annotationMenu.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeAnnotationMenu(true);
+          return;
+        }
+        const direction = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+        if (!direction) return;
         event.preventDefault();
-        closeAnnotationMenu(true);
+        const index = annotationMenuItems.indexOf(document.activeElement);
+        annotationMenuItems[(index + direction + annotationMenuItems.length) % annotationMenuItems.length].focus({ preventScroll: true });
       });
       annotationMenu.addEventListener('focusout', (event) => {
         if (!annotationMenu.contains(event.relatedTarget)) closeAnnotationMenu();
@@ -1158,7 +1174,6 @@
       setupCategoryManager();
       finishButton.addEventListener('click', finishPolygon);
       panel.querySelector('[data-annotation-cancel]').addEventListener('click', () => { draft = null; cursor = null; render(); });
-      panel.querySelector('[data-annotation-edit]').addEventListener('click', openEditor);
       panel.querySelector('[data-annotation-delete]').addEventListener('click', removeSelected);
       stage.addEventListener('dblclick', (event) => {
         if (tool !== 'polygon') return;
@@ -1167,7 +1182,7 @@
       });
       form?.addEventListener('submit', async (event) => {
         event.preventDefault();
-        const annotation = records.get(selectedId);
+        const annotation = records.get(editorAnnotationId);
         if (!annotation || isBusy()) return;
         const session = editorSession;
         const submit = form.querySelector('[type="submit"]');

@@ -12,10 +12,12 @@
   const accountCanDeleteMessages = root.dataset.messageCanDelete === '1';
   const isMessageAdmin = root.dataset.messageAdmin === '1';
   const messageParameters = new URLSearchParams(window.location.search);
+  const notificationTarget = Number(messageParameters.get('message'));
+  let notificationMessageId = Number.isSafeInteger(notificationTarget) && notificationTarget > 0 ? notificationTarget : 0;
   const searchMessageMatch = /^messages:([1-9]\d*)$/.exec(messageParameters.get('_find') || '');
-  let searchMessageId = searchMessageMatch ? Number(searchMessageMatch[1]) : 0;
-  const searchConversationId = Number(messageParameters.get('conversation') || 0);
-  let searchMessageRevealed = false;
+  let historyMessageId = !notificationMessageId && searchMessageMatch ? Number(searchMessageMatch[1]) : 0;
+  const linkedConversationId = Number(messageParameters.get('conversation') || 0);
+  let messageFocusRevealed = false;
   const autoOpenReports = isMessageAdmin && messageParameters.get('reports') === '1';
   const autoOpenGroups = isMessageAdmin && messageParameters.get('groups') === '1';
   const autoOpenGroupRequests = messageParameters.get('group-requests') === '1';
@@ -40,7 +42,11 @@
   const searchContextLabel = document.createElement('span'); searchContextLabel.textContent = 'Viewing a search result';
   const searchLatest = document.createElement('button'); searchLatest.type = 'button'; searchLatest.className = 'button small ghost';
   searchLatest.textContent = 'Latest messages'; searchContext.append(searchContextLabel, searchLatest); thread.prepend(searchContext);
-  searchLatest.addEventListener('click', () => { if (threadLoading) return; searchMessageId = 0; searchContext.hidden = true; openConversation(activeConversationId, { forceBottom: true }); });
+  searchLatest.addEventListener('click', () => {
+    if (threadLoading) return;
+    clearMessageFocus();
+    openConversation(activeConversationId, { forceBottom: true });
+  });
   const threadHead = root.querySelector('[data-thread-head]');
   const threadMessages = root.querySelector('[data-thread-messages]');
   const threadAvatar = root.querySelector('[data-thread-avatar]');
@@ -743,7 +749,7 @@
   }
 
   function startViewing(conversationId) {
-    if (searchMessageId && conversationId === searchConversationId) return;
+    if (historyMessageId && conversationId === linkedConversationId) return;
     if (!conversationId || document.visibilityState === 'hidden') return;
     if (viewingConversationId === conversationId) return;
     stopViewing();
@@ -1293,7 +1299,7 @@
   }
 
   async function markActiveRead(data) {
-    if (searchMessageId && activeConversationId === searchConversationId) return; // Historical search must not mark unseen latest messages read.
+    if (historyMessageId && activeConversationId === linkedConversationId) return;
     const conversation = data?.conversation;
     if (!conversation || !data.last_message_id) return;
     if (Number(data.last_message_id) <= Number(conversation.last_read_message_id || 0)) return;
@@ -1309,13 +1315,18 @@
     }
   }
 
+  function clearMessageFocus() {
+    notificationMessageId = 0;
+    historyMessageId = 0;
+    searchContext.hidden = true;
+  }
+
   async function openConversation(id, { forceBottom = false, silent = false } = {}) {
     if (!Number.isInteger(id) || id <= 0 || threadLoading) return;
     if (messageSelectionBusy && id !== activeConversationId) return;
     const changingConversation = id !== activeConversationId;
-    if (id !== searchConversationId) searchMessageId = 0;
-    const focused = searchMessageId > 0;
-    searchContext.hidden = !focused;
+    if (id !== linkedConversationId) clearMessageFocus();
+    searchContext.hidden = !historyMessageId;
     if (changingConversation) {
       setMessageSelection(false, false);
       stopLocalTyping();
@@ -1327,7 +1338,9 @@
     activeConversationId = id;
     root.classList.add('thread-open');
     if (changingConversation || !silent) renderInbox();
-    const targetUrl = hub.url(`/messages?conversation=${id}${focused ? `&_find=messages:${searchMessageId}` : ''}`);
+    const conversationUrl = hub.url(`/messages?conversation=${id}`);
+    const focusQuery = notificationMessageId ? `&message=${notificationMessageId}` : (historyMessageId ? `&_find=messages:${historyMessageId}` : '');
+    const targetUrl = conversationUrl + focusQuery;
     if (window.location.href !== targetUrl) window.history.replaceState({}, '', targetUrl);
     if (!silent && !activeDetail) {
       showThreadState('…', 'Opening conversation…', 'Your private messages are loading.');
@@ -1335,12 +1348,36 @@
     threadLoading = true;
     searchLatest.disabled = true;
     try {
-      const response = await hub.api(`/api/messages/${id}${focused ? `?around=${searchMessageId}` : ''}`);
+      const endpoint = `/api/messages/${id}`;
+      let response = await hub.api(historyMessageId ? `${endpoint}?around=${historyMessageId}` : endpoint);
+      if (notificationMessageId && !messageFocusRevealed
+          && !response.data.messages.some(message => Number(message.id) === notificationMessageId)) {
+        try {
+          response = await hub.api(`${endpoint}?around=${notificationMessageId}`);
+          historyMessageId = notificationMessageId;
+          searchContextLabel.textContent = 'Viewing an earlier message';
+          searchContext.hidden = false;
+        } catch (error) {
+          if (error.status !== 422) throw error;
+          response = await hub.api(endpoint);
+          clearMessageFocus();
+          window.history.replaceState({}, '', conversationUrl);
+          hub.toast('Message unavailable', 'Showing the latest messages in this conversation.', 'error');
+        }
+      }
       if (id !== activeConversationId) return;
       renderThread(response.data, { forceBottom });
-      if (focused && !searchMessageRevealed) {
-        searchMessageRevealed = true;
-        window.requestAnimationFrame(() => hub.revealSearchTarget?.());
+      const focusId = notificationMessageId || historyMessageId;
+      if (focusId && !messageFocusRevealed) {
+        messageFocusRevealed = true;
+        window.requestAnimationFrame(() => {
+          if (id !== activeConversationId || !root.classList.contains('thread-open')) return;
+          if (notificationMessageId === focusId) {
+            const row = threadMessages.querySelector(`[data-message-id="${focusId}"]`);
+            const message = row?.querySelector('.message-bubble') ?? row;
+            if (message) hub.highlightNotificationEntry(message, { liftDuration: 2000, beams: false });
+          } else if (historyMessageId === focusId) hub.revealSearchTarget?.();
+        });
       }
       if (!silent && response.data?.conversation) rememberConversation(id);
       startViewing(id);
@@ -1509,7 +1546,7 @@
         body: requestBody,
       });
       messageInput.value = '';
-      searchMessageId = 0; searchContext.hidden = true;
+      clearMessageFocus();
       window.history.replaceState({}, '', hub.url(`/messages?conversation=${activeConversationId}`));
       clearImageDraft('thread');
       clearReply();
@@ -1539,6 +1576,10 @@
     if (!accepted) return;
     try {
       const response = await hub.api(`/api/messages/${activeConversationId}/clear`, { method: 'POST', body: {} });
+      if (notificationMessageId || historyMessageId) {
+        clearMessageFocus();
+        window.history.replaceState({}, '', hub.url(`/messages?conversation=${activeConversationId}`));
+      }
       if (editingMessage) finishEditing({ restoreDraft: false });
       clearReply();
       if (messageInput) messageInput.value = '';

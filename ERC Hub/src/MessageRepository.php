@@ -391,7 +391,7 @@ final class MessageRepository
                 $this->ensureParticipant($conversationId, $recipientId);
                 $messageIds = $this->insertAttachmentBatch($conversationId, $senderId, $body, $images,
                     $storedImagePaths, count($recipients) > 1);
-                $this->notifyRecipient($recipientId, $conversationId, $this->batchPreview($body, count($images)), $actor, $images !== []);
+                $this->notifyRecipient($recipientId, $conversationId, $messageIds[0], $this->batchPreview($body, count($images)), $actor, $images !== []);
                 $deliveries[] = ['conversation_id' => $conversationId, 'message_id' => $messageIds[0], 'message_ids' => $messageIds,
                     'recipient' => $this->normaliseUser($recipient)];
             }
@@ -452,8 +452,9 @@ final class MessageRepository
         $id = (int) $this->db->lastInsertId();
         foreach ([$senderId, ...$recipientIds] as $member) $this->ensureParticipant($id, $member);
         $this->insertGroupEvent($id, $senderId, 'group_created', $this->groupMemberName($senderId) . ' created the group “' . $name . '”.');
-        if ($body !== '' || $images !== []) $this->insertAttachmentBatch($id, $senderId, $body, $images, $paths);
-        foreach ($recipientIds as $member) $this->notifyRecipient($member, $id, $body !== '' || $images !== [] ? $this->batchPreview($body, count($images)) : 'The group is ready to use.', $actor, $images !== [], $name);
+        $messageIds = $body !== '' || $images !== [] ? $this->insertAttachmentBatch($id, $senderId, $body, $images, $paths) : [];
+        $preview = $messageIds === [] ? 'The group is ready to use.' : $this->batchPreview($body, count($images));
+        foreach ($recipientIds as $member) $this->notifyRecipient($member, $id, $messageIds[0] ?? null, $preview, $actor, $images !== [], $name);
         return $id;
     }
 
@@ -562,9 +563,9 @@ final class MessageRepository
                 }
             }
             $this->db->prepare("UPDATE hub_notifications SET is_read = 1, read_at = COALESCE(read_at, UTC_TIMESTAMP())
-                WHERE type = 'private_message' AND link_url = ? AND user_id IN (
+                WHERE type = 'private_message' AND (link_url = ? OR link_url LIKE ?) AND user_id IN (
                     SELECT user_id FROM hub_message_participants WHERE conversation_id = ? AND left_at IS NOT NULL)")
-                ->execute(['/messages?conversation=' . $conversationId, $conversationId]);
+                ->execute([...$this->conversationNotificationLinks($conversationId), $conversationId]);
             foreach (array_unique([...$before, ...($after ?? [])]) as $id) $this->notifications->touchUser((int) $id);
             if ($moderating) {
                 $current = $this->groupManagementMeta($conversationId);
@@ -639,13 +640,15 @@ final class MessageRepository
                 $this->lockConversation($id);
                 $destination = $this->conversationMeta($id, $senderId);
                 $ids = $this->deliveryRecipients($destination, $senderId);
+                $firstForwardedId = null;
                 foreach ($messages as $message) {
                     $images = $attachments[(int) $message['id']];
                     $copies = $this->insertAttachmentBatch($id, $senderId, (string) $message['body'], $images, $paths, true);
+                    $firstForwardedId ??= $copies[0];
                     $this->db->prepare('UPDATE hub_private_messages SET is_forwarded = 1 WHERE id = ?')->execute([$copies[0]]);
                 }
                 $preview = count($messages) > 1 ? count($messages) . ' forwarded messages' : (string) $messages[0]['body'];
-                foreach ($ids as $recipient) $this->notifyRecipient($recipient, $id, $preview, $actor, $bytes > 0, $destination['group_name']);
+                foreach ($ids as $recipient) $this->notifyRecipient($recipient, $id, $firstForwardedId, $preview, $actor, $bytes > 0, $destination['group_name']);
                 $notified = [...$notified, ...$ids];
             }
             $this->db->commit();
@@ -739,6 +742,7 @@ final class MessageRepository
             foreach ($recipients as $recipient) $this->notifyRecipient(
                 $recipient,
                 $conversationId,
+                $messageIds[0],
                 $this->batchPreview($body, count($images)),
                 $actor,
                 $images !== [], $conversation['group_name']
@@ -780,11 +784,7 @@ final class MessageRepository
                      WHERE conversation_id = ? AND user_id = ?'
                 );
                 $statement->execute([$messageId, $messageId, $conversationId, $userId]);
-                $this->db->prepare(
-                    "UPDATE hub_notifications
-                     SET is_read = 1, read_at = COALESCE(read_at, UTC_TIMESTAMP())
-                     WHERE user_id = ? AND type = 'private_message' AND link_url = ? AND is_read = 0"
-                )->execute([$userId, '/messages?conversation=' . $conversationId]);
+                $this->markConversationNotificationsRead($conversationId, $userId);
                 $this->notifications->touchUser($userId);
                 $this->db->commit();
             } catch (Throwable $throwable) {
@@ -824,11 +824,7 @@ final class MessageRepository
                      last_read_at = UTC_TIMESTAMP()
                  WHERE conversation_id = ? AND user_id = ?'
             )->execute([$messageId, $messageId, $messageId, $conversationId, $userId]);
-            $this->db->prepare(
-                "UPDATE hub_notifications
-                 SET is_read = 1, read_at = COALESCE(read_at, UTC_TIMESTAMP())
-                 WHERE user_id = ? AND type = 'private_message' AND link_url = ? AND is_read = 0"
-            )->execute([$userId, '/messages?conversation=' . $conversationId]);
+            $this->markConversationNotificationsRead($conversationId, $userId);
             $this->notifications->touchUser($userId);
             $this->db->commit();
         } catch (Throwable $throwable) {
@@ -867,11 +863,7 @@ final class MessageRepository
                      last_read_at = UTC_TIMESTAMP()
                  WHERE conversation_id = ? AND user_id = ?'
             )->execute([$messageId, $messageId, $messageId, $messageId, $conversationId, $userId]);
-            $this->db->prepare(
-                "UPDATE hub_notifications
-                 SET is_read = 1, read_at = COALESCE(read_at, UTC_TIMESTAMP())
-                 WHERE user_id = ? AND type = 'private_message' AND link_url = ? AND is_read = 0"
-            )->execute([$userId, '/messages?conversation=' . $conversationId]);
+            $this->markConversationNotificationsRead($conversationId, $userId);
             $this->notifications->touchUser($userId);
             $this->db->commit();
         } catch (Throwable $throwable) {
@@ -1561,9 +1553,30 @@ final class MessageRepository
         )->execute([$conversationId, $userId]);
     }
 
+    private function conversationNotificationLink(int $conversationId, ?int $messageId = null): string
+    {
+        $link = '/messages?conversation=' . $conversationId;
+        return $messageId === null ? $link : $link . '&message=' . $messageId;
+    }
+
+    private function conversationNotificationLinks(int $conversationId): array
+    {
+        $link = $this->conversationNotificationLink($conversationId);
+        return [$link, $link . '&message=%'];
+    }
+
+    private function markConversationNotificationsRead(int $conversationId, int $userId): void
+    {
+        $this->db->prepare(
+            "UPDATE hub_notifications SET is_read = 1, read_at = COALESCE(read_at, UTC_TIMESTAMP())
+             WHERE user_id = ? AND type = 'private_message' AND (link_url = ? OR link_url LIKE ?) AND is_read = 0"
+        )->execute([$userId, ...$this->conversationNotificationLinks($conversationId)]);
+    }
+
     private function notifyRecipient(
         int $recipientId,
         int $conversationId,
+        ?int $messageId,
         string $body,
         array $actor,
         bool $hasImage = false,
@@ -1572,7 +1585,7 @@ final class MessageRepository
     {
         $sender = trim((string) (($actor['display_name'] ?? '') ?: ($actor['username'] ?? 'A colleague')));
         $preview = $this->messagePreview($body, $hasImage);
-        $link = '/messages?conversation=' . $conversationId;
+        $link = $this->conversationNotificationLink($conversationId, $messageId);
         $viewing = $this->db->prepare(
             'SELECT 1
              FROM hub_message_presence
@@ -1590,19 +1603,20 @@ final class MessageRepository
         $latestPreview = mb_substr($preview, 0, 220);
         $existing = $this->db->prepare(
             "SELECT id FROM hub_notifications
-             WHERE user_id = ? AND type = 'private_message' AND link_url = ? AND is_read = 0
+             WHERE user_id = ? AND type = 'private_message' AND (link_url = ? OR link_url LIKE ?) AND is_read = 0
              ORDER BY id DESC LIMIT 1"
         );
-        $existing->execute([$recipientId, $link]);
+        $existing->execute([$recipientId, ...$this->conversationNotificationLinks($conversationId)]);
         $existingId = (int) ($existing->fetchColumn() ?: 0);
         if ($existingId > 0) {
             $this->db->prepare(
                 'UPDATE hub_notifications
-                 SET title = ?, message = ?, actor_user_id = ?, created_at = UTC_TIMESTAMP()
+                 SET title = ?, message = ?, link_url = ?, actor_user_id = ?, created_at = UTC_TIMESTAMP()
                  WHERE id = ? AND user_id = ?'
             )->execute([
                 $title,
                 $latestPreview,
+                $link,
                 (int) ($actor['id'] ?? 0) ?: null,
                 $existingId,
                 $recipientId,
@@ -1624,12 +1638,15 @@ final class MessageRepository
     /** The same edit/delete notification behaviour for direct and group recipients. */
     private function updateNotificationPreview(array $conversation, int $senderId, array $message, string $old, string $new, bool $touch = true): void
     {
+        $conversationId = (int) $conversation['id'];
         $statement = $this->db->prepare("UPDATE hub_notifications SET message = ?
-            WHERE user_id = ? AND actor_user_id = ? AND type = 'private_message' AND link_url = ? AND message = ?
-              AND created_at BETWEEN DATE_SUB(?, INTERVAL 5 SECOND) AND DATE_ADD(?, INTERVAL 5 SECOND)
+            WHERE user_id = ? AND actor_user_id = ? AND type = 'private_message'
+              AND (link_url = ? OR (link_url = ? AND message = ?
+                AND created_at BETWEEN DATE_SUB(?, INTERVAL 5 SECOND) AND DATE_ADD(?, INTERVAL 5 SECOND)))
             ORDER BY id DESC LIMIT 1");
         foreach ($conversation['recipient_user_ids'] as $id) {
-            $statement->execute([mb_substr($new, 0, 220), $id, $senderId, '/messages?conversation=' . $conversation['id'],
+            $statement->execute([mb_substr($new, 0, 220), $id, $senderId,
+                $this->conversationNotificationLink($conversationId, (int) $message['id']), $this->conversationNotificationLink($conversationId),
                 mb_substr($old, 0, 220), $message['created_at'], $message['created_at']]);
             if ($touch) $this->notifications->touchUser($id);
         }

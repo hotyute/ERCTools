@@ -10,6 +10,7 @@ $canWrite = !empty($user['can_write_schematics']);
 $canManage = !empty($user['can_manage_schematics']);
 $canAnnotate = ($user['position'] ?? '') === 'Administrator' && !$archived && !empty($user['can_view_schematics']);
 $canMarkLastSeen = $canWrite && !$archived;
+$canUseAnnotationMenu = $canAnnotate || $canMarkLastSeen;
 $annotationState = [
     'annotations' => $schematics['annotations'], 'last_seen' => $schematics['last_seen'], 'categories' => $schematics['categories'],
 ];
@@ -184,11 +185,10 @@ $demoCameras = [
               <button class="button ghost small" type="button" data-annotation-cancel>Cancel</button>
             </div>
             <div class="schematic-annotation-actions" data-annotation-selection-actions hidden>
-              <button class="button ghost small" type="button" data-annotation-edit>Edit annotation</button>
               <button class="button ghost small danger-text" type="button" data-annotation-delete>Delete</button>
             </div>
           <?php endif; ?>
-          <?php if ($canMarkLastSeen): ?>
+          <?php if ($canUseAnnotationMenu): ?>
             <button class="button ghost small" type="button" data-annotation-menu-open aria-label="Annotation actions"
                     aria-haspopup="menu" aria-expanded="false" hidden>Actions</button>
           <?php endif; ?>
@@ -205,7 +205,7 @@ $demoCameras = [
           <div class="schematic-canvas" data-schematic-canvas>
             <img src="<?= e($imageUrl($set['id'], $sheet['id'])) ?>" width="<?= e($sheet['width']) ?>" height="<?= e($sheet['height']) ?>"
                  alt="<?= e($sheet['name']) ?>" draggable="false" data-schematic-image decoding="async">
-            <svg class="schematic-annotation-layer" data-annotation-layer data-mode="pan" <?= $canMarkLastSeen ? 'data-last-seen-edit' : '' ?>
+            <svg class="schematic-annotation-layer" data-annotation-layer data-mode="pan" <?= $canUseAnnotationMenu ? 'data-annotation-menu-enabled' : '' ?>
                  viewBox="0 0 1000 1000" preserveAspectRatio="none" role="group" aria-label="Schematic annotations"></svg>
           </div>
           <span class="schematic-last-seen-badge" data-annotation-last-seen-badge hidden>Last Seen</span>
@@ -221,10 +221,11 @@ $demoCameras = [
           </div>
           <p class="schematic-drawing-status" data-schematic-drawing-status role="status" hidden></p>
         </div>
-        <?php if ($canMarkLastSeen): ?>
+        <?php if ($canUseAnnotationMenu): ?>
           <div class="context-menu schematic-annotation-menu" data-annotation-menu role="menu" aria-label="Annotation actions" hidden>
             <div data-annotation-menu-label></div>
-            <button type="button" role="menuitem" data-last-seen-action>Set as Last Seen</button>
+            <?php if ($canAnnotate): ?><button type="button" role="menuitem" data-annotation-edit>Edit annotation</button><?php endif; ?>
+            <?php if ($canMarkLastSeen): ?><button type="button" role="menuitem" data-last-seen-action>Set as Last Seen</button><?php endif; ?>
           </div>
         <?php endif; ?>
         <p class="schematic-help" id="schematic-viewer-help" data-schematic-help>Drag to pan. Use +, − and 0 when the drawing is focused.</p>

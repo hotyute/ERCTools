@@ -27,11 +27,14 @@ bool ParseNtisTrafficSnapshot(
     bool includePlanned,
     std::vector<TrafficAlert>& alertsOut,
     std::wstring& statusOut,
-    std::wstring& errorOut)
+    std::wstring& errorOut,
+    bool* sourceStaleOut)
 {
     alertsOut.clear();
     statusOut.clear();
     errorOut.clear();
+    if (sourceStaleOut)
+        *sourceStaleOut = false;
 
     if (text.empty()) {
         errorOut = L"The NTIS event snapshot is empty.";
@@ -49,6 +52,8 @@ bool ParseNtisTrafficSnapshot(
             return false;
         }
         if (root.value("sourceStale", false)) {
+            if (sourceStaleOut)
+                *sourceStaleOut = true;
             statusOut = L"National Highways NTIS event feed is stale; no incidents are being shown.";
             const std::wstring sourceUpdated = TrafficEnglandUpdatedText(
                 Utf8ToWide(root.value("sourceUpdatedAt", std::string())));

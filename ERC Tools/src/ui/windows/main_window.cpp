@@ -26,7 +26,9 @@
 #include <iomanip>
 #include <optional>
 #include <richedit.h>
+#include <shobjidl.h>
 #include <string_view>
+#include <utility>
 
 #pragma comment(lib, "comdlg32.lib")
 
@@ -118,6 +120,7 @@ constexpr int IDM_SETTINGS_DIAGNOSTICS = 2059;
 constexpr int IDM_SETTINGS_TEMPLATE = 2060;
 constexpr int IDM_SETTINGS_ALL_INCIDENTS = 2062;
 constexpr int IDM_SETTINGS_COLOUR_PROFILES = 2063;
+constexpr int IDM_VIEW_FULLSCREEN = 2064;
 constexpr int IDC_SETTINGS_ALERT_FILTER = 2101;
 constexpr int IDC_SETTINGS_ALERT_ORDER = 2102;
 constexpr int IDC_SETTINGS_BOUNDARY_BTN = 2103;
@@ -333,12 +336,17 @@ constexpr UINT WM_APP_ADMIN_LOG_READY = WM_APP + 25;
 constexpr UINT WM_APP_ROAD_DEPICTIONS_READY = WM_APP + 26;
 constexpr UINT WM_APP_POPULATED_PLACES_READY = WM_APP + 27;
 constexpr UINT WM_APP_SERVER_SOURCE_SIGNAL_READY = WM_APP + 28;
+constexpr UINT WM_APP_INCIDENT_READ_SYNC_READY = WM_APP + 29;
 constexpr UINT kNotificationIconId = 1;
 constexpr UINT_PTR kAlertRefreshTimerId = 1;
 constexpr UINT_PTR kServerPollTimerId = 2;
 constexpr UINT_PTR kInAppNotificationTimerId = 3;
 constexpr UINT_PTR kEarthquakeRefreshTimerId = 4;
 constexpr UINT_PTR kWeatherSystemsRefreshTimerId = 5;
+constexpr UINT_PTR kIncidentReadSaveTimerId = 6;
+constexpr UINT kIncidentReadSaveDelayMs = 1000;
+constexpr ULONGLONG kIncidentReadSyncIntervalMs = 30000;
+static std::atomic_uint64_t g_nextIncidentReadSyncId{ 0 };
 constexpr UINT kServerPollIntervalMs = 2000;
 constexpr ULONGLONG kOnlineUsersPollIntervalMs = 10000;
 constexpr const wchar_t* kWeatherSystemsSourceUrl = L"https://www.tropicalstormrisk.com/tracker/dynamic/main.html";
@@ -371,6 +379,19 @@ struct ServerSourceSignalResult
     std::wstring error;
 };
 
+struct IncidentReadSyncResult
+{
+    uint64_t requestId = 0;
+    bool ok = false;
+    json state;
+};
+
+struct RoadSnapshotStatus
+{
+    bool england = false;
+    bool scotland = false;
+};
+
 struct FeedResult
 {
     bool ok = false;
@@ -380,6 +401,7 @@ struct FeedResult
     uint32_t serverSyncEpoch = 0;
     std::wstring error;
     std::vector<TrafficAlert> alerts;
+    RoadSnapshotStatus completeSnapshot;
 };
 
 enum class BoundaryDownloadKind
@@ -2004,11 +2026,6 @@ static bool IsValidMapCoordinate(double lat, double lon)
         lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0;
 }
 
-static bool IsLikelyUkCoordinate(double lat, double lon)
-{
-    return lat >= 48.0 && lat <= 62.0 && lon >= -12.0 && lon <= 6.0;
-}
-
 static std::vector<MapNote> ParseMapNotes(const json& root)
 {
     std::vector<MapNote> out;
@@ -2032,11 +2049,8 @@ static std::vector<MapNote> ParseMapNotes(const json& root)
         note.timestamp = PickString(item, { "timestamp", "time", "createdAt" });
         bool hasLat = PickDouble(item, { "lat", "latitude" }, note.latitude);
         bool hasLon = PickDouble(item, { "lon", "lng", "longitude" }, note.longitude);
-        if (hasLat && hasLon) {
-            if (IsLikelyUkCoordinate(note.longitude, note.latitude) && !IsLikelyUkCoordinate(note.latitude, note.longitude)) {
-                std::swap(note.latitude, note.longitude);
-            }
-        }
+        // Named coordinates are authoritative on both maps. A valid world
+        // point can happen to look like the UK with its axes transposed.
         if (!(hasLat && hasLon)) {
             double x = 0.0;
             double y = 0.0;
@@ -2136,11 +2150,13 @@ static bool ParseRoadAlertsFromSourceBundle(
     bool unplannedOnly,
     std::vector<TrafficAlert>& alertsOut,
     std::wstring& statusOut,
-    std::wstring& errorOut)
+    std::wstring& errorOut,
+    RoadSnapshotStatus& completeSnapshot)
 {
     alertsOut.clear();
     statusOut.clear();
     errorOut.clear();
+    completeSnapshot = {};
 
     bool parsedNtis = false;
     bool sawNtis = false;
@@ -2157,16 +2173,20 @@ static bool ParseRoadAlertsFromSourceBundle(
             std::vector<TrafficAlert> parsed;
             std::wstring ntisStatus;
             std::wstring ntisError;
+            bool ntisStale = false;
             parsedNtis = ParseNtisTrafficSnapshot(
                 blob.body,
                 !unplannedOnly,
                 parsed,
                 ntisStatus,
-                ntisError);
+                ntisError,
+                &ntisStale);
             if (!parsedNtis) {
                 AppendFetchIssue(errorOut, L"National Highways NTIS: " + ntisError);
                 continue;
             }
+            // Stale data is deliberately hidden but is not a new baseline.
+            completeSnapshot.england = !ntisStale;
             alertsOut.insert(
                 alertsOut.end(),
                 std::make_move_iterator(parsed.begin()),
@@ -2198,6 +2218,7 @@ static bool ParseRoadAlertsFromSourceBundle(
             scotlandStatus,
             scotlandError);
         if (scotlandOk) {
+            completeSnapshot.scotland = true;
             if (!scotlandStatus.empty()) {
                 if (!statusOut.empty())
                     statusOut += L" ";
@@ -2407,7 +2428,14 @@ public:
 
         MSG msg{};
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-            if (RouteOwnedDialogMessage(msg))
+            // Handle the shortcut even when a map overlay or child edit has focus.
+            if (!IsObserverSession() && msg.message == WM_KEYDOWN && msg.wParam == VK_F11 &&
+                GetAncestor(msg.hwnd, GA_ROOT) == m_hwnd) {
+                if ((msg.lParam & (1LL << 30)) == 0)
+                    ToggleFullscreen();
+                continue;
+            }
+            if (RouteIncidentListEscape(msg) || RouteOwnedDialogMessage(msg))
                 continue;
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
@@ -2418,6 +2446,22 @@ public:
 
 private:
     static constexpr const wchar_t* kBaseTitle = L"ERC Tools";
+
+    std::array<HWND, 6> IncidentListViews() const
+    {
+        return { m_listView, m_incidentsListView, m_earthquakeListView, m_weatherSystemsListView,
+            m_weatherWarningsListView, m_floodsListView };
+    }
+
+    bool RouteIncidentListEscape(const MSG& msg)
+    {
+        if (!msg.hwnd || msg.message != WM_KEYDOWN || msg.wParam != VK_ESCAPE)
+            return false;
+        const auto lists = IncidentListViews();
+        if (std::find(lists.begin(), lists.end(), msg.hwnd) == lists.end())
+            return false;
+        return (msg.lParam & (1L << 30)) != 0 || DeselectIncidents();
+    }
 
     bool RouteOwnedDialogMessage(MSG& msg)
     {
@@ -2533,6 +2577,11 @@ private:
             else Layout();
             return 0;
 
+        case WM_DISPLAYCHANGE:
+            if (m_fullscreen)
+                FitFullscreenMonitor();
+            return 0;
+
         case WM_COMMAND:
             if (IsObserverSession()) {
                 if (LOWORD(wParam) == IDC_OBSERVER_SIGN_OUT && HIWORD(wParam) == BN_CLICKED) {
@@ -2556,6 +2605,7 @@ private:
             else if (wParam == kServerPollTimerId) {
                 PollServerAsync();
                 PollOnlineUsersAsync();
+                SyncIncidentReadStateAsync();
             }
             else if (wParam == kEarthquakeRefreshTimerId && !ShouldUseServerToFetchData())
                 FetchEarthquakesAsync(true);
@@ -2567,6 +2617,10 @@ private:
             else if (wParam == kInAppNotificationTimerId) {
                 KillTimer(m_hwnd, kInAppNotificationTimerId);
                 m_map.ClearActiveNotification();
+            }
+            else if (wParam == kIncidentReadSaveTimerId) {
+                SaveAllIncidentsReadState();
+                SyncIncidentReadStateAsync();
             }
             return 0;
 
@@ -2625,6 +2679,10 @@ private:
             OnServerSourceSignalReady(reinterpret_cast<ServerSourceSignalResult*>(lParam));
             return 0;
 
+        case WM_APP_INCIDENT_READ_SYNC_READY:
+            OnIncidentReadSyncReady(reinterpret_cast<IncidentReadSyncResult*>(lParam));
+            return 0;
+
         case WM_CLOSE:
             LogoutOnlineSession(L"client_closed");
             DestroyWindow(m_hwnd);
@@ -2642,6 +2700,8 @@ private:
         case WM_DESTROY:
             LogoutOnlineSession(L"client_destroyed");
             g_appQuitting.store(true);
+            if (m_fullscreenMenu)
+                DestroyMenu(std::exchange(m_fullscreenMenu, nullptr));
             if (IsObserverSession()) {
                 if (m_font) DeleteObject(m_font);
                 if (m_boldFont) DeleteObject(m_boldFont);
@@ -2695,6 +2755,7 @@ private:
             CreateObserverScreen();
             return;
         }
+        m_map.RestoreAllIncidentsReadState(m_userSettings.LoadIncidentReadState(), IsOnlineMode());
         EnsureDefaultReportTemplates();
         EnsureDefaultEarthquakeReportTemplates();
         EnsureDefaultWeatherSystemReportTemplates();
@@ -2851,6 +2912,7 @@ private:
         m_map.SetEventSelectCallback([this](const std::wstring& sourceType, const std::wstring& id) {
             SelectMapEvent(sourceType, id);
             });
+        m_map.SetIncidentDeselectCallback([this]() { return DeselectIncidents(); });
         m_map.SetEventActionCallback([this](
             const std::wstring& sourceType,
             const std::wstring& id,
@@ -2865,9 +2927,6 @@ private:
             });
         m_map.SetNoteDeleteCallback([this](size_t index) {
             DeleteMapNote(index);
-            });
-        m_map.SetRefreshCallback([this]() {
-            RefreshFeedAsync();
             });
         m_map.SetPolygonPointCallback([this](double lat, double lon) {
             OnMapPolygonPoint(lat, lon);
@@ -2950,7 +3009,8 @@ private:
             });
         m_map.SetAllIncidentsCallbacks(
             [this](AllIncidentsTab tab, const std::wstring& id) { SelectAllIncidentsRow(tab, id); },
-            [this](AllIncidentsTab tab) { RefreshSelectedAllIncidentsSource(tab); });
+            [this](AllIncidentsTab tab) { RefreshSelectedAllIncidentsSource(tab); },
+            [this]() { ScheduleAllIncidentsReadSave(); });
         m_map.SetRoadDepictionsCallback([this](RoadDepictionsOverlay::Action action, const std::wstring& text) {
             OnRoadDepictionsAction(action, text);
             });
@@ -3001,6 +3061,7 @@ private:
             FetchInitialFeedsAsync();
         if (IsOnlineMode()) {
             PollServerAsync();
+            SyncIncidentReadStateAsync();
             CheckForClientUpdateAsync();
             if (m_syncSettingsFromServer)
                 SyncGlobalSettingsFromServerAsync();
@@ -3054,6 +3115,60 @@ private:
         MoveWindow(m_observerSignOut, left, top + 128, 120, 36, TRUE);
     }
 
+    void FitFullscreenMonitor()
+    {
+        MONITORINFO monitor{ sizeof(monitor) };
+        if (GetMonitorInfoW(MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) {
+            const auto& rect = monitor.rcMonitor;
+            SetWindowPos(m_hwnd, HWND_TOP, rect.left, rect.top, rect.right - rect.left,
+                rect.bottom - rect.top, SWP_FRAMECHANGED | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+        }
+    }
+
+    void MarkFullscreenForShell(bool fullscreen)
+    {
+        ComPtr<ITaskbarList2> taskbar;
+        if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar))) &&
+            SUCCEEDED(taskbar->HrInit())) {
+            taskbar->MarkFullscreenWindow(m_hwnd, fullscreen ? TRUE : FALSE);
+        }
+    }
+
+    void ToggleFullscreen()
+    {
+        if (!m_fullscreen) {
+            WINDOWPLACEMENT placement{ sizeof(placement) };
+            if (!GetWindowPlacement(m_hwnd, &placement))
+                return;
+            m_windowedPlacement = placement;
+            m_windowedStyle = GetWindowLongPtrW(m_hwnd, GWL_STYLE);
+            m_windowedExStyle = GetWindowLongPtrW(m_hwnd, GWL_EXSTYLE);
+            m_fullscreenMenu = GetMenu(m_hwnd);
+            m_fullscreen = true;
+            SetMenu(m_hwnd, nullptr);
+            ShowWindow(m_statusBar, SW_HIDE);
+            SetWindowLongPtrW(m_hwnd, GWL_STYLE,
+                (m_windowedStyle & ~(WS_OVERLAPPEDWINDOW | WS_MAXIMIZE)) | WS_POPUP);
+            SetWindowLongPtrW(m_hwnd, GWL_EXSTYLE,
+                m_windowedExStyle & ~(WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_DLGMODALFRAME));
+            FitFullscreenMonitor();
+            MarkFullscreenForShell(true);
+        }
+        else {
+            m_fullscreen = false;
+            MarkFullscreenForShell(false);
+            SetWindowLongPtrW(m_hwnd, GWL_STYLE, m_windowedStyle & ~WS_MAXIMIZE);
+            SetWindowLongPtrW(m_hwnd, GWL_EXSTYLE, m_windowedExStyle);
+            SetMenu(m_hwnd, std::exchange(m_fullscreenMenu, nullptr));
+            ShowWindow(m_statusBar, SW_SHOWNA);
+            SetWindowPlacement(m_hwnd, &m_windowedPlacement);
+            SetWindowPos(m_hwnd, nullptr, 0, 0, 0, 0,
+                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            UpdateViewMenu();
+        }
+        Layout();
+    }
+
     void Layout()
     {
         RECT rc{};
@@ -3071,11 +3186,13 @@ private:
         // remaining client pixel to the map. The menu is non-client area, so a
         // map origin of (0, 0) sits directly beneath it without an artificial
         // top or side gutter.
-        SendMessageW(m_statusBar, WM_SIZE, 0, 0);
-        RECT statusRect{};
         int statusHeight = 0;
-        if (GetWindowRect(m_statusBar, &statusRect))
-            statusHeight = MaxInt(0, statusRect.bottom - statusRect.top);
+        if (!m_fullscreen) {
+            SendMessageW(m_statusBar, WM_SIZE, 0, 0);
+            RECT statusRect{};
+            if (GetWindowRect(m_statusBar, &statusRect))
+                statusHeight = MaxInt(0, statusRect.bottom - statusRect.top);
+        }
 
         MoveWindow(
             m_map.Hwnd(),
@@ -3305,6 +3422,10 @@ private:
 
         case IDM_FLOOD_OVERLAY_SEVERITY_AREA:
             SetFloodOverlayLabels(true);
+            break;
+
+        case IDM_VIEW_FULLSCREEN:
+            ToggleFullscreen();
             break;
 
         case IDM_VIEW_NOTIFICATION_HISTORY:
@@ -3680,10 +3801,21 @@ private:
 
     void LogoutOnlineSession(const std::wstring& reason = L"client_closed")
     {
+        SaveAllIncidentsReadState();
         if (m_logoutSent || !IsOnlineMode())
             return;
 
         m_logoutSent = true;
+        // Try once before invalidating the token, even if the user signs out
+        // immediately after a click. A failed upload stays on disk for retry.
+        if (m_incidentReadSyncQueued || m_incidentReadSyncRequestId != 0) {
+            json state;
+            if (ExchangeIncidentReadState(ServerBaseUrl(), m_session, m_map.AllIncidentsReadStateDocument(true), state, 1500) &&
+                m_map.MergeAllIncidentsReadState(state)) {
+                m_allIncidentsReadStateDirty = true;
+                SaveAllIncidentsReadState();
+            }
+        }
         BinaryCallResult binary;
         if (BinaryLogout(ServerBaseUrl(), m_session, reason, binary) || binary.protocolAvailable)
             return;
@@ -4989,7 +5121,8 @@ private:
             result->serverSyncEpoch = epoch;
             std::wstring status;
             const bool parseScotland = source == ServerSourceKind::TrafficScotland;
-            if (ParseRoadAlertsFromSourceBundle(bundle, parseScotland, unplannedOnly, result->alerts, status, errorOut)) {
+            if (ParseRoadAlertsFromSourceBundle(
+                    bundle, parseScotland, unplannedOnly, result->alerts, status, errorOut, result->completeSnapshot)) {
                 result->ok = true;
                 result->error = status;
                 if (!PostMessageW(hwnd, WM_APP_FEED_READY, 0, reinterpret_cast<LPARAM>(result))) {
@@ -5133,7 +5266,8 @@ private:
                 result->serverGeneration = bundle.generation;
                 result->serverSyncEpoch = epoch;
                 std::wstring status;
-                if (ParseRoadAlertsFromSourceBundle(bundle, scotlandOptions.enabled, unplannedOnly, result->alerts, status, error)) {
+                if (ParseRoadAlertsFromSourceBundle(
+                        bundle, scotlandOptions.enabled, unplannedOnly, result->alerts, status, error, result->completeSnapshot)) {
                     result->ok = true;
                     result->error = status;
                     if (!PostMessageW(hwnd, WM_APP_FEED_READY, 0, reinterpret_cast<LPARAM>(result)))
@@ -5312,7 +5446,8 @@ private:
                         unplannedOnly,
                         result->alerts,
                         brokerStatus,
-                        brokerParseError))
+                        brokerParseError,
+                        result->completeSnapshot))
                     {
                         result->ok = true;
                         result->error = brokerStatus;
@@ -5359,6 +5494,7 @@ private:
                 }
 
                 result->ok = primaryOk || (scotlandOk && scotlandOptions.enabled);
+                result->completeSnapshot = { primaryOk, scotlandOk && scotlandOptions.enabled };
                 if (!primaryOk && !primaryError.empty())
                     result->error = L"Direct road feed: " + primaryError;
                 if (scotlandOptions.enabled && !scotlandOk) {
@@ -5411,6 +5547,8 @@ private:
 
         const bool feedOk = result->ok;
         const std::wstring feedWarning = result->error;
+        if (feedOk)
+            RecordAllIncidentsRoadSnapshots(*result);
         if (serverSourced && serverSource == ServerSourceKind::Roads) {
             m_ntisAlerts = std::move(result->alerts);
             m_allAlerts = m_ntisAlerts;
@@ -6286,8 +6424,6 @@ private:
 
     size_t ApplyFilters(bool fitMap)
     {
-        std::wstring previousSelected = m_selectedId;
-
         m_filteredAlerts.clear();
         for (size_t i = 0; i < m_allAlerts.size(); ++i) {
             const bool resolutionVisible = m_allAlerts[i].trafficEnglandVisible ||
@@ -6361,29 +6497,25 @@ private:
         ApplyIncidentMapVisibility();
 
         if (m_filteredAlerts.empty()) {
-            m_selectedId.clear();
-            m_map.SetSelectedId(L"");
+            m_selectedRoadId.clear();
             SetWindowTextSafe(m_detailsEdit, L"No alerts match the current filters.");
         }
+        else if (m_incidentSelectionDismissed) {
+            SetWindowTextSafe(m_detailsEdit, L"Select a road incident to view its details.");
+        }
         else {
-            bool foundPrevious = false;
-            for (size_t i = 0; i < m_filteredAlerts.size(); ++i) {
-                if (m_filteredAlerts[i].id == previousSelected) {
-                    foundPrevious = true;
-                    break;
-                }
-            }
-
-            if (foundPrevious)
-                m_selectedId = previousSelected;
-            else
-                m_selectedId = m_filteredAlerts.front().id;
-
-            SelectAlertById(m_selectedId, false);
+            const int previousRow = m_selectedRoadId.empty() ? -1 : FindAlertIndexById(m_selectedRoadId);
+            SelectRoadListRow(previousRow >= 0 ? previousRow : 0);
         }
 
-        if (fitMap)
-            m_map.FitToAlerts();
+        // A refresh maintains the road list without taking over another feed's active map selection.
+        if (!m_incidentSelectionDismissed &&
+            (!m_activeMapSelection || m_activeMapSelection->tab == AllIncidentsTab::Roads))
+        {
+            SetActiveMapSelection(AllIncidentsTab::Roads, m_selectedRoadId);
+            if (fitMap)
+                m_map.FitToAlerts();
+        }
 
         RefreshAllIncidentsRows(AllIncidentsTab::Roads);
         return m_filteredAlerts.size();
@@ -6418,14 +6550,17 @@ private:
         if (idx < 0 || static_cast<size_t>(idx) >= m_filteredAlerts.size())
             return;
 
-        const TrafficAlert& a = m_filteredAlerts[static_cast<size_t>(idx)];
-        m_selectedId = a.id;
-
-        SetWindowTextSafe(m_detailsEdit, BuildAlertDetails(a));
-        m_map.SetSelectedId(a.id);
-
+        SelectRoadListRow(idx);
+        SetActiveMapSelection(AllIncidentsTab::Roads, m_selectedRoadId);
         if (centerMap)
-            m_map.CenterOnAlert(a.id, besideAllIncidents);
+            m_map.CenterOnAlert(m_selectedRoadId, besideAllIncidents);
+    }
+
+    void SelectRoadListRow(int idx)
+    {
+        const TrafficAlert& a = m_filteredAlerts[static_cast<size_t>(idx)];
+        m_selectedRoadId = a.id;
+        SetWindowTextSafe(m_detailsEdit, BuildAlertDetails(a));
 
         m_programmaticSelection = true;
 
@@ -6455,36 +6590,39 @@ private:
             return;
         }
 
-        m_selectedId = alert->id;
+        m_incidentSelectionDismissed = false;
+        m_selectedRoadId = alert->id;
         SetWindowTextSafe(m_detailsEdit, BuildAlertDetails(*alert));
-        m_map.SetSelectedId(L"");
+        SetActiveMapSelection(AllIncidentsTab::Roads, {});
 
-        if (m_listView) {
-            LVITEMW state{};
-            state.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
-            state.state = 0;
-            SendMessageW(m_listView, LVM_SETITEMSTATE, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(&state));
-        }
+        ClearListViewSelection(m_listView);
 
         SetStatusText(L"Showing notification incident details.");
     }
 
-    static void SelectListViewRow(HWND listView, int row)
+    static void ClearListViewSelection(HWND listView)
     {
-        if (!listView || row < 0)
+        if (!listView)
             return;
 
         LVITEMW clear{};
         clear.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
-        clear.state = 0;
         SendMessageW(listView, LVM_SETITEMSTATE, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(&clear));
+    }
 
+    static void SelectListViewRow(HWND listView, int row, bool takeFocus = true)
+    {
+        if (!listView || row < 0)
+            return;
+
+        ClearListViewSelection(listView);
         LVITEMW select{};
         select.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
         select.state = LVIS_SELECTED | LVIS_FOCUSED;
         SendMessageW(listView, LVM_SETITEMSTATE, static_cast<WPARAM>(row), reinterpret_cast<LPARAM>(&select));
         SendMessageW(listView, LVM_ENSUREVISIBLE, static_cast<WPARAM>(row), FALSE);
-        SetFocus(listView);
+        if (takeFocus)
+            SetFocus(listView);
     }
 
     template <typename TEvent, typename TKeyFn>
@@ -6553,14 +6691,88 @@ private:
         return flood.id.empty() ? FloodStableKey(flood) : flood.id;
     }
 
+    void SetActiveMapSelection(AllIncidentsTab tab, std::wstring id)
+    {
+        m_map.SetSelectedId(id);
+        if (id.empty()) {
+            m_activeMapSelection.reset();
+        }
+        else {
+            m_activeMapSelection = ActiveMapSelection{ tab, std::move(id) };
+            m_incidentSelectionDismissed = false;
+        }
+    }
+
+    bool DeselectIncidents()
+    {
+        const bool clearedOverlay = m_map.ClearAllIncidentsSelections();
+        const auto lists = IncidentListViews();
+        const bool nativeSelection = std::any_of(lists.begin(), lists.end(), [](HWND list) {
+            return list && ListView_GetNextItem(list, -1, LVNI_SELECTED) >= 0;
+        });
+        if (!clearedOverlay && !m_activeMapSelection && m_selectedRoadId.empty() && !nativeSelection)
+            return false;
+
+        m_incidentSelectionDismissed = true;
+        SetActiveMapSelection(AllIncidentsTab::Count, {});
+        m_selectedRoadId.clear();
+        if (!m_filteredAlerts.empty())
+            SetWindowTextSafe(m_detailsEdit, L"Select a road incident to view its details.");
+
+        const bool wasSyncing = std::exchange(m_syncingControls, true);
+        const bool wasProgrammatic = std::exchange(m_programmaticSelection, true);
+        for (HWND list : lists)
+            ClearListViewSelection(list);
+        m_programmaticSelection = wasProgrammatic;
+        m_syncingControls = wasSyncing;
+        return true;
+    }
+
+    template <typename TEvent>
+    int ActiveMapSelectionIndex(AllIncidentsTab tab, const std::vector<TEvent>& events,
+        std::wstring (MainWindow::*key)(const TEvent&) const) const
+    {
+        if (!m_activeMapSelection || m_activeMapSelection->tab != tab)
+            return -1;
+
+        return FindEventIndexByKey(events, m_activeMapSelection->id, [this, key](const TEvent& event) {
+            return (this->*key)(event);
+        });
+    }
+
+    template <typename TEvent>
+    void ReconcileActiveMapSelection(AllIncidentsTab tab, const std::vector<TEvent>& events,
+        std::wstring (MainWindow::*key)(const TEvent&) const)
+    {
+        // Only a successful refresh of the owning feed can invalidate its selection.
+        if (m_activeMapSelection && m_activeMapSelection->tab == tab &&
+            ActiveMapSelectionIndex(tab, events, key) < 0)
+        {
+            SetActiveMapSelection(tab, {});
+        }
+    }
+
+    template <typename TEvent>
+    void RestoreIncidentListSelection(HWND listView, AllIncidentsTab tab, const std::vector<TEvent>& events,
+        std::wstring (MainWindow::*key)(const TEvent&) const)
+    {
+        const int row = ActiveMapSelectionIndex(tab, events, key);
+        if (row < 0 || static_cast<size_t>(ListView_GetItemCount(listView)) != events.size())
+            return;
+
+        // Restore the highlight without treating it like a click or moving focus.
+        const bool wasSyncing = std::exchange(m_syncingControls, true);
+        SelectListViewRow(listView, row, false);
+        m_syncingControls = wasSyncing;
+    }
+
     void SelectEarthquakeEventFromList(size_t index, bool centerMap, bool besideAllIncidents = false)
     {
         if (index >= m_filteredEarthquakes.size())
             return;
 
         const EarthquakeEvent& event = m_filteredEarthquakes[index];
-        m_selectedId = MapSelectionIdForEarthquake(event);
-        m_map.SetSelectedId(m_selectedId);
+        SetActiveMapSelection(AllIncidentsTab::Earthquakes, MapSelectionIdForEarthquake(event));
         if (centerMap)
             FocusEarthquakeOnMap(event, besideAllIncidents);
     }
@@ -6571,8 +6783,7 @@ private:
             return;
 
         const WeatherSystemEvent& system = m_filteredWeatherSystems[index];
-        m_selectedId = MapSelectionIdForWeatherSystem(system);
-        m_map.SetSelectedId(m_selectedId);
+        SetActiveMapSelection(AllIncidentsTab::WeatherSystems, MapSelectionIdForWeatherSystem(system));
         if (centerMap)
             FocusWeatherSystemOnMap(system, besideAllIncidents);
     }
@@ -6583,8 +6794,7 @@ private:
             return;
 
         const WeatherWarningEvent& warning = m_filteredWeatherWarnings[index];
-        m_selectedId = MapSelectionIdForWeatherWarning(warning);
-        m_map.SetSelectedId(m_selectedId);
+        SetActiveMapSelection(AllIncidentsTab::WeatherWarnings, MapSelectionIdForWeatherWarning(warning));
         if (centerMap)
             FocusWeatherWarningOnMap(warning, besideAllIncidents);
     }
@@ -6595,8 +6805,7 @@ private:
             return;
 
         const FloodEvent& flood = m_filteredFloods[index];
-        m_selectedId = MapSelectionIdForFlood(flood);
-        m_map.SetSelectedId(m_selectedId);
+        SetActiveMapSelection(AllIncidentsTab::Floods, MapSelectionIdForFlood(flood));
         if (centerMap)
             FocusFloodOnMap(flood, besideAllIncidents);
     }
@@ -6637,8 +6846,8 @@ private:
                     return MapSelectionIdForWeatherSystem(system);
                     });
                 if (allRow >= 0) {
-                    m_selectedId = MapSelectionIdForWeatherSystem(m_allWeatherSystems[static_cast<size_t>(allRow)]);
-                    m_map.SetSelectedId(m_selectedId);
+                    SetActiveMapSelection(AllIncidentsTab::WeatherSystems,
+                        MapSelectionIdForWeatherSystem(m_allWeatherSystems[static_cast<size_t>(allRow)]));
                     SetStatusText(L"Weather system selected.");
                 }
             }
@@ -8790,6 +8999,8 @@ private:
         AppendMenuW(viewMenu, m_showCountdownTimer ? MF_CHECKED : MF_UNCHECKED, IDM_VIEW_COUNTDOWN_TIMER, L"Countdown Timer");
         AppendMenuW(viewMenu, m_showCommsIndicator ? MF_CHECKED : MF_UNCHECKED, IDM_VIEW_COMMS_INDICATOR, L"Communications Indicator");
         AppendMenuW(viewMenu, m_isSidePanelVisible ? MF_CHECKED : MF_UNCHECKED, IDM_VIEW_ROAD_INCIDENT_PANEL, L"Road Incidents Panel");
+        AppendMenuW(viewMenu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(viewMenu, MF_STRING, IDM_VIEW_FULLSCREEN, L"Fullscreen\tF11");
         MENUITEMINFOW historyInfo{};
         historyInfo.cbSize = sizeof(historyInfo);
         historyInfo.fMask = MIIM_FTYPE;
@@ -10564,6 +10775,141 @@ private:
         }
     }
 
+    static bool ExchangeIncidentReadState(const std::wstring& server, const ClientSession& session,
+        const json& local, json& remote, DWORD timeoutMs = 3500)
+    {
+        try {
+            const auto payload = local.dump();
+            std::string response;
+            std::wstring error;
+            if (payload.size() > incident_reads::MaxRequestBytes ||
+                !HttpPostJsonTextWithHeaders(AppendPath(server, L"/api/incidents/read-state"),
+                    payload, BearerAuthHeader(session), response, error, timeoutMs)) {
+                return false;
+            }
+            remote = json::parse(response, nullptr, false);
+            return remote.contains("tabs") && remote["tabs"].is_object();
+        }
+        catch (...) {
+            return false;
+        }
+    }
+
+    void SyncIncidentReadStateAsync()
+    {
+        if (!IsOnlineMode() || m_logoutSent || m_sessionExpiryHandled || m_incidentReadSyncRequestId != 0)
+            return;
+        const auto now = GetTickCount64();
+        if (now < m_incidentReadRetryAt || (!m_incidentReadSyncQueued && now < m_incidentReadPollAt))
+            return;
+
+        const auto requestId = ++g_nextIncidentReadSyncId;
+        const auto hwnd = m_hwnd;
+        const auto server = ServerBaseUrl();
+        try {
+            m_incidentReadSyncRequestId = requestId;
+            m_incidentReadSyncQueued = false;
+            ScheduleBackgroundTask([hwnd, server, session = m_session, requestId,
+                local = m_map.AllIncidentsReadStateDocument(true)]() {
+                auto result = std::make_unique<IncidentReadSyncResult>();
+                result->requestId = requestId;
+                result->ok = ExchangeIncidentReadState(server, session, local, result->state);
+                if (!g_appQuitting.load() && IsWindow(hwnd) &&
+                    PostMessageW(hwnd, WM_APP_INCIDENT_READ_SYNC_READY, 0, reinterpret_cast<LPARAM>(result.get()))) {
+                    result.release();
+                }
+            });
+        }
+        catch (...) {
+            m_incidentReadSyncRequestId = 0;
+            m_incidentReadSyncQueued = true;
+            m_incidentReadRetryAt = now + kIncidentReadSyncIntervalMs;
+        }
+    }
+
+    void OnIncidentReadSyncReady(IncidentReadSyncResult* raw)
+    {
+        const std::unique_ptr<IncidentReadSyncResult> result(raw);
+        if (!result || result->requestId != m_incidentReadSyncRequestId || m_logoutSent)
+            return;
+        m_incidentReadSyncRequestId = 0;
+        const auto next = GetTickCount64() + kIncidentReadSyncIntervalMs;
+        if (!result->ok) {
+            m_incidentReadSyncQueued = true;
+            m_incidentReadRetryAt = next;
+            return;
+        }
+        m_incidentReadRetryAt = 0;
+        m_incidentReadPollAt = next;
+        if (m_map.MergeAllIncidentsReadState(result->state))
+            ScheduleAllIncidentsReadSave(false);
+    }
+
+    void ScheduleAllIncidentsReadSave(bool sync = true)
+    {
+        m_allIncidentsReadStateDirty = true;
+        m_incidentReadSyncQueued |= sync && IsOnlineMode();
+        // Combine nearby feed updates and keep disk writes out of selection/rendering.
+        if (!SetTimer(m_hwnd, kIncidentReadSaveTimerId, kIncidentReadSaveDelayMs, nullptr))
+            SaveAllIncidentsReadState();
+    }
+
+    void SaveAllIncidentsReadState()
+    {
+        if (!m_allIncidentsReadStateDirty)
+            return;
+        KillTimer(m_hwnd, kIncidentReadSaveTimerId);
+        try {
+            if (m_userSettings.SaveIncidentReadState(m_map.AllIncidentsReadStateDocument())) {
+                m_allIncidentsReadStateDirty = false;
+                return;
+            }
+        }
+        catch (...) {
+        }
+        OutputDebugStringW(L"Account incident read state could not be saved.\n");
+    }
+
+    void RecordAllIncidentsSnapshot(ServerSourceKind source, AllIncidentsTab tab,
+        std::unordered_set<std::wstring> keys)
+    {
+        if (m_map.SetAllIncidentsSnapshot(tab, WideToUtf8(ServerSourceType(source)), std::move(keys)))
+            ScheduleAllIncidentsReadSave();
+    }
+
+    void RecordAllIncidentsRoadSnapshots(const FeedResult& result)
+    {
+        const auto& snapshot = result.completeSnapshot;
+        if (!snapshot.england && !snapshot.scotland)
+            return;
+        std::unordered_set<std::wstring> england, scotland;
+        for (const auto& alert : result.alerts) {
+            if (StartsWithWide(alert.id, L"traffic-scotland:")) {
+                if (snapshot.scotland)
+                    scotland.insert(IncidentNotificationStableKey(alert));
+            }
+            else if (snapshot.england) {
+                england.insert(IncidentNotificationStableKey(alert));
+            }
+        }
+        if (snapshot.england)
+            RecordAllIncidentsSnapshot(ServerSourceKind::Roads, AllIncidentsTab::Roads, std::move(england));
+        if (snapshot.scotland)
+            RecordAllIncidentsSnapshot(ServerSourceKind::TrafficScotland, AllIncidentsTab::Roads, std::move(scotland));
+    }
+
+    template<typename TEvent, typename TKey>
+    void RecordAllIncidentsSnapshot(ServerSourceKind source, AllIncidentsTab tab,
+        const std::vector<TEvent>& events, TKey key)
+    {
+        // Compare complete responses against this account's saved baseline.
+        std::unordered_set<std::wstring> keys;
+        keys.reserve(events.size());
+        for (const auto& event : events)
+            keys.insert((this->*key)(event));
+        RecordAllIncidentsSnapshot(source, tab, std::move(keys));
+    }
+
     void ShowAllIncidentsOverlay()
     {
         if (!m_map.Hwnd())
@@ -10614,11 +10960,14 @@ private:
         case AllIncidentsTab::Roads:
             rows.reserve(m_filteredAlerts.size());
             for (const auto& alert : m_filteredAlerts) {
+                auto unreadKey = IncidentNotificationStableKey(alert);
+                if (unreadKey == alert.id)
+                    unreadKey.clear();
                 rows.push_back({
                     alert.id, BuildAlertSummary(alert),
                     JoinIncidentText({ alert.region, alert.updatedText }, separator),
                     BuildAlertDetails(alert),
-                    BuildSeverityDisplay(alert.severity), alert.excluded
+                    BuildSeverityDisplay(alert.severity), alert.excluded, std::move(unreadKey)
                     });
             }
             break;
@@ -11172,13 +11521,13 @@ private:
 
     const TrafficAlert* FindSelectedAlert() const
     {
-        if (!m_selectedId.empty()) {
+        if (!m_selectedRoadId.empty()) {
             for (const TrafficAlert& alert : m_allAlerts) {
-                if (alert.id == m_selectedId)
+                if (alert.id == m_selectedRoadId)
                     return &alert;
             }
             for (const TrafficAlert& alert : m_filteredAlerts) {
-                if (alert.id == m_selectedId)
+                if (alert.id == m_selectedRoadId)
                     return &alert;
             }
         }
@@ -13578,6 +13927,10 @@ private:
         m_allEarthquakes = std::move(result->events);
         for (EarthquakeEvent& event : m_allEarthquakes)
             event.excluded = IsEventExcluded(L"earthquake", EarthquakeStableKey(event));
+        RecordAllIncidentsSnapshot(ServerSourceKind::Earthquakes, AllIncidentsTab::Earthquakes, m_allEarthquakes,
+            &MainWindow::EarthquakeStableKey);
+        ReconcileActiveMapSelection(AllIncidentsTab::Earthquakes, m_allEarthquakes,
+            &MainWindow::MapSelectionIdForEarthquake);
         ApplyEarthquakeListFilters();
         if (result->notify)
             NotifyForMatchingEarthquakes(m_allEarthquakes);
@@ -13702,6 +14055,10 @@ private:
         m_allWeatherSystems = std::move(result->systems);
         for (WeatherSystemEvent& system : m_allWeatherSystems)
             system.excluded = IsEventExcluded(L"weather_system", WeatherSystemStableKey(system));
+        RecordAllIncidentsSnapshot(ServerSourceKind::WeatherSystems, AllIncidentsTab::WeatherSystems, m_allWeatherSystems,
+            &MainWindow::WeatherSystemStableKey);
+        ReconcileActiveMapSelection(AllIncidentsTab::WeatherSystems, m_allWeatherSystems,
+            &MainWindow::MapSelectionIdForWeatherSystem);
         ApplyWeatherSystemsListFilter(false);
         if (result->notify)
             NotifyForMatchingWeatherSystems(m_allWeatherSystems);
@@ -13818,6 +14175,10 @@ private:
         m_allWeatherWarnings = std::move(result->warnings);
         for (WeatherWarningEvent& warning : m_allWeatherWarnings)
             warning.excluded = IsEventExcluded(L"weather_warning", WeatherWarningStableKey(warning));
+        RecordAllIncidentsSnapshot(ServerSourceKind::WeatherWarnings, AllIncidentsTab::WeatherWarnings, m_allWeatherWarnings,
+            &MainWindow::WeatherWarningStableKey);
+        ReconcileActiveMapSelection(AllIncidentsTab::WeatherWarnings, m_allWeatherWarnings,
+            &MainWindow::MapSelectionIdForWeatherWarning);
         ApplyWeatherWarningsListFilter(false);
         if (result->notify)
             NotifyForWeatherWarnings(m_allWeatherWarnings);
@@ -13933,6 +14294,9 @@ private:
         m_allFloods = std::move(result->floods);
         for (FloodEvent& flood : m_allFloods)
             flood.excluded = IsEventExcluded(L"flood", FloodStableKey(flood));
+        RecordAllIncidentsSnapshot(ServerSourceKind::Floods, AllIncidentsTab::Floods, m_allFloods,
+            &MainWindow::FloodStableKey);
+        ReconcileActiveMapSelection(AllIncidentsTab::Floods, m_allFloods, &MainWindow::MapSelectionIdForFlood);
         ApplyFloodsListFilter(false);
         if (result->notify)
             NotifyForFloods(m_allFloods);
@@ -15269,6 +15633,8 @@ private:
                 ++row;
             }
         }
+        RestoreIncidentListSelection(m_earthquakeListView, AllIncidentsTab::Earthquakes,
+            m_filteredEarthquakes, &MainWindow::MapSelectionIdForEarthquake);
     }
 
     LRESULT OnEarthquakeListNotify(NMHDR* nmh)
@@ -15788,6 +16154,8 @@ private:
             }
             ++row;
         }
+        RestoreIncidentListSelection(m_weatherSystemsListView, AllIncidentsTab::WeatherSystems,
+            m_filteredWeatherSystems, &MainWindow::MapSelectionIdForWeatherSystem);
         m_syncingControls = false;
     }
 
@@ -16000,6 +16368,8 @@ private:
             }
             ++row;
         }
+        RestoreIncidentListSelection(m_weatherWarningsListView, AllIncidentsTab::WeatherWarnings,
+            m_filteredWeatherWarnings, &MainWindow::MapSelectionIdForWeatherWarning);
         m_syncingControls = false;
     }
 
@@ -16209,6 +16579,8 @@ private:
             }
             ++row;
         }
+        RestoreIncidentListSelection(m_floodsListView, AllIncidentsTab::Floods,
+            m_filteredFloods, &MainWindow::MapSelectionIdForFlood);
     }
 
     LRESULT OnFloodsListNotify(NMHDR* nmh)
@@ -17711,6 +18083,11 @@ private:
 
     HWND m_hwnd = nullptr;
     HINSTANCE m_hInst = nullptr;
+    bool m_fullscreen = false;
+    LONG_PTR m_windowedStyle = 0;
+    LONG_PTR m_windowedExStyle = 0;
+    WINDOWPLACEMENT m_windowedPlacement{};
+    HMENU m_fullscreenMenu = nullptr;
     HFONT m_font = nullptr;
     HFONT m_boldFont = nullptr;
     HFONT m_headerFont = nullptr;
@@ -17906,7 +18283,14 @@ private:
     std::vector<FloodEvent> m_filteredFloods;
     std::vector<GeoPoint> m_earthquakeFilterRegion;
     std::vector<std::wstring> m_incidentsListKeys;
-    std::wstring m_selectedId;
+    struct ActiveMapSelection
+    {
+        AllIncidentsTab tab;
+        std::wstring id;
+    };
+    std::optional<ActiveMapSelection> m_activeMapSelection;
+    std::wstring m_selectedRoadId;
+    bool m_incidentSelectionDismissed = false;
     std::wstring m_templateWizardAlertId;
     std::wstring m_templateWizardEarthquakeId;
     std::wstring m_templateWizardWeatherSystemId;
@@ -18020,6 +18404,11 @@ private:
     std::wstring m_serverBaseUrl = kDefaultCollaborationServerUrl;
     bool m_periodicRefreshEnabled = false;
     bool m_hasLoadedAlerts = false;
+    bool m_allIncidentsReadStateDirty = false;
+    bool m_incidentReadSyncQueued = false;
+    uint64_t m_incidentReadSyncRequestId = 0;
+    ULONGLONG m_incidentReadPollAt = 0;
+    ULONGLONG m_incidentReadRetryAt = 0;
     std::wstring m_refreshIntervalText = L"300s";
     UINT m_refreshIntervalMs = 5 * 60 * 1000;
     uint32_t m_collaborationVersion = 0;

@@ -12,4 +12,5 @@ bool ParseNtisTrafficSnapshot(
     bool includePlanned,
     std::vector<TrafficAlert>& alertsOut,
     std::wstring& statusOut,
-    std::wstring& errorOut);
+    std::wstring& errorOut,
+    bool* sourceStaleOut = nullptr);

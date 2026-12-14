@@ -14,7 +14,7 @@ const origin = 'https://message-memory.test';
 const key = (id = 7) => `erc-hub-messages:last-conversation:${id}`;
 const errors = [];
 
-async function enhance(page, { userId = 7, ids = [42, 43], seed, failId = 0, failStatus = 500, blockedStorage = false } = {}) {
+async function enhance(page, { userId = 7, ids = [42, 43], seed, failId = 0, failStatus = 500, blockedStorage = false, notificationScenario = '' } = {}) {
   await page.addStyleTag({ path: resolve(root, 'public/assets/app.css') });
   await page.evaluate(({ userId, ids, seed }) => {
     document.body.dataset.notificationsLive = '0';
@@ -37,11 +37,12 @@ async function enhance(page, { userId = 7, ids = [42, 43], seed, failId = 0, fai
     window.__memory = { conversations: state.conversations, users: state.users, calls: [], conversation };
   }, { userId, ids, seed });
   await page.addScriptTag({ path: resolve(root, 'public/assets/app.js') });
-  await page.evaluate(({ failId, failStatus, blockedStorage }) => {
+  await page.evaluate(({ failId, failStatus, blockedStorage, notificationScenario }) => {
     const memory = window.__memory;
+    memory.toasts = [];
     const detail = (id) => ({ conversation: memory.conversations.find((item) => item.id === id), messages: [], last_message_id: 0 });
     window.ERCHubLinkPreviews = { create: () => ({ close: () => {}, inline: () => {} }) };
-    window.ERCHub = { ...window.ERCHub, toast: () => {}, confirm: async () => true,
+    window.ERCHub = { ...window.ERCHub, toast: (...args) => memory.toasts.push(args), confirm: async () => true,
       api: async (path, options = {}) => {
         const method = options.method || 'GET';
         memory.calls.push(`${method} ${path}`);
@@ -56,7 +57,18 @@ async function enhance(page, { userId = 7, ids = [42, 43], seed, failId = 0, fai
           if (id === failId) throw Object.assign(new Error('Simulated unavailable conversation'), { status: failStatus });
           if (!detail(id).conversation) throw new Error('A missing or unauthorised remembered chat must never be fetched.');
           const data = detail(id);
-          if (conversation[2]) {
+          if (notificationScenario) {
+            if (conversation[2] && notificationScenario === 'unavailable') {
+              throw Object.assign(new Error('This message is no longer available to your account.'), { status: 422 });
+            }
+            const first = conversation[2] ? 30 : 161;
+            data.messages = Array.from({ length: 30 }, (_, index) => {
+              const messageId = first + index;
+              return { id: messageId, conversation_id: id, sender_user_id: id - 34, sender_name: 'Leroy', body: `Example message ${messageId}`,
+                created_at: '2026-10-01T09:00:00Z', is_mine: false, is_deleted: false, has_image: false };
+            });
+            data.last_message_id = data.messages.at(-1).id;
+          } else if (conversation[2]) {
             memory.focusOpened = true;
             const messageId = Number(conversation[2]);
             data.messages = [{ id: messageId, conversation_id: id, sender_user_id: id - 34, sender_name: 'Leroy', body: 'Historical search match',
@@ -80,7 +92,7 @@ async function enhance(page, { userId = 7, ids = [42, 43], seed, failId = 0, fai
       },
     };
     if (blockedStorage) Object.defineProperty(window, 'localStorage', { configurable: true, get: () => { throw new DOMException('Storage disabled', 'SecurityError'); } });
-  }, { failId, failStatus, blockedStorage });
+  }, { failId, failStatus, blockedStorage, notificationScenario });
   await page.addScriptTag({ path: resolve(root, 'public/assets/messages.js') });
 }
 async function load(page, path = '/messages', options = {}) {
@@ -104,7 +116,30 @@ const fetched = (page) => page.evaluate(() => window.__memory.calls.filter((call
 try {
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 900 } });
-    await context.route(`${origin}/**`, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: route.request().url().includes('/away') ? '<!doctype html><title>Another module</title>' : fixture }));
+    const fromBell = width === 390;
+    const targetId = fromBell ? 49 : 181;
+    const notificationLink = `/messages?conversation=42&message=${targetId}`;
+    const item = { id: 81, title: 'New private message from Leroy', message: `Example message ${targetId}`, type: 'private_message',
+      created_at: '2026-10-01T09:00:00Z', link_url: notificationLink, is_read: false };
+    const notificationReads = [];
+    const alertSelector = fromBell ? '[data-notification-id="81"]' : '[data-page-notification-id="81"]';
+    await context.route(`${origin}/**`, async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.startsWith('/api/notifications')) {
+        if (route.request().method() === 'POST') {
+          notificationReads.push(route.request().postDataJSON());
+          // A coalesced notification can receive a new destination while its read request is pending.
+          await route.request().frame().locator(alertSelector).evaluate(link => { link.href = '/messages?conversation=42&message=189'; });
+        }
+        return route.fulfill({ json: { ok: true, data: { unread_count: 1, items: [item] } } });
+      }
+      const body = pathname === '/notifications' ? `<!doctype html><body data-notifications-live="0" data-session-idle-minutes="0">
+        <button data-notification-trigger>Notifications</button><div data-notification-menu hidden><div data-notification-list></div></div>
+        <section data-notification-page-list><article data-page-notification-row class="unread">
+          <a data-page-notification-id="81" href="${notificationLink.replace('&', '&amp;')}">${item.title}</a>
+        </article></section></body>` : (pathname === '/away' ? '<!doctype html><title>Another module</title>' : fixture);
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body });
+    });
     context.on('page', (page) => page.on('pageerror', (error) => errors.push(error.message)));
     const page = await context.newPage();
     await load(page);
@@ -183,10 +218,59 @@ try {
     assert.equal(await page.locator('.message-search-context').isVisible(), false);
     await page.waitForFunction(() => window.__memory.calls.includes('POST /api/messages/42/read'));
     assert.equal(new URL(page.url()).searchParams.has('_find'), false);
+
+    await page.goto(`${origin}/notifications`);
+    await page.addScriptTag({ path: resolve(root, 'public/assets/app.js') });
+    if (fromBell) await page.locator('[data-notification-trigger]').click();
+    const alert = page.locator(alertSelector);
+    await Promise.all([page.waitForURL(`${origin}${notificationLink}`), alert.click()]);
+    assert.deepEqual(notificationReads, [{ ids: [81] }]);
+    await enhance(page, { notificationScenario: fromBell ? 'earlier' : 'recent' });
+    const bubble = page.locator(`[data-message-id="${targetId}"] .message-bubble`);
+    const arrived = bubble.and(page.locator('.notification-arrival'));
+    await arrived.waitFor();
+    assert.equal(await arrived.evaluate(node => document.activeElement === node), true);
+    const animation = await arrived.evaluate(node => {
+      const lift = node.getAnimations()[0];
+      const viewport = node.closest('[data-thread-messages]').getBoundingClientRect();
+      const bounds = node.getBoundingClientRect();
+      return { duration: lift.effect.getTiming().duration, frames: lift.effect.getKeyframes().map(frame => frame.transform),
+        inView: bounds.top >= viewport.top && bounds.bottom <= viewport.bottom };
+    });
+    assert.equal(animation.duration, 2000);
+    assert.equal(animation.inView, true);
+    assert.match(animation.frames[1], /scale\(1\./);
+    assert.equal(animation.frames.at(-1), 'none');
+    assert.equal(await page.locator('.notification-arrival').count(), 1);
+    assert.equal(await bubble.locator('.notification-arrival-beams').count(), 0);
+    assert.equal(await page.locator('.message-search-context').isVisible(), fromBell);
+    assert.equal(await page.evaluate(() => window.__memory.calls.includes('POST /api/messages/42/read')), !fromBell);
+    if (fromBell) {
+      assert.equal(await page.evaluate(() => window.__memory.calls.includes('GET /api/messages/42?around=49')), true);
+      assert.equal(await page.evaluate(() => window.__memory.calls.includes('POST /api/messages/42/presence')), false);
+    }
+    await arrived.evaluate(node => node.getAnimations()[0].finish());
+    await arrived.waitFor({ state: 'detached' });
+    if (fromBell) {
+      await page.locator('.message-search-context button').click();
+      await page.locator('[data-message-id="190"]').waitFor();
+      assert.equal(new URL(page.url()).searchParams.has('message'), false);
+    } else {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await load(page, notificationLink, { notificationScenario: 'recent' });
+      await arrived.waitFor();
+      assert.equal(await arrived.evaluate(node => node.getAnimations().length), 0);
+      assert.equal(await arrived.evaluate(node => getComputedStyle(node).outlineStyle), 'solid');
+    }
+    await load(page, '/messages?conversation=42&message=9001', { notificationScenario: 'unavailable' });
+    await page.waitForFunction(() => window.__memory.toasts.some(([title]) => title === 'Message unavailable'));
+    await page.locator('[data-message-id="190"]').waitFor();
+    assert.equal(new URL(page.url()).searchParams.has('message'), false);
+
     await load(page, '/messages', { blockedStorage: true }); await selected(page, 42);
     await open(page, 43);
     await context.close();
-    console.log(`Private Messages ${width}px: return/reload, explicit links, account isolation, stale/deleted/failed chats, new chats, mobile Back, live updates across tabs and blocked storage passed.`);
+    console.log(`Private Messages ${width}px: notification anchors, arrival effect, historical context, explicit links, remembered chats and live refresh passed.`);
   }
   assert.deepEqual(errors, []);
 } finally {

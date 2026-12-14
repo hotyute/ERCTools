@@ -58,6 +58,7 @@
     <ClInclude Include="include\ui\windows\main_window.h" />
     <ClInclude Include="include\map\all_incidents_overlay.h" />
     <ClInclude Include="include\map\map_colour_profiles.h" />
+    <ClInclude Include="include\map\map_overlay_animation.h" />
     <ClInclude Include="include\map\map_overlay_ui.h" />
     <ClInclude Include="include\map\road_depictions_overlay.h" />
     <ClInclude Include="include\map\map_view.h" />

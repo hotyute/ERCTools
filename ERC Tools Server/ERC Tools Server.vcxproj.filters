@@ -15,6 +15,14 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="incident_read_store.h">
+      <Filter>Server Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shared\incident_read_state.h">
+      <Filter>Server Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
     <None Include="README.md">
       <Filter>Server Files</Filter>
     </None>

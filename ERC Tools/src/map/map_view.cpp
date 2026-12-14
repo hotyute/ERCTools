@@ -5,6 +5,7 @@
 #include "map/map_view.h"
 #include "app/app_state.h"
 #include "net/http.h"
+#include "map/map_overlay_animation.h"
 #include "map/map_overlay_ui.h"
 #include "data/parsers/parsing.h"
 #include "data/roads/road_data.h"
@@ -200,6 +201,14 @@ struct WeatherWarningHit
     bool operator==(const WeatherWarningHit&) const = default;
 };
 
+struct WeatherForecastHit
+{
+    size_t systemIndex;
+    std::optional<size_t> trackIndex; // No index for the summary forecast position.
+
+    bool operator==(const WeatherForecastHit&) const = default;
+};
+
 struct WeatherWarningMarkerPlacement
 {
     size_t warningIndex = 0;
@@ -328,6 +337,8 @@ constexpr float kOverlayUiGap = 10.0f;
 constexpr float kOverlayTogglePadding = 8.0f;
 constexpr float kOverlayToggleSize = 28.0f;
 constexpr float kNotificationScrollStep = 56.0f;
+constexpr float kMapControlsWidth = 274.0f;
+constexpr float kMapControlsHeight = 136.0f;
 constexpr float kNoteBubbleWidth = 204.0f;
 constexpr float kNoteBubbleHeight = 64.0f;
 constexpr float kNoteBubbleMaxHeight = 154.0f;
@@ -411,6 +422,26 @@ class MapView::Impl
         size_t pointIndex = static_cast<size_t>(-1);
     };
 
+    enum class MapContextAction { AddNote, MarkAsRead, ToggleExclusion };
+
+    struct MapContextMenu
+    {
+        struct Item
+        {
+            MapContextAction action;
+            const wchar_t* label;
+        };
+
+        std::wstring sourceType;
+        std::wstring id;
+        bool excluded = false;
+        AllIncidentsTab unreadTab = AllIncidentsTab::Count;
+        std::wstring unreadKey;
+        std::optional<GeoPoint> noteAnchor;
+        D2D1_RECT_F bounds{};
+        std::vector<Item> items;
+    };
+
 public:
     using SelectCallback = std::function<void(const std::wstring&)>;
     using NoteCreateCallback = std::function<void(const std::wstring& text, double lat, double lon)>;
@@ -420,12 +451,12 @@ public:
     using PolygonPointMoveCallback = std::function<void(size_t polygonIndex, size_t pointIndex, double lat, double lon)>;
     using PolygonPointDeleteCallback = std::function<void(size_t polygonIndex, size_t pointIndex)>;
     using PolygonClearCallback = std::function<void(size_t polygonIndex)>;
-    using RefreshCallback = std::function<void()>;
     using NotificationHistoryClearCallback = std::function<void()>;
     using NotificationHistoryActivateCallback = std::function<void(const AppNotification&)>;
     using NotificationHistoryDeleteCallback = std::function<void(size_t index)>;
     using NotificationHistoryActionCallback = std::function<void(const AppNotification&, const std::wstring& action)>;
     using EventSelectCallback = std::function<void(const std::wstring& sourceType, const std::wstring& id)>;
+    using IncidentDeselectCallback = MapView::IncidentDeselectCallback;
     using EventActionCallback = std::function<void(
         const std::wstring& sourceType,
         const std::wstring& id,
@@ -444,6 +475,7 @@ public:
     using RoadIncidentFilterCallback = std::function<void(const std::wstring& searchText, int severityIndex)>;
     using AllIncidentsSelectCallback = MapView::AllIncidentsSelectCallback;
     using AllIncidentsRefreshCallback = MapView::AllIncidentsRefreshCallback;
+    using AllIncidentsReadChangedCallback = MapView::AllIncidentsReadChangedCallback;
     using RoadDepictionsCallback = MapView::RoadDepictionsCallback;
 
     bool Create(HWND parent, int x, int y, int w, int h)
@@ -478,6 +510,11 @@ public:
     void SetEventSelectCallback(EventSelectCallback cb)
     {
         m_onEventSelect = std::move(cb);
+    }
+
+    void SetIncidentDeselectCallback(IncidentDeselectCallback cb)
+    {
+        m_onIncidentDeselect = std::move(cb);
     }
 
     void SetEventActionCallback(EventActionCallback cb)
@@ -518,11 +555,6 @@ public:
     void SetPolygonClearCallback(PolygonClearCallback cb)
     {
         m_onPolygonClear = std::move(cb);
-    }
-
-    void SetRefreshCallback(RefreshCallback cb)
-    {
-        m_onRefresh = std::move(cb);
     }
 
     void SetNotificationHistoryClearCallback(NotificationHistoryClearCallback cb)
@@ -605,10 +637,12 @@ public:
         m_onRoadIncidentFilter = std::move(cb);
     }
 
-    void SetAllIncidentsCallbacks(AllIncidentsSelectCallback select, AllIncidentsRefreshCallback refresh)
+    void SetAllIncidentsCallbacks(AllIncidentsSelectCallback select, AllIncidentsRefreshCallback refresh,
+        AllIncidentsReadChangedCallback readChanged)
     {
         m_onAllIncidentsSelect = std::move(select);
         m_onAllIncidentsRefresh = std::move(refresh);
+        m_onAllIncidentsReadChanged = std::move(readChanged);
     }
 
     void ShowAllIncidents()
@@ -622,10 +656,41 @@ public:
 
     bool AllIncidentsVisible() const { return m_allIncidents.Visible(); }
 
+    void RestoreAllIncidentsReadState(const json& document, bool syncEnabled)
+    {
+        m_allIncidents.RestoreReadState(document, syncEnabled);
+    }
+
+    json AllIncidentsReadStateDocument(bool forSync) const
+    {
+        return m_allIncidents.ReadStateDocument(forSync);
+    }
+
+    bool MergeAllIncidentsReadState(const json& document)
+    {
+        if (!m_allIncidents.MergeRemoteReadState(document))
+            return false;
+        Invalidate();
+        return true;
+    }
+
+    bool SetAllIncidentsSnapshot(AllIncidentsTab tab, const std::string& source, std::unordered_set<std::wstring> keys)
+    {
+        return m_allIncidents.SetIncidentSnapshot(tab, source, std::move(keys));
+    }
+
     void SetAllIncidentsRows(AllIncidentsTab tab, std::vector<AllIncidentsRow> rows)
     {
         m_allIncidents.SetRows(tab, std::move(rows));
         Invalidate();
+    }
+
+    bool ClearAllIncidentsSelections()
+    {
+        if (!m_allIncidents.ClearSelections())
+            return false;
+        Invalidate();
+        return true;
     }
 
     void SetRoadDepictionsCallback(RoadDepictionsCallback callback)
@@ -708,9 +773,19 @@ public:
         if (NotesEqual(m_notes, notes))
             return;
 
+        const bool editing = m_noteEditorMode == NoteEditorMode::Edit;
+        const std::wstring editingId = editing && m_noteEditorIndex < m_notes.size()
+            ? m_notes[m_noteEditorIndex].id : std::wstring{};
         m_notes = notes;
-        if (m_noteEditorMode == NoteEditorMode::Edit && m_noteEditorIndex >= m_notes.size())
-            CancelNoteEditor();
+        if (editing) {
+            const auto note = std::find_if(m_notes.begin(), m_notes.end(), [&editingId](const MapNote& item) {
+                return !editingId.empty() && item.id == editingId;
+            });
+            if (note == m_notes.end())
+                CancelNoteEditor();
+            else
+                m_noteEditorIndex = static_cast<size_t>(note - m_notes.begin());
+        }
         Invalidate();
     }
 
@@ -853,6 +928,7 @@ public:
 
     void SetWeatherSystems(const std::vector<WeatherSystemEvent>& systems)
     {
+        m_hoveredWeatherForecast.reset();
         m_weatherSystems = systems;
         Invalidate();
     }
@@ -1040,8 +1116,6 @@ public:
             return;
 
         m_showToolbarPanel = visible;
-        if (!m_showToolbarPanel)
-            m_addNoteMode = false;
         Invalidate();
     }
 
@@ -1053,6 +1127,10 @@ public:
         m_showCountdownPanel = visible;
         if (!visible && m_overlayInputFocus == OverlayInputFocus::Countdown)
             ClearOverlayInputFocus();
+        if (!visible && m_countdownCompleted)
+            ResetCountdown();
+        else if (visible && m_countdownAttention.Active(GetTickCount64()))
+            EnsureOverlayAnimationTimer();
         Invalidate();
     }
 
@@ -1101,15 +1179,9 @@ public:
         m_responderChatOpenProgress = m_responderChatCollapsed ? 0.0f : 1.0f;
 
         // Restored state must supersede visibility animations started during setup.
-        m_notificationHistoryAnimationStart = m_notificationHistoryOpenProgress;
-        m_notificationHistoryAnimationTarget = m_notificationHistoryOpenProgress;
-        m_notificationHistoryAnimating = false;
-        m_usersPanelAnimationStart = m_usersPanelOpenProgress;
-        m_usersPanelAnimationTarget = m_usersPanelOpenProgress;
-        m_usersPanelAnimating = false;
-        m_responderChatAnimationStart = m_responderChatOpenProgress;
-        m_responderChatAnimationTarget = m_responderChatOpenProgress;
-        m_responderChatAnimating = false;
+        m_notificationHistoryTransition.Stop();
+        m_usersPanelTransition.Stop();
+        m_responderChatTransition.Stop();
         Invalidate();
     }
 
@@ -1218,16 +1290,12 @@ public:
 
     void SetSelectedId(const std::wstring& id)
     {
-        if (id != m_selectedId)
+        if (id != m_selectedId) {
             m_selectedWeatherWarningAnchor.reset();
+            m_hoveredWeatherForecast.reset();
+        }
         m_selectedId = id;
         Invalidate();
-    }
-
-    static float EaseOverlay(float t)
-    {
-        t = ClampValue(t, 0.0f, 1.0f);
-        return t * t * (3.0f - 2.0f * t);
     }
 
     void EnsureOverlayAnimationTimer()
@@ -1236,123 +1304,56 @@ public:
             SetTimer(m_hwnd, kOverlayAnimationTimer, 16, nullptr);
     }
 
+    void StartOverlayTransition(map_overlay_animation::Transition& transition, float current, float target)
+    {
+        transition.Start(current, target, GetTickCount64());
+        EnsureOverlayAnimationTimer();
+    }
+
     void StartNotificationHistoryAnimation(float target)
     {
-        m_notificationHistoryAnimationStart = m_notificationHistoryOpenProgress;
-        m_notificationHistoryAnimationTarget = ClampValue(target, 0.0f, 1.0f);
-        m_notificationHistoryAnimationStartMs = GetTickCount64();
-        m_notificationHistoryAnimating = true;
-        EnsureOverlayAnimationTimer();
+        StartOverlayTransition(m_notificationHistoryTransition, m_notificationHistoryOpenProgress, target);
     }
 
     void StartActiveNotificationAnimation(float target)
     {
-        m_activeNotificationAnimationStart = m_activeNotificationProgress;
-        m_activeNotificationAnimationTarget = ClampValue(target, 0.0f, 1.0f);
-        m_activeNotificationAnimationStartMs = GetTickCount64();
-        m_activeNotificationAnimating = true;
-        EnsureOverlayAnimationTimer();
+        StartOverlayTransition(m_activeNotificationTransition, m_activeNotificationProgress, target);
     }
 
     void StartResponderChatAnimation(float target)
     {
-        m_responderChatAnimationStart = m_responderChatOpenProgress;
-        m_responderChatAnimationTarget = ClampValue(target, 0.0f, 1.0f);
-        m_responderChatAnimationStartMs = GetTickCount64();
-        m_responderChatAnimating = true;
-        EnsureOverlayAnimationTimer();
+        StartOverlayTransition(m_responderChatTransition, m_responderChatOpenProgress, target);
     }
 
     void StartUsersPanelAnimation(float target)
     {
-        m_usersPanelAnimationStart = m_usersPanelOpenProgress;
-        m_usersPanelAnimationTarget = ClampValue(target, 0.0f, 1.0f);
-        m_usersPanelAnimationStartMs = GetTickCount64();
-        m_usersPanelAnimating = true;
-        EnsureOverlayAnimationTimer();
+        StartOverlayTransition(m_usersPanelTransition, m_usersPanelOpenProgress, target);
     }
 
     void StartRoadIncidentPanelAnimation(float target)
     {
-        m_roadIncidentPanelAnimationStart = m_roadIncidentPanelOpenProgress;
-        m_roadIncidentPanelAnimationTarget = ClampValue(target, 0.0f, 1.0f);
-        m_roadIncidentPanelAnimationStartMs = GetTickCount64();
-        m_roadIncidentPanelAnimating = true;
-        EnsureOverlayAnimationTimer();
-    }
-
-    static bool AdvanceAnimatedValue(float& value, float start, float target, ULONGLONG startMs)
-    {
-        const ULONGLONG now = GetTickCount64();
-        const float t = static_cast<float>(std::min<ULONGLONG>(kOverlayAnimationMs, now - startMs)) /
-            static_cast<float>(kOverlayAnimationMs);
-        value = start + (target - start) * EaseOverlay(t);
-        if (t >= 1.0f) {
-            value = target;
-            return true;
-        }
-        return false;
+        StartOverlayTransition(m_roadIncidentPanelTransition, m_roadIncidentPanelOpenProgress, target);
     }
 
     void UpdateOverlayAnimations()
     {
-        bool anyRunning = false;
-
-        if (m_notificationHistoryAnimating) {
-            const bool done = AdvanceAnimatedValue(
-                m_notificationHistoryOpenProgress,
-                m_notificationHistoryAnimationStart,
-                m_notificationHistoryAnimationTarget,
-                m_notificationHistoryAnimationStartMs);
-            m_notificationHistoryAnimating = !done;
-            anyRunning = anyRunning || !done;
+        const auto now = GetTickCount64();
+        const bool notificationMoving = m_activeNotificationTransition.Advance(m_activeNotificationProgress, now, kOverlayAnimationMs);
+        if (!notificationMoving && m_activeNotificationClosing && m_activeNotificationProgress <= 0.0f) {
+            m_hasActiveNotification = false;
+            m_activeNotificationClosing = false;
+            m_activeNotification = {};
         }
 
-        if (m_activeNotificationAnimating) {
-            const bool done = AdvanceAnimatedValue(
-                m_activeNotificationProgress,
-                m_activeNotificationAnimationStart,
-                m_activeNotificationAnimationTarget,
-                m_activeNotificationAnimationStartMs);
-            m_activeNotificationAnimating = !done;
-            anyRunning = anyRunning || !done;
-            if (done && m_activeNotificationClosing && m_activeNotificationProgress <= 0.0f) {
-                m_hasActiveNotification = false;
-                m_activeNotificationClosing = false;
-                m_activeNotification = {};
-            }
-        }
-
-        if (m_responderChatAnimating) {
-            const bool done = AdvanceAnimatedValue(
-                m_responderChatOpenProgress,
-                m_responderChatAnimationStart,
-                m_responderChatAnimationTarget,
-                m_responderChatAnimationStartMs);
-            m_responderChatAnimating = !done;
-            anyRunning = anyRunning || !done;
-        }
-
-        if (m_usersPanelAnimating) {
-            const bool done = AdvanceAnimatedValue(
-                m_usersPanelOpenProgress,
-                m_usersPanelAnimationStart,
-                m_usersPanelAnimationTarget,
-                m_usersPanelAnimationStartMs);
-            m_usersPanelAnimating = !done;
-            anyRunning = anyRunning || !done;
-        }
-
-        if (m_roadIncidentPanelAnimating) {
-            const bool done = AdvanceAnimatedValue(
-                m_roadIncidentPanelOpenProgress,
-                m_roadIncidentPanelAnimationStart,
-                m_roadIncidentPanelAnimationTarget,
-                m_roadIncidentPanelAnimationStartMs);
-            m_roadIncidentPanelAnimating = !done;
-            anyRunning = anyRunning || !done;
-        }
-
+        bool anyRunning = notificationMoving;
+        const auto advance = [&](map_overlay_animation::Transition& transition, float& progress) {
+            anyRunning |= transition.Advance(progress, now, kOverlayAnimationMs);
+        };
+        advance(m_notificationHistoryTransition, m_notificationHistoryOpenProgress);
+        advance(m_responderChatTransition, m_responderChatOpenProgress);
+        advance(m_usersPanelTransition, m_usersPanelOpenProgress);
+        advance(m_roadIncidentPanelTransition, m_roadIncidentPanelOpenProgress);
+        anyRunning |= m_showCountdownPanel && m_countdownAttention.Active(now);
         if (!anyRunning)
             KillTimer(m_hwnd, kOverlayAnimationTimer);
 
@@ -1938,10 +1939,12 @@ private:
             m_hoverPoint = POINT{ -10000, -10000 };
             m_leftButtonDown = false;
             if (!m_hoveredAlertId.empty() || !m_hoveredEarthquakeId.empty() || !m_hoveredWeatherSystemId.empty() ||
+                m_hoveredWeatherForecast ||
                 !m_hoveredWeatherWarning.id.empty() || !m_hoveredFloodId.empty()) {
                 m_hoveredAlertId.clear();
                 m_hoveredEarthquakeId.clear();
                 m_hoveredWeatherSystemId.clear();
+                m_hoveredWeatherForecast.reset();
                 m_hoveredWeatherWarning = {};
                 m_hoveredFloodId.clear();
                 Invalidate();
@@ -1967,34 +1970,31 @@ private:
                 Invalidate();
             break;
 
-        case WM_RBUTTONDOWN:
-            if (HitOverlayContextMenu(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)))
-                return 0;
-            {
-                const int x = GET_X_LPARAM(lParam);
-                const int y = GET_Y_LPARAM(lParam);
-                const OverlayPanelKind panel = TopOverlayPanelAt(x, y);
-                if (panel != OverlayPanelKind::None) {
-                    BringOverlayPanelToFront(panel);
-                    switch (panel) {
-                    case OverlayPanelKind::RoadIncidents: HandleRoadIncidentPanelRightClick(x, y); break;
-                    case OverlayPanelKind::AllIncidents: HandleAllIncidentsRightClick(x, y); break;
-                    case OverlayPanelKind::Countdown: HandleCountdownRightClick(x, y); break;
-                    case OverlayPanelKind::MapControls: HandleMapControlsRightClick(x, y); break;
-                    case OverlayPanelKind::Users: HandleUserContextRightClick(x, y); break;
-                    case OverlayPanelKind::ResponderChat: HandleChatContextRightClick(x, y); break;
-                    case OverlayPanelKind::Notification: HandleNotificationHistoryRightClick(x, y); break;
-                    default: break;
-                    }
-                    return 0;
-                }
-            }
-            if (HandleMapEventRightClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)))
+        case WM_RBUTTONDOWN: {
+            const int x = GET_X_LPARAM(lParam);
+            const int y = GET_Y_LPARAM(lParam);
+            if (HitOverlayContextMenu(x, y))
                 return 0;
             HideOverlayContextMenus();
-            if (HandlePolygonRightClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)))
-                return 0;
-            break;
+            const OverlayPanelKind panel = TopOverlayPanelAt(x, y);
+            if (panel != OverlayPanelKind::None) {
+                BringOverlayPanelToFront(panel);
+                switch (panel) {
+                case OverlayPanelKind::RoadIncidents: HandleRoadIncidentPanelRightClick(x, y); break;
+                case OverlayPanelKind::AllIncidents: HandleAllIncidentsRightClick(x, y); break;
+                case OverlayPanelKind::Countdown: HandleCountdownRightClick(x, y); break;
+                case OverlayPanelKind::MapControls: HandleMapControlsRightClick(x, y); break;
+                case OverlayPanelKind::Users: HandleUserContextRightClick(x, y); break;
+                case OverlayPanelKind::ResponderChat: HandleChatContextRightClick(x, y); break;
+                case OverlayPanelKind::Notification: HandleNotificationHistoryRightClick(x, y); break;
+                default: break;
+                }
+            }
+            else {
+                HandleMapRightClick(x, y);
+            }
+            return 0;
+        }
 
         case WM_LBUTTONDBLCLK:
             OnDoubleClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
@@ -2005,9 +2005,16 @@ private:
             return 0;
 
         case WM_KEYDOWN:
-            if (wParam == VK_ESCAPE && m_mapEventContextMenuVisible) {
-                HideOverlayContextMenus();
-                return 0;
+            if (wParam == VK_ESCAPE) {
+                // One action per press: closing a popup or leaving an editor must not also deselect.
+                if ((lParam & (1L << 30)) != 0 || HideOverlayContextMenus())
+                    return 0;
+                if (!m_polygonCaptureActive &&
+                    (m_overlayInputFocus == OverlayInputFocus::None || m_overlayInputFocus == OverlayInputFocus::AllIncidents) &&
+                    m_onIncidentDeselect && m_onIncidentDeselect())
+                {
+                    return 0;
+                }
             }
             if (m_overlayInputFocus == OverlayInputFocus::Countdown) {
                 if (HandleCountdownKeyDown(wParam))
@@ -2691,6 +2698,53 @@ private:
         return bestId;
     }
 
+    std::optional<WeatherForecastHit> HitTestSelectedWeatherForecast(const ViewState& view, int x, int y) const
+    {
+        if (m_selectedId.empty())
+            return {};
+        const auto system = std::find_if(m_weatherSystems.begin(), m_weatherSystems.end(), [&](const auto& item) {
+            return item.id == m_selectedId;
+        });
+        if (system == m_weatherSystems.end())
+            return {};
+
+        const auto distanceSquared = [&](double lat, double lon) {
+            const auto marker = GeoToScreen(view, lat, lon);
+            const float dx = marker.x - x, dy = marker.y - y;
+            return dx * dx + dy * dy;
+        };
+        const bool currentInView = system->hasLocation && IsGeoPointInView(view, system->latitude, system->longitude);
+        const float currentRadius = static_cast<float>(ClampValue(8.0 + system->windKnots * 0.08, 9.0, 22.0));
+        // The current-position marker is painted on top of the forecast track.
+        if (currentInView && distanceSquared(system->latitude, system->longitude) < currentRadius * currentRadius)
+            return {};
+
+        const auto systemIndex = static_cast<size_t>(system - m_weatherSystems.begin());
+        std::optional<WeatherForecastHit> hit;
+        constexpr float hitRadius = 9.0f;
+        float nearest = hitRadius * hitRadius;
+        bool hasTrackLocation = false;
+        for (size_t i = 0; i < system->forecastTrack.size(); ++i) {
+            const auto& point = system->forecastTrack[i];
+            if (!point.hasLocation)
+                continue;
+            hasTrackLocation = true;
+            if (!IsGeoPointInView(view, point.latitude, point.longitude))
+                continue;
+            const float d = distanceSquared(point.latitude, point.longitude);
+            if (d < nearest) {
+                nearest = d;
+                hit = WeatherForecastHit{ systemIndex, i };
+            }
+        }
+        if (!hasTrackLocation && currentInView && system->hasForecastLocation &&
+            IsGeoPointInView(view, system->forecastLatitude, system->forecastLongitude) &&
+            distanceSquared(system->forecastLatitude, system->forecastLongitude) < nearest) {
+            hit = WeatherForecastHit{ systemIndex, std::nullopt };
+        }
+        return hit;
+    }
+
     WeatherWarningHit HitTestWeatherWarning(int x, int y) const
     {
         // Hit the exact badges and markers from the last paint, including
@@ -2905,12 +2959,59 @@ private:
 
     D2D1_RECT_F BuildNoteBubbleRect(const ViewState& view, D2D1_POINT_2F anchor, float width, float height) const
     {
-        D2D1_RECT_F rect = D2D1::RectF(anchor.x + 10.0f, anchor.y - height + 20.0f, anchor.x + 10.0f + width, anchor.y + 20.0f);
-        if (rect.right > view.width - 8.0f)
-            rect = D2D1::RectF(anchor.x - width - 12.0f, anchor.y - height + 20.0f, anchor.x - 12.0f, anchor.y + 20.0f);
-        if (rect.top < 8.0f)
-            rect = D2D1::RectF(rect.left, anchor.y + 18.0f, rect.right, anchor.y + 18.0f + height);
-        return ClampRectToView(rect, view);
+        // Choose the anchor side the same way for the editor and the smaller
+        // saved bubble. Finishing the text mustn't move the note across its pin.
+        const float spaceRight = view.width - anchor.x - 18.0f;
+        const bool placeLeft = spaceRight < kNoteEditorWidth && anchor.x - 20.0f > spaceRight;
+        const float spaceAbove = anchor.y + 12.0f;
+        const bool placeBelow = spaceAbove < kNoteEditorMinHeight && view.height - anchor.y - 26.0f > spaceAbove;
+        const float left = placeLeft ? anchor.x - 12.0f - width : anchor.x + 10.0f;
+        const float top = placeBelow ? anchor.y + 18.0f : anchor.y + 20.0f - height;
+        const auto rect = ClampRectToView(D2D1::RectF(left, top, left + width, top + height), view);
+        return ClampRectToView(AvoidActiveNotification(rect), view);
+    }
+
+    static D2D1_POINT_2F NoteBubbleAttachment(const D2D1_RECT_F& rect, D2D1_POINT_2F anchor)
+    {
+        return D2D1::Point2F(
+            ClampValue(anchor.x, rect.left + 8.0f, rect.right - 8.0f),
+            ClampValue(anchor.y, rect.top + 8.0f, rect.bottom - 8.0f));
+    }
+
+    // A wide view can show the same longitude in more than one world copy.
+    // Paint and hit-test those copies without creating duplicate saved notes.
+    template<typename Visit>
+    bool VisitVisibleNoteAnchors(const ViewState& view, double lat, double lon, Visit&& visit) const
+    {
+        if (!std::isfinite(lat) || !std::isfinite(lon))
+            return false;
+        lon = std::fmod(lon, 360.0);
+        const auto world = GeoToWorld(lat, lon, m_zoom);
+        const double worldWidth = WorldPixelSizeForZoom(m_zoom);
+        const double y = ClampValue(world.y, 0.0, worldWidth) - view.centerWorld.y + view.height * 0.5;
+        if (y < 0.0 || y > view.height)
+            return false;
+        const double x = world.x - view.centerWorld.x + view.width * 0.5;
+        const double firstCopy = std::ceil(-x / worldWidth);
+        const double lastCopy = std::floor((view.width - x) / worldWidth);
+        for (double copy = firstCopy; copy <= lastCopy; ++copy) {
+            const auto anchor = D2D1::Point2F(static_cast<float>(x + copy * worldWidth), static_cast<float>(y));
+            if (visit(anchor, lon + copy * 360.0))
+                return true;
+        }
+        return false;
+    }
+
+    D2D1_POINT_2F NoteEditorAnchor(const ViewState& view) const
+    {
+        // The draft remembers the longitude of the exact world copy clicked.
+        const auto world = GeoToWorld(m_noteEditorLat, m_noteEditorLon, m_zoom);
+        const auto x = world.x - view.centerWorld.x + view.width * 0.5;
+        if (x >= 0.0 && x <= view.width) {
+            return D2D1::Point2F(static_cast<float>(x),
+                static_cast<float>(world.y - view.centerWorld.y + view.height * 0.5));
+        }
+        return GeoToScreen(view, m_noteEditorLat, m_noteEditorLon);
     }
 
     std::wstring NoteDisplayText(const MapNote& note) const
@@ -2933,14 +3034,6 @@ private:
         return ClampValue(textH + 24.0f, kNoteBubbleHeight, kNoteBubbleMaxHeight);
     }
 
-    D2D1_RECT_F BuildAddNoteButtonRect() const
-    {
-        const D2D1_RECT_F panel = BuildToolbarPanelRect();
-        const float buttonW = 120.0f;
-        const float buttonH = 32.0f;
-        return D2D1::RectF(panel.left + 142.0f, panel.top + 86.0f, panel.left + 142.0f + buttonW, panel.top + 86.0f + buttonH);
-    }
-
     D2D1_RECT_F BuildResetViewButtonRect() const
     {
         const D2D1_RECT_F panel = BuildToolbarPanelRect();
@@ -2954,33 +3047,19 @@ private:
         const D2D1_RECT_F panel = BuildToolbarPanelRect();
         const float buttonW = 120.0f;
         const float buttonH = 32.0f;
-        return D2D1::RectF(panel.left + 12.0f, panel.top + 86.0f, panel.left + 12.0f + buttonW, panel.top + 86.0f + buttonH);
-    }
-
-    D2D1_RECT_F BuildAddNotePromptRect() const
-    {
-        const D2D1_RECT_F panel = BuildToolbarPanelRect();
-        return D2D1::RectF(panel.left, panel.bottom + 8.0f, panel.right, panel.bottom + 40.0f);
-    }
-
-    D2D1_RECT_F BuildRefreshButtonRect() const
-    {
-        const D2D1_RECT_F panel = BuildToolbarPanelRect();
-        const float buttonW = 120.0f;
-        const float buttonH = 32.0f;
         return D2D1::RectF(panel.left + 12.0f, panel.top + 44.0f, panel.left + 12.0f + buttonW, panel.top + 44.0f + buttonH);
     }
 
     D2D1_RECT_F BuildMapDisplayUkButtonRect() const
     {
         const D2D1_RECT_F panel = BuildToolbarPanelRect();
-        return D2D1::RectF(panel.left + 12.0f, panel.top + 134.0f, panel.left + 132.0f, panel.top + 166.0f);
+        return D2D1::RectF(panel.left + 12.0f, panel.top + 92.0f, panel.left + 132.0f, panel.top + 124.0f);
     }
 
     D2D1_RECT_F BuildMapDisplayWorldButtonRect() const
     {
         const D2D1_RECT_F panel = BuildToolbarPanelRect();
-        return D2D1::RectF(panel.left + 142.0f, panel.top + 134.0f, panel.left + 262.0f, panel.top + 166.0f);
+        return D2D1::RectF(panel.left + 142.0f, panel.top + 92.0f, panel.left + 262.0f, panel.top + 124.0f);
     }
 
     D2D1_RECT_F AvoidActiveNotification(D2D1_RECT_F rect) const
@@ -3019,7 +3098,7 @@ private:
     {
         const float left = 18.0f + m_toolbarPanelOffsetX;
         const float top = 18.0f + m_toolbarPanelOffsetY;
-        return AvoidActiveNotification(D2D1::RectF(left, top, left + 274.0f, top + 178.0f));
+        return AvoidActiveNotification(D2D1::RectF(left, top, left + kMapControlsWidth, top + kMapControlsHeight));
     }
 
     D2D1_RECT_F BuildToolbarCloseButtonRect() const
@@ -3046,7 +3125,7 @@ private:
         bool hasPanel = false;
     };
 
-    CountdownLayout BuildCountdownLayout(const ViewState& view) const
+    CountdownLayout BuildCountdownLayout(const ViewState& view, ULONGLONG now = GetTickCount64()) const
     {
         CountdownLayout layout;
         if (!m_showCountdownPanel)
@@ -3062,10 +3141,16 @@ private:
             baseLeft + m_countdownPanelOffsetX,
             kOverlayUiMargin,
             MaxValue(kOverlayUiMargin, width - kOverlayUiMargin - panelW));
-        const float top = ClampValue(
+        const float lastTop = MaxValue(kOverlayUiMargin, height - kOverlayUiMargin - panelH);
+        float top = ClampValue(
             baseTop + m_countdownPanelOffsetY,
             kOverlayUiMargin,
-            MaxValue(kOverlayUiMargin, height - kOverlayUiMargin - panelH));
+            lastTop);
+        if (m_countdownCompleted && !m_draggingCountdownPanel) {
+            const auto attention = m_countdownAttention.At(now);
+            const float down = lastTop - top, up = top - kOverlayUiMargin;
+            top += attention.nudge * (down >= up ? MinValue(9.0f, down) : -MinValue(9.0f, up));
+        }
 
         layout.panelRect = D2D1::RectF(left, top, left + panelW, top + panelH);
         layout.closeRect = D2D1::RectF(layout.panelRect.right - 34.0f, top + 10.0f, layout.panelRect.right - 10.0f, top + 34.0f);
@@ -3247,7 +3332,7 @@ private:
             RefreshCountdownFromActiveEdit();
         m_countdownEditOriginalText = CountdownEditText();
         m_countdownStarted = false;
-        m_countdownCompleted = false;
+        ClearCountdownAttention();
         m_countdownReplaceOnType = true;
         SetOverlayInputFocus(OverlayInputFocus::Countdown);
     }
@@ -3266,7 +3351,7 @@ private:
         m_countdownRemainingMs = value;
         m_countdownInputValid = true;
         m_countdownStarted = false;
-        m_countdownCompleted = false;
+        ClearCountdownAttention();
         m_countdownWarningPlayed = false;
         ClearOverlayInputFocus();
         Invalidate();
@@ -3274,12 +3359,18 @@ private:
 
     void ToggleCountdown()
     {
-        if (m_countdownCompleted)
+        if (m_countdownCompleted) {
+            ResetCountdown();
             return;
+        }
 
         if (m_countdownRunning) {
             const ULONGLONG now = GetTickCount64();
-            m_countdownRemainingMs = now >= m_countdownEndTick ? 0 : m_countdownEndTick - now;
+            if (now >= m_countdownEndTick) {
+                UpdateCountdown();
+                return;
+            }
+            m_countdownRemainingMs = m_countdownEndTick - now;
             m_countdownRunning = false;
             KillTimer(m_hwnd, kCountdownTimer);
             Invalidate();
@@ -3302,12 +3393,20 @@ private:
         Invalidate();
     }
 
+    void ClearCountdownAttention()
+    {
+        if (m_countdownCompleted)
+            StopCountdownAlarm();
+        m_countdownCompleted = false;
+        m_countdownAttention.Stop();
+    }
+
     void ResetCountdown()
     {
         KillTimer(m_hwnd, kCountdownTimer);
         m_countdownRunning = false;
         m_countdownStarted = false;
-        m_countdownCompleted = false;
+        ClearCountdownAttention();
         m_countdownWarningPlayed = false;
         RefreshCountdownFromText();
         Invalidate();
@@ -3330,6 +3429,14 @@ private:
             KillTimer(m_hwnd, kCountdownTimer);
             m_countdownRunning = false;
             m_countdownCompleted = true;
+            BOOL animate = TRUE;
+            SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0);
+            m_countdownAttention.Start(now, animate != FALSE);
+            if (m_showCountdownPanel) {
+                BringOverlayPanelToFront(OverlayPanelKind::Countdown);
+                if (m_countdownAttention.Active(now))
+                    EnsureOverlayAnimationTimer();
+            }
             PlaySoundCue(SoundCue::TimerComplete);
         }
         Invalidate();
@@ -3468,14 +3575,22 @@ private:
     {
         if (!m_showCountdownPanel || !m_rt || !m_overlayUi.EnsureResources(m_rt.Get(), g_dwriteFactory.Get()))
             return;
-        const CountdownLayout layout = BuildCountdownLayout(view);
+        const auto now = GetTickCount64();
+        const CountdownLayout layout = BuildCountdownLayout(view, now);
         if (!layout.hasPanel)
             return;
 
-        m_overlayUi.DrawGlassPanel(layout.panelRect, 12.0f);
+        const float pulse = m_countdownAttention.At(now).pulse;
+        const OverlayPanelAccent alarmAccent{
+            D2D1::ColorF(0.98f, 0.24f, 0.24f, 1.0f),
+            0.19f + 0.14f * pulse,
+            0.62f + 0.28f * pulse,
+            1.8f + 1.6f * pulse
+        };
+        m_overlayUi.DrawGlassPanel(layout.panelRect, 12.0f, m_countdownCompleted ? &alarmAccent : nullptr);
         m_overlayUi.DrawButton(MakeOverlayButton(L"X", layout.closeRect));
         m_overlayUi.DrawLabel(
-            L"Countdown Timer",
+            m_countdownCompleted ? L"Countdown Timer \u2014 Time's up" : L"Countdown Timer",
             m_overlayUi.TitleFormat(),
             D2D1::RectF(layout.panelRect.left + kOverlayUiPadding, layout.panelRect.top + 10.0f, layout.closeRect.left - 8.0f, layout.panelRect.top + 36.0f));
         const bool editing = m_overlayInputFocus == OverlayInputFocus::Countdown;
@@ -3514,11 +3629,11 @@ private:
 
         const wchar_t* actionText = m_countdownRunning
             ? L"Pause"
-            : (m_countdownCompleted ? L"Finished" : (m_countdownStarted ? L"Resume" : L"Start"));
+            : (m_countdownCompleted ? L"Dismiss" : (m_countdownStarted ? L"Resume" : L"Start"));
         m_overlayUi.DrawButton(MakeOverlayButton(
             actionText,
             layout.actionRect,
-            !m_countdownCompleted && (m_countdownRunning || m_countdownInputValid)));
+            m_countdownCompleted || m_countdownRunning || m_countdownInputValid));
     }
 
     void SetOverlayInputFocus(OverlayInputFocus focus)
@@ -3548,7 +3663,7 @@ private:
 
     D2D1_RECT_F BuildNoteEditorRect(const ViewState& view) const
     {
-        D2D1_POINT_2F anchor = GeoToScreen(view, m_noteEditorLat, m_noteEditorLon);
+        const D2D1_POINT_2F anchor = NoteEditorAnchor(view);
         float textHeight = 46.0f;
         if (m_overlayUi.BodyFormat()) {
             const float textWidth = kNoteEditorWidth - 44.0f;
@@ -3557,24 +3672,24 @@ private:
         const float desiredHeight = 42.0f + textHeight + 78.0f;
         const float maxHeight = MaxValue(kNoteEditorMinHeight, static_cast<float>(view.height) - 28.0f);
         const float height = ClampValue(desiredHeight, kNoteEditorMinHeight, MinValue(360.0f, maxHeight));
-        return AvoidActiveNotification(BuildNoteBubbleRect(view, anchor, kNoteEditorWidth, height));
+        return BuildNoteBubbleRect(view, anchor, kNoteEditorWidth, height);
     }
 
     void StartDraftNoteAt(double lat, double lon)
     {
         m_noteEditorMode = NoteEditorMode::New;
         m_noteEditorIndex = static_cast<size_t>(-1);
-        m_noteEditorLat = lat;
+        m_noteEditorLat = ClampValue(lat, -kMaxMercatorLat, kMaxMercatorLat);
         m_noteEditorLon = lon;
         m_noteEditorText.clear();
         m_noteEditorCursor = 0;
-        m_addNoteMode = false;
+        BringOverlayPanelToFront(OverlayPanelKind::NoteEditor);
         SetOverlayInputFocus(OverlayInputFocus::NoteEditor);
         SetFocus(m_hwnd);
         Invalidate();
     }
 
-    void StartEditNote(size_t index)
+    void StartEditNote(size_t index, double displayLongitude)
     {
         if (index >= m_notes.size())
             return;
@@ -3582,10 +3697,9 @@ private:
         m_noteEditorMode = NoteEditorMode::Edit;
         m_noteEditorIndex = index;
         m_noteEditorLat = m_notes[index].latitude;
-        m_noteEditorLon = m_notes[index].longitude;
+        m_noteEditorLon = displayLongitude;
         m_noteEditorText = m_notes[index].text;
         m_noteEditorCursor = m_noteEditorText.size();
-        m_addNoteMode = false;
         SetOverlayInputFocus(OverlayInputFocus::NoteEditor);
         SetFocus(m_hwnd);
         Invalidate();
@@ -3612,7 +3726,7 @@ private:
 
         if (m_noteEditorMode == NoteEditorMode::New) {
             if (m_onNoteCreate)
-                m_onNoteCreate(text, m_noteEditorLat, m_noteEditorLon);
+                m_onNoteCreate(text, m_noteEditorLat, NormalizeLongitude(m_noteEditorLon));
         }
         else if (m_noteEditorMode == NoteEditorMode::Edit) {
             if (m_onNoteUpdate && m_noteEditorIndex < m_notes.size())
@@ -3715,33 +3829,26 @@ private:
         bool hit = false;
         bool close = false;
         size_t index = 0;
+        double displayLongitude = 0.0;
     };
 
     NoteHit HitTestNote(int x, int y) const
     {
         NoteHit result;
-        const ViewState view = BuildViewState(80.0);
+        const ViewState view = BuildViewState();
 
         for (size_t i = m_notes.size(); i > 0; --i) {
             const size_t index = i - 1;
             if (m_noteEditorMode == NoteEditorMode::Edit && m_noteEditorIndex == index)
                 continue;
             const MapNote& note = m_notes[index];
-            if (!IsGeoPointInView(view, note.latitude, note.longitude))
-                continue;
-
-            D2D1_POINT_2F anchor = GeoToScreen(view, note.latitude, note.longitude);
-            const std::wstring text = NoteDisplayText(note);
-            D2D1_RECT_F rect = BuildNoteBubbleRect(view, anchor, kNoteBubbleWidth, NoteBubbleHeightForText(text));
-            if (PointInRect(x, y, BuildNoteCloseRect(rect))) {
-                result.hit = true;
-                result.close = true;
-                result.index = index;
-                return result;
-            }
-            if (PointInRect(x, y, rect)) {
-                result.hit = true;
-                result.index = index;
+            if (VisitVisibleNoteAnchors(view, note.latitude, note.longitude, [&](D2D1_POINT_2F anchor, double lon) {
+                const auto rect = BuildNoteBubbleRect(view, anchor, kNoteBubbleWidth, NoteBubbleHeightForText(NoteDisplayText(note)));
+                if (!PointInRect(x, y, rect))
+                    return false;
+                result = { true, PointInRect(x, y, BuildNoteCloseRect(rect)), index, lon };
+                return true;
+            })) {
                 return result;
             }
         }
@@ -3751,12 +3858,8 @@ private:
 
     bool HitNoteInterface(int x, int y) const
     {
-        if (m_showToolbarPanel) {
-            if (PointInRect(x, y, BuildToolbarPanelRect()))
-                return true;
-            if (m_addNoteMode && PointInRect(x, y, BuildAddNotePromptRect()))
-                return true;
-        }
+        if (m_showToolbarPanel && PointInRect(x, y, BuildToolbarPanelRect()))
+            return true;
         if (m_noteEditorMode != NoteEditorMode::None) {
             D2D1_RECT_F editor = BuildNoteEditorRect(BuildViewState());
             if (PointInRect(x, y, editor))
@@ -3765,83 +3868,53 @@ private:
         return HitTestNote(x, y).hit;
     }
 
+    bool HandleMapControlsPointerDown(int x, int y)
+    {
+        if (PointInRect(x, y, BuildToolbarCloseButtonRect())) {
+            ClearOverlayInputFocus();
+            if (m_onPanelClose)
+                m_onPanelClose(L"map_controls");
+            Invalidate();
+            return true;
+        }
+        if (PointInRect(x, y, BuildToolbarDragRect())) {
+            ClearOverlayInputFocus();
+            SetCapture(m_hwnd);
+            m_draggingToolbarPanel = true;
+            m_notificationUiMouseDown = true;
+            m_lastMouse = POINT{ x, y };
+            Invalidate();
+            return true;
+        }
+        if (PointInRect(x, y, BuildResetViewButtonRect())) {
+            ResetView();
+            return true;
+        }
+        if (PointInRect(x, y, BuildFitAlertsButtonRect())) {
+            FitToAlerts();
+            return true;
+        }
+
+        const bool uk = PointInRect(x, y, BuildMapDisplayUkButtonRect());
+        if (uk || PointInRect(x, y, BuildMapDisplayWorldButtonRect())) {
+            const bool showWorld = !uk;
+            if (m_displayWorldMap != showWorld) {
+                if (m_onMapDisplayMode)
+                    m_onMapDisplayMode(showWorld);
+                else
+                    SetDisplayWorldMap(showWorld);
+            }
+            Invalidate();
+            return true;
+        }
+
+        return false;
+    }
+
     bool HandleNotePointerDown(int x, int y)
     {
         if (!m_overlayUi.EnsureResources(m_rt.Get(), g_dwriteFactory.Get()))
             return false;
-
-        if (m_showToolbarPanel) {
-            const D2D1_RECT_F addButton = BuildAddNoteButtonRect();
-            const D2D1_RECT_F fitButton = BuildFitAlertsButtonRect();
-            const D2D1_RECT_F resetButton = BuildResetViewButtonRect();
-            const D2D1_RECT_F refreshButton = BuildRefreshButtonRect();
-            const D2D1_RECT_F ukButton = BuildMapDisplayUkButtonRect();
-            const D2D1_RECT_F worldButton = BuildMapDisplayWorldButtonRect();
-            const D2D1_RECT_F closeButton = BuildToolbarCloseButtonRect();
-            if (PointInRect(x, y, closeButton)) {
-                ClearOverlayInputFocus();
-                if (m_onPanelClose)
-                    m_onPanelClose(L"map_controls");
-                Invalidate();
-                return true;
-            }
-            if (PointInRect(x, y, BuildToolbarDragRect())) {
-                ClearOverlayInputFocus();
-                SetCapture(m_hwnd);
-                m_draggingToolbarPanel = true;
-                m_notificationUiMouseDown = true;
-                m_lastMouse = POINT{ x, y };
-                Invalidate();
-                return true;
-            }
-
-            if (PointInRect(x, y, refreshButton)) {
-                if (m_onRefresh)
-                    m_onRefresh();
-                Invalidate();
-                return true;
-            }
-
-            if (PointInRect(x, y, resetButton)) {
-                ResetView();
-                return true;
-            }
-
-            if (PointInRect(x, y, fitButton)) {
-                FitToAlerts();
-                return true;
-            }
-
-            if (PointInRect(x, y, addButton)) {
-                m_addNoteMode = !m_addNoteMode;
-                if (m_addNoteMode)
-                    CancelNoteEditor();
-                Invalidate();
-                return true;
-            }
-
-            if (PointInRect(x, y, ukButton)) {
-                if (m_displayWorldMap) {
-                    if (m_onMapDisplayMode)
-                        m_onMapDisplayMode(false);
-                    else
-                        SetDisplayWorldMap(false);
-                }
-                Invalidate();
-                return true;
-            }
-
-            if (PointInRect(x, y, worldButton)) {
-                if (!m_displayWorldMap) {
-                    if (m_onMapDisplayMode)
-                        m_onMapDisplayMode(true);
-                    else
-                        SetDisplayWorldMap(true);
-                }
-                Invalidate();
-                return true;
-            }
-        }
 
         if (m_noteEditorMode != NoteEditorMode::None) {
             const D2D1_RECT_F editor = BuildNoteEditorRect(BuildViewState());
@@ -3875,13 +3948,7 @@ private:
             if (hit.close)
                 DeleteNoteAt(hit.index);
             else
-                StartEditNote(hit.index);
-            return true;
-        }
-
-        if (m_addNoteMode) {
-            GeoPoint geo = ScreenToGeo(x, y);
-            StartDraftNoteAt(geo.lat, geo.lon);
+                StartEditNote(hit.index, hit.displayLongitude);
             return true;
         }
 
@@ -4182,10 +4249,12 @@ private:
 
         if (m_notificationUiMouseDown || hoverOverlay) {
             if (!m_hoveredAlertId.empty() || !m_hoveredEarthquakeId.empty() || !m_hoveredWeatherSystemId.empty() ||
+                m_hoveredWeatherForecast ||
                 !m_hoveredWeatherWarning.id.empty() || !m_hoveredFloodId.empty()) {
                 m_hoveredAlertId.clear();
                 m_hoveredEarthquakeId.clear();
                 m_hoveredWeatherSystemId.clear();
+                m_hoveredWeatherForecast.reset();
                 m_hoveredWeatherWarning = {};
                 m_hoveredFloodId.clear();
                 Invalidate();
@@ -4193,23 +4262,27 @@ private:
             return;
         }
 
-        std::wstring hoveredId = HitTestAlert(x, y);
-        std::wstring hoveredEarthquakeId = hoveredId.empty() ? HitTestEarthquake(x, y) : L"";
-        std::wstring hoveredWeatherSystemId = hoveredId.empty() && hoveredEarthquakeId.empty() ? HitTestWeatherSystem(x, y) : L"";
+        auto forecast = (buttons & MK_LBUTTON) || m_selectedId.empty() || m_weatherSystems.empty()
+            ? std::optional<WeatherForecastHit>{} : HitTestSelectedWeatherForecast(BuildViewState(), x, y);
+        std::wstring hoveredId = forecast ? L"" : HitTestAlert(x, y);
+        std::wstring hoveredEarthquakeId = !forecast && hoveredId.empty() ? HitTestEarthquake(x, y) : L"";
+        std::wstring hoveredWeatherSystemId = !forecast && hoveredId.empty() && hoveredEarthquakeId.empty() ? HitTestWeatherSystem(x, y) : L"";
         WeatherWarningHit hoveredWeatherWarning =
-            hoveredId.empty() && hoveredEarthquakeId.empty() && hoveredWeatherSystemId.empty()
+            !forecast && hoveredId.empty() && hoveredEarthquakeId.empty() && hoveredWeatherSystemId.empty()
             ? HitTestWeatherWarning(x, y) : WeatherWarningHit{};
-        std::wstring hoveredFloodId = hoveredId.empty() && hoveredEarthquakeId.empty() &&
+        std::wstring hoveredFloodId = !forecast && hoveredId.empty() && hoveredEarthquakeId.empty() &&
             hoveredWeatherSystemId.empty() && hoveredWeatherWarning.id.empty() ? HitTestFlood(x, y) : L"";
         if (hoveredId != m_hoveredAlertId ||
             hoveredEarthquakeId != m_hoveredEarthquakeId ||
             hoveredWeatherSystemId != m_hoveredWeatherSystemId ||
+            forecast != m_hoveredWeatherForecast ||
             hoveredWeatherWarning != m_hoveredWeatherWarning ||
             hoveredFloodId != m_hoveredFloodId)
         {
             m_hoveredAlertId = std::move(hoveredId);
             m_hoveredEarthquakeId = std::move(hoveredEarthquakeId);
             m_hoveredWeatherSystemId = std::move(hoveredWeatherSystemId);
+            m_hoveredWeatherForecast = forecast;
             m_hoveredWeatherWarning = std::move(hoveredWeatherWarning);
             m_hoveredFloodId = std::move(hoveredFloodId);
             Invalidate();
@@ -4437,6 +4510,10 @@ private:
 
     void OnDoubleClick(int x, int y)
     {
+        if (m_mapContextMenu) {
+            HandleOverlayContextMenuPointerDown(x, y);
+            return;
+        }
         if (m_notificationContextMenuVisible) {
             HandleNotificationContextMenuPointerDown(x, y);
             return;
@@ -4463,7 +4540,8 @@ private:
             return;
         }
 
-        if (HitNoteInterface(x, y))
+        // A second click on the popup item must not replace the draft it just opened.
+        if (m_noteEditorMode != NoteEditorMode::None || HitNoteInterface(x, y))
             return;
 
         GeoPoint geo = ScreenToGeo(x, y);
@@ -5625,6 +5703,52 @@ private:
         }
     }
 
+    void DrawHoveredWeatherForecast(const ViewState& view)
+    {
+        if (!m_hoveredWeatherForecast || m_interactivePan || m_leftButtonDown)
+            return;
+        // Recheck the projected point when zooming or resizing with a stationary mouse.
+        const auto hit = HitTestSelectedWeatherForecast(view, m_hoverPoint.x, m_hoverPoint.y);
+        if (!hit)
+            return;
+        const auto& system = m_weatherSystems[hit->systemIndex];
+        const auto* point = hit->trackIndex ? &system.forecastTrack[*hit->trackIndex] : nullptr;
+        const auto& category = point ? point->category : system.forecastCategory;
+        const auto& windText = point ? point->windText : system.forecastWindText;
+        const double windKnots = point ? point->windKnots : system.forecastWindKnots;
+        const double lat = point ? point->latitude : system.forecastLatitude;
+        const double lon = point ? point->longitude : system.forecastLongitude;
+
+        std::wstring text = system.name.empty() ? L"Weather system" : system.name;
+        text += L" \u2014 Forecast";
+        if (point) {
+            text += L" +" + std::to_wstring(point->leadHours) + L" h";
+            if (!point->timeText.empty())
+                text += L"\n" + point->timeText;
+        }
+        const auto wind = windKnots > 0.0 ? FormatKnotsAsMph(windKnots) : windText;
+        if (!category.empty() || !wind.empty()) {
+            text += L"\n" + category;
+            if (!category.empty() && !wind.empty())
+                text += L" \u00b7 ";
+            text += wind;
+        }
+        wchar_t coords[64]{};
+        swprintf_s(coords, L"%.2f\u00b0, %.2f\u00b0", lat, lon);
+        text += L"\n";
+        text += coords;
+        if (point && point->errorRadiusNm > 0.0) {
+            wchar_t uncertainty[64]{};
+            swprintf_s(uncertainty, L"\nUncertainty radius: %.0f nmi", point->errorRadiusNm);
+            text += uncertainty;
+        }
+
+        const auto marker = GeoToScreen(view, lat, lon);
+        auto* brush = WeatherForecastBrush(category);
+        m_rt->DrawEllipse(D2D1::Ellipse(marker, 7.5f, 7.5f), m_textBrush.Get(), 1.4f);
+        DrawMeasuredBlipLabel(view, marker, 7.5f, text, brush, 150.0f, 310.0f);
+    }
+
     std::wstring WeatherWarningOverlayText(const WeatherWarningEvent& warning) const
     {
         std::wstring text = warning.colour.empty() ? L"Weather warning" : warning.colour + L" warning";
@@ -6629,9 +6753,7 @@ private:
     {
         switch (panel) {
         case OverlayPanelKind::MapControls:
-            return m_showToolbarPanel &&
-                (PointInRect(x, y, BuildToolbarPanelRect()) ||
-                    (m_addNoteMode && PointInRect(x, y, BuildAddNotePromptRect())));
+            return m_showToolbarPanel && PointInRect(x, y, BuildToolbarPanelRect());
         case OverlayPanelKind::Countdown: return HitCountdownInterface(x, y);
         case OverlayPanelKind::RoadIncidents: return HitRoadIncidentPanelInterface(x, y);
         case OverlayPanelKind::AllIncidents: return HitAllIncidentsInterface(x, y);
@@ -6674,9 +6796,8 @@ private:
     bool HandleOverlayPanelPointerDown(OverlayPanelKind panel, int x, int y)
     {
         switch (panel) {
-        case OverlayPanelKind::MapControls:
-        case OverlayPanelKind::NoteEditor:
-            return HandleNotePointerDown(x, y);
+        case OverlayPanelKind::MapControls: return HandleMapControlsPointerDown(x, y);
+        case OverlayPanelKind::NoteEditor: return HandleNotePointerDown(x, y);
         case OverlayPanelKind::Countdown: return HandleCountdownPointerDown(x, y);
         case OverlayPanelKind::RoadIncidents: return HandleRoadIncidentPanelPointerDown(x, y);
         case OverlayPanelKind::AllIncidents: return HandleAllIncidentsPointerDown(x, y);
@@ -6704,6 +6825,8 @@ private:
     bool HandleAllIncidentsRequest(AllIncidentsOverlay::Request request)
     {
         using Action = AllIncidentsOverlay::Action;
+        if (request.readStateChanged && m_onAllIncidentsReadChanged)
+            m_onAllIncidentsReadChanged();
         switch (request.action) {
         case Action::None: return false;
         case Action::Close:
@@ -6757,7 +6880,13 @@ private:
         }
         SetFocus(m_hwnd);
         SetOverlayInputFocus(OverlayInputFocus::AllIncidents);
-        ShowMapEventContextMenu(x, y, sourceType, std::move(target.id), target.excluded);
+        ShowMapContextMenu(x, y, {
+            .sourceType = sourceType,
+            .id = std::move(target.id),
+            .excluded = target.excluded,
+            .unreadTab = target.tab,
+            .unreadKey = std::move(target.unreadKey)
+        });
     }
 
     void FinishAllIncidentsPointer()
@@ -6976,16 +7105,15 @@ private:
             (m_userContextMenuVisible && PointInRect(x, y, m_userContextMenuRect)) ||
             (m_countdownPresetContextMenuVisible && PointInRect(x, y, m_countdownPresetContextMenuRect)) ||
             (m_mapDisplayContextMenuVisible && PointInRect(x, y, m_mapDisplayContextMenuRect)) ||
-            (m_mapEventContextMenuVisible && PointInRect(x, y, m_mapEventContextMenuRect));
+            (m_mapContextMenu && PointInRect(x, y, m_mapContextMenu->bounds));
     }
 
-    void HideOverlayContextMenus()
+    bool HideOverlayContextMenus()
     {
         if (!m_notificationContextMenuVisible && !m_chatContextMenuVisible &&
             !m_userContextMenuVisible && !m_countdownPresetContextMenuVisible &&
-            !m_mapDisplayContextMenuVisible &&
-            !m_mapEventContextMenuVisible)
-            return;
+            !m_mapDisplayContextMenuVisible && !m_mapContextMenu)
+            return false;
 
         m_notificationContextMenuVisible = false;
         m_notificationContextMenuIndex = static_cast<size_t>(-1);
@@ -6996,10 +7124,9 @@ private:
         m_countdownPresetContextMenuVisible = false;
         m_countdownPresetContextMenuIndex = static_cast<size_t>(-1);
         m_mapDisplayContextMenuVisible = false;
-        m_mapEventContextMenuVisible = false;
-        m_mapEventContextSourceType.clear();
-        m_mapEventContextId.clear();
+        m_mapContextMenu.reset();
         Invalidate();
+        return true;
     }
 
     bool HandleMapControlsRightClick(int x, int y)
@@ -7017,76 +7144,89 @@ private:
         return true;
     }
 
-    bool HandleMapEventRightClick(int x, int y)
+    void HandleMapRightClick(int x, int y)
     {
         if (HitAnyOverlayInterface(x, y))
-            return false;
+            return;
 
-        std::wstring sourceType;
-        std::wstring id = HitTestAlert(x, y);
-        bool excluded = false;
+        MapContextMenu menu;
+        auto& id = menu.id;
+        id = HitTestAlert(x, y);
         if (!id.empty()) {
-            sourceType = L"incident";
+            menu.sourceType = L"incident";
             for (const TrafficAlert& alert : m_alerts) {
                 if (alert.id == id) {
-                    excluded = alert.excluded;
+                    menu.excluded = alert.excluded;
                     break;
                 }
             }
         }
         else if (!(id = HitTestEarthquake(x, y)).empty()) {
-            sourceType = L"earthquake";
+            menu.sourceType = L"earthquake";
             for (const EarthquakeEvent& event : m_earthquakes) {
                 if (event.id == id) {
-                    excluded = event.excluded;
+                    menu.excluded = event.excluded;
                     break;
                 }
             }
         }
         else if (!(id = HitTestWeatherSystem(x, y)).empty()) {
-            sourceType = L"weather_system";
+            menu.sourceType = L"weather_system";
             for (const WeatherSystemEvent& system : m_weatherSystems) {
                 if (system.id == id) {
-                    excluded = system.excluded;
+                    menu.excluded = system.excluded;
                     break;
                 }
             }
         }
         else if (!(id = HitTestWeatherWarning(x, y).id).empty()) {
-            sourceType = L"weather_warning";
+            menu.sourceType = L"weather_warning";
             for (const WeatherWarningEvent& warning : m_weatherWarnings) {
                 if (warning.id == id) {
-                    excluded = warning.excluded;
+                    menu.excluded = warning.excluded;
                     break;
                 }
             }
         }
         else if (!(id = HitTestFlood(x, y)).empty()) {
-            sourceType = L"flood";
+            menu.sourceType = L"flood";
             for (const FloodEvent& flood : m_floods) {
                 if (flood.id == id) {
-                    excluded = flood.excluded;
+                    menu.excluded = flood.excluded;
                     break;
                 }
             }
         }
 
-        if (id.empty())
-            return false;
+        // Keep polygon editing's right-click gestures while capture is active.
+        if (m_polygonCaptureActive && id.empty()) {
+            HandlePolygonRightClick(x, y);
+            return;
+        }
+        if (!m_polygonCaptureActive)
+            menu.noteAnchor = ScreenToGeo(x, y);
+
+        SetFocus(m_hwnd);
         ClearOverlayInputFocus();
-        return ShowMapEventContextMenu(x, y, std::move(sourceType), std::move(id), excluded);
+        ShowMapContextMenu(x, y, std::move(menu));
     }
 
-    bool ShowMapEventContextMenu(int x, int y, std::wstring sourceType, std::wstring id, bool excluded)
+    bool ShowMapContextMenu(int x, int y, MapContextMenu menu)
     {
-        if (id.empty())
+        if (!menu.unreadKey.empty())
+            menu.items.push_back({ MapContextAction::MarkAsRead, L"Mark as Read" });
+        if (!menu.id.empty()) {
+            menu.items.push_back({ MapContextAction::ToggleExclusion,
+                menu.excluded ? L"Remove from exclusion" : L"Add to exclusion" });
+        }
+        if (menu.noteAnchor)
+            menu.items.push_back({ MapContextAction::AddNote, L"Add Note" });
+        if (menu.items.empty())
             return false;
+
         HideOverlayContextMenus();
-        m_mapEventContextMenuVisible = true;
-        m_mapEventContextSourceType = std::move(sourceType);
-        m_mapEventContextId = std::move(id);
-        m_mapEventContextExcluded = excluded;
-        m_mapEventContextMenuRect = BuildOverlayContextMenuRect(x, y, 188.0f, 48.0f);
+        menu.bounds = BuildOverlayContextMenuRect(x, y, 188.0f, 48.0f + (menu.items.size() - 1) * 41.0f);
+        m_mapContextMenu = std::move(menu);
         Invalidate();
         return true;
     }
@@ -7389,7 +7529,11 @@ private:
             return false;
         const TrafficAlert& alert = m_roadIncidentPanelAlerts[index];
         ClearOverlayInputFocus();
-        return ShowMapEventContextMenu(x, y, L"incident", alert.id, alert.excluded);
+        return ShowMapContextMenu(x, y, {
+            .sourceType = L"incident",
+            .id = alert.id,
+            .excluded = alert.excluded
+        });
     }
 
     bool HandleRoadIncidentSearchKeyDown(WPARAM key)
@@ -7847,8 +7991,8 @@ private:
     {
         const float width = static_cast<float>(view.width);
         const float height = static_cast<float>(view.height);
-        const float panelW = 274.0f;
-        const float panelH = 178.0f;
+        const float panelW = kMapControlsWidth;
+        const float panelH = kMapControlsHeight;
         const float baseLeft = 18.0f;
         const float baseTop = 18.0f;
         const float left = ClampValue(
@@ -9203,24 +9347,34 @@ private:
             return hitMenu;
         }
 
-        if (m_mapEventContextMenuVisible) {
-            const bool hitMenu = PointInRect(x, y, m_mapEventContextMenuRect);
-            const bool hitAction = hitMenu &&
-                PointInRect(x, y, ContextMenuItemRect(m_mapEventContextMenuRect, 0, 1));
-            const std::wstring sourceType = m_mapEventContextSourceType;
-            const std::wstring id = m_mapEventContextId;
-            const std::wstring action = m_mapEventContextExcluded ? L"unexclude" : L"exclude";
+        if (m_mapContextMenu) {
+            const auto menu = std::move(*m_mapContextMenu);
             HideOverlayContextMenus();
-            if (hitMenu) {
-                // Consume the release even when the popup extends beyond its panel.
-                m_notificationUiMouseDown = true;
-                SetCapture(m_hwnd);
+            if (!PointInRect(x, y, menu.bounds))
+                return false;
+
+            // A popup click isn't a click on the map beneath it.
+            m_notificationUiMouseDown = true;
+            SetCapture(m_hwnd);
+            const int count = static_cast<int>(menu.items.size());
+            for (int i = 0; i < count; ++i) {
+                if (!PointInRect(x, y, ContextMenuItemRect(menu.bounds, i, count)))
+                    continue;
+                switch (menu.items[i].action) {
+                case MapContextAction::AddNote:
+                    StartDraftNoteAt(menu.noteAnchor->lat, menu.noteAnchor->lon);
+                    break;
+                case MapContextAction::MarkAsRead:
+                    HandleAllIncidentsRequest(m_allIncidents.MarkUnreadAsRead(menu.unreadTab, menu.unreadKey));
+                    break;
+                case MapContextAction::ToggleExclusion:
+                    if (m_onEventAction)
+                        m_onEventAction(menu.sourceType, menu.id, menu.excluded ? L"unexclude" : L"exclude");
+                    break;
+                }
+                break;
             }
-            if (hitAction && m_onEventAction) {
-                m_onEventAction(sourceType, id, action);
-                return true;
-            }
-            return hitMenu;
+            return true;
         }
 
         if (m_mapDisplayContextMenuVisible) {
@@ -9764,16 +9918,18 @@ private:
         m_overlayUi.DrawRadio(ireland);
     }
 
-    void DrawMapEventContextMenu()
+    void DrawMapContextMenu()
     {
-        if (!m_mapEventContextMenuVisible || !m_rt)
+        if (!m_mapContextMenu || !m_rt)
             return;
 
-        m_overlayUi.DrawGlassPanel(m_mapEventContextMenuRect, 8.0f);
-        m_overlayUi.DrawButton(MakeOverlayButton(
-            m_mapEventContextExcluded ? L"Remove from exclusion" : L"Add to exclusion",
-            ContextMenuItemRect(m_mapEventContextMenuRect, 0, 1),
-            !m_mapEventContextId.empty()));
+        const auto& menu = *m_mapContextMenu;
+        const int count = static_cast<int>(menu.items.size());
+        m_overlayUi.DrawGlassPanel(menu.bounds, 8.0f);
+        for (int i = 0; i < count; ++i) {
+            m_overlayUi.DrawButton(MakeOverlayButton(
+                menu.items[i].label, ContextMenuItemRect(menu.bounds, i, count)));
+        }
     }
 
     void DrawOverlayContextMenus()
@@ -9786,7 +9942,7 @@ private:
         DrawUserContextMenu();
         DrawCountdownPresetContextMenu();
         DrawMapDisplayContextMenu();
-        DrawMapEventContextMenu();
+        DrawMapContextMenu();
     }
 
     void DrawNotificationInterface(const ViewState& view)
@@ -10656,35 +10812,33 @@ private:
         if (!m_rt)
             return;
 
-        int width = view.width;
-        int height = view.height;
-
-        for (const auto& note : m_notes) {
-            size_t noteIndex = static_cast<size_t>(&note - m_notes.data());
+        for (size_t noteIndex = 0; noteIndex < m_notes.size(); ++noteIndex) {
             if (m_noteEditorMode == NoteEditorMode::Edit && m_noteEditorIndex == noteIndex)
                 continue;
-            if (!IsGeoPointInView(view, note.latitude, note.longitude))
-                continue;
-
-            D2D1_POINT_2F p = GeoToScreen(view, note.latitude, note.longitude);
-            if (p.x < -80.0f || p.y < -80.0f || p.x > width + 80.0f || p.y > height + 80.0f)
-                continue;
-
-            const std::wstring text = NoteDisplayText(note);
-            D2D1_RECT_F bubbleRect = BuildNoteBubbleRect(view, p, kNoteBubbleWidth, NoteBubbleHeightForText(text));
-            D2D1_RECT_F textRect = D2D1::RectF(bubbleRect.left + 14.0f, bubbleRect.top + 10.0f, bubbleRect.right - 30.0f, bubbleRect.bottom - 8.0f);
-            D2D1_ROUNDED_RECT bubble = D2D1::RoundedRect(bubbleRect, 10.0f, 10.0f);
-            m_rt->FillRoundedRectangle(bubble, m_panelBrush.Get());
-            m_rt->DrawRoundedRectangle(bubble, m_noteBrush.Get(), 1.5f);
-            m_rt->FillEllipse(D2D1::Ellipse(p, 8.0f, 8.0f), m_noteBrush.Get());
-            m_rt->DrawLine(p, D2D1::Point2F(bubbleRect.left + 6.0f, bubbleRect.bottom - 12.0f), m_noteBrush.Get(), 2.0f);
-            D2D1_RECT_F closeRect = BuildNoteCloseRect(bubbleRect);
-            D2D1_POINT_2F c = D2D1::Point2F((closeRect.left + closeRect.right) * 0.5f, (closeRect.top + closeRect.bottom) * 0.5f);
-            m_rt->DrawEllipse(D2D1::Ellipse(c, 8.0f, 8.0f), m_noteBrush.Get(), 1.2f);
-            m_rt->DrawLine(D2D1::Point2F(c.x - 4.0f, c.y - 4.0f), D2D1::Point2F(c.x + 4.0f, c.y + 4.0f), m_textBrush.Get(), 1.6f);
-            m_rt->DrawLine(D2D1::Point2F(c.x + 4.0f, c.y - 4.0f), D2D1::Point2F(c.x - 4.0f, c.y + 4.0f), m_textBrush.Get(), 1.6f);
-            if (m_noteTextFormat && !text.empty())
-                m_rt->DrawTextW(text.c_str(), static_cast<UINT32>(text.size()), m_noteTextFormat.Get(), textRect, m_textBrush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            const auto& note = m_notes[noteIndex];
+            std::wstring text;
+            float bubbleHeight = 0.0f;
+            VisitVisibleNoteAnchors(view, note.latitude, note.longitude, [&](D2D1_POINT_2F p, double) {
+                if (bubbleHeight == 0.0f) {
+                    text = NoteDisplayText(note);
+                    bubbleHeight = NoteBubbleHeightForText(text);
+                }
+                const auto bubbleRect = BuildNoteBubbleRect(view, p, kNoteBubbleWidth, bubbleHeight);
+                const auto textRect = D2D1::RectF(bubbleRect.left + 14.0f, bubbleRect.top + 10.0f, bubbleRect.right - 30.0f, bubbleRect.bottom - 8.0f);
+                const auto bubble = D2D1::RoundedRect(bubbleRect, 10.0f, 10.0f);
+                m_rt->DrawLine(p, NoteBubbleAttachment(bubbleRect, p), m_noteBrush.Get(), 2.0f);
+                m_rt->FillEllipse(D2D1::Ellipse(p, 8.0f, 8.0f), m_noteBrush.Get());
+                m_rt->FillRoundedRectangle(bubble, m_panelBrush.Get());
+                m_rt->DrawRoundedRectangle(bubble, m_noteBrush.Get(), 1.5f);
+                const auto closeRect = BuildNoteCloseRect(bubbleRect);
+                const auto c = D2D1::Point2F((closeRect.left + closeRect.right) * 0.5f, (closeRect.top + closeRect.bottom) * 0.5f);
+                m_rt->DrawEllipse(D2D1::Ellipse(c, 8.0f, 8.0f), m_noteBrush.Get(), 1.2f);
+                m_rt->DrawLine(D2D1::Point2F(c.x - 4.0f, c.y - 4.0f), D2D1::Point2F(c.x + 4.0f, c.y + 4.0f), m_textBrush.Get(), 1.6f);
+                m_rt->DrawLine(D2D1::Point2F(c.x + 4.0f, c.y - 4.0f), D2D1::Point2F(c.x - 4.0f, c.y + 4.0f), m_textBrush.Get(), 1.6f);
+                if (m_noteTextFormat && !text.empty())
+                    m_rt->DrawTextW(text.c_str(), static_cast<UINT32>(text.size()), m_noteTextFormat.Get(), textRect, m_textBrush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                return false;
+            });
         }
     }
 
@@ -10693,9 +10847,9 @@ private:
         if (m_noteEditorMode == NoteEditorMode::None || !m_rt)
             return;
 
-        const D2D1_POINT_2F anchor = GeoToScreen(view, m_noteEditorLat, m_noteEditorLon);
+        const D2D1_POINT_2F anchor = NoteEditorAnchor(view);
         const D2D1_RECT_F rect = BuildNoteEditorRect(view);
-        m_rt->DrawLine(anchor, D2D1::Point2F(rect.left + 8.0f, rect.bottom - 18.0f), m_noteBrush.Get(), 2.0f);
+        m_rt->DrawLine(anchor, NoteBubbleAttachment(rect, anchor), m_noteBrush.Get(), 2.0f);
         m_rt->FillEllipse(D2D1::Ellipse(anchor, 8.0f, 8.0f), m_noteBrush.Get());
 
         D2D1_ROUNDED_RECT bubble = D2D1::RoundedRect(rect, 12.0f, 12.0f);
@@ -10735,7 +10889,7 @@ private:
         m_overlayUi.DrawButton(cancelButton);
     }
 
-    void DrawNoteToolbar()
+    void DrawMapControls()
     {
         if (!m_rt || !m_showToolbarPanel)
             return;
@@ -10748,18 +10902,13 @@ private:
             D2D1::RectF(panel.left + 12.0f, panel.top + 11.0f, BuildToolbarCloseButtonRect().left - 6.0f, panel.top + 34.0f));
         m_overlayUi.DrawButton(MakeOverlayButton(L"X", BuildToolbarCloseButtonRect()));
 
-        m_overlayUi.DrawButton(MakeOverlayButton(L"Refresh", BuildRefreshButtonRect()));
-        m_overlayUi.DrawButton(MakeOverlayButton(L"Reset View", BuildResetViewButtonRect()));
         m_overlayUi.DrawButton(MakeOverlayButton(L"Fit Alerts", BuildFitAlertsButtonRect()));
-
-        OverlayButton addButton = MakeOverlayButton(m_addNoteMode ? L"Adding" : L"+ Note", BuildAddNoteButtonRect());
-        addButton.hot = addButton.hot || m_addNoteMode;
-        m_overlayUi.DrawButton(addButton);
+        m_overlayUi.DrawButton(MakeOverlayButton(L"Reset View", BuildResetViewButtonRect()));
 
         m_overlayUi.DrawLabel(
             L"Map Display",
             m_overlayUi.SmallFormat(),
-            D2D1::RectF(panel.left + 12.0f, panel.top + 119.0f, panel.right - 12.0f, panel.top + 134.0f),
+            D2D1::RectF(panel.left + 12.0f, panel.top + 77.0f, panel.right - 12.0f, panel.top + 92.0f),
             m_overlayUi.MutedTextBrush());
         OverlayButton ukButton = MakeOverlayButton(L"UK", BuildMapDisplayUkButtonRect());
         ukButton.hot = ukButton.hot || !m_displayWorldMap;
@@ -10767,22 +10916,6 @@ private:
         OverlayButton worldButton = MakeOverlayButton(L"World", BuildMapDisplayWorldButtonRect());
         worldButton.hot = worldButton.hot || m_displayWorldMap;
         m_overlayUi.DrawButton(worldButton);
-
-        if (m_addNoteMode) {
-            D2D1_RECT_F promptRect = BuildAddNotePromptRect();
-            m_overlayUi.DrawGlassPanel(promptRect, 8.0f);
-            D2D1_RECT_F textRect = D2D1::RectF(promptRect.left + 10.0f, promptRect.top + 7.0f, promptRect.right - 10.0f, promptRect.bottom - 4.0f);
-            m_overlayUi.DrawLabel(L"Click the map to place the note", m_overlayUi.ControlFormat(), textRect);
-        }
-    }
-
-    void DrawNoteInterface(const ViewState& view)
-    {
-        if (!m_rt || !m_overlayUi.EnsureResources(m_rt.Get(), g_dwriteFactory.Get()))
-            return;
-
-        DrawNoteToolbar();
-        DrawNoteEditor(view);
     }
 
     void DrawMapChrome()
@@ -12675,6 +12808,7 @@ private:
         stageStartMs = MapPerformanceTimeMs();
         DrawMarkers(overlayView);
         TraceSlowPaintStage(L"OverlayMarkers", MapPerformanceTimeMs() - stageStartMs, m_interactivePan);
+        DrawHoveredWeatherForecast(overlayView);
     }
 
     std::vector<D2D1_RECT_F> BuildExposedSceneStrips(const ViewState& view, const D2D1_RECT_F& cachedDest) const
@@ -12749,7 +12883,7 @@ private:
     {
         m_drawingOverlayPanel = panel;
         switch (panel) {
-        case OverlayPanelKind::MapControls: DrawNoteToolbar(); break;
+        case OverlayPanelKind::MapControls: DrawMapControls(); break;
         case OverlayPanelKind::Countdown: DrawCountdownPanel(view); break;
         case OverlayPanelKind::RoadIncidents: DrawRoadIncidentPanel(view); break;
         case OverlayPanelKind::AllIncidents: DrawAllIncidents(view); break;
@@ -13476,6 +13610,7 @@ private:
     std::wstring m_selectedId;
     SelectCallback m_onSelect;
     EventSelectCallback m_onEventSelect;
+    IncidentDeselectCallback m_onIncidentDeselect;
     EventActionCallback m_onEventAction;
     NoteCreateCallback m_onNoteCreate;
     NoteUpdateCallback m_onNoteUpdate;
@@ -13484,7 +13619,6 @@ private:
     PolygonPointMoveCallback m_onPolygonPointMove;
     PolygonPointDeleteCallback m_onPolygonPointDelete;
     PolygonClearCallback m_onPolygonClear;
-    RefreshCallback m_onRefresh;
     NotificationHistoryClearCallback m_onNotificationHistoryClear;
     NotificationHistoryActivateCallback m_onNotificationHistoryActivate;
     NotificationHistoryDeleteCallback m_onNotificationHistoryDelete;
@@ -13503,6 +13637,7 @@ private:
     RoadIncidentFilterCallback m_onRoadIncidentFilter;
     AllIncidentsSelectCallback m_onAllIncidentsSelect;
     AllIncidentsRefreshCallback m_onAllIncidentsRefresh;
+    AllIncidentsReadChangedCallback m_onAllIncidentsReadChanged;
     RoadDepictionsCallback m_onRoadDepictions;
 
     int m_zoom = kDefaultZoom;
@@ -13517,7 +13652,6 @@ private:
     bool m_wheelZoomActive = false;
     bool m_notificationUiMouseDown = false;
     bool m_leftButtonDown = false;
-    bool m_addNoteMode = false;
     bool m_polygonCaptureActive = false;
     bool m_draggingPolygonPoint = false;
     size_t m_activeNotificationPolygonIndex = static_cast<size_t>(-1);
@@ -13528,6 +13662,7 @@ private:
     std::wstring m_hoveredAlertId;
     std::wstring m_hoveredEarthquakeId;
     std::wstring m_hoveredWeatherSystemId;
+    std::optional<WeatherForecastHit> m_hoveredWeatherForecast;
     WeatherWarningHit m_hoveredWeatherWarning;
     std::optional<GeoPoint> m_selectedWeatherWarningAnchor;
     std::wstring m_hoveredFloodId;
@@ -13562,17 +13697,11 @@ private:
     bool m_hasActiveNotification = false;
     bool m_activeNotificationClosing = false;
     float m_activeNotificationProgress = 0.0f;
-    float m_activeNotificationAnimationStart = 0.0f;
-    float m_activeNotificationAnimationTarget = 0.0f;
-    ULONGLONG m_activeNotificationAnimationStartMs = 0;
-    bool m_activeNotificationAnimating = false;
+    map_overlay_animation::Transition m_activeNotificationTransition;
     bool m_showNotificationHistory = false;
     bool m_notificationHistoryCollapsed = false;
     float m_notificationHistoryOpenProgress = 0.0f;
-    float m_notificationHistoryAnimationStart = 0.0f;
-    float m_notificationHistoryAnimationTarget = 0.0f;
-    ULONGLONG m_notificationHistoryAnimationStartMs = 0;
-    bool m_notificationHistoryAnimating = false;
+    map_overlay_animation::Transition m_notificationHistoryTransition;
     bool m_showEarthquakeOverlayLabels = false;
     bool m_showIncidentOverlayLabels = false;
     bool m_showNotificationPolygons = true;
@@ -13595,14 +13724,12 @@ private:
     bool m_showRoadIncidentPanel = true;
     bool m_roadIncidentPanelCollapsed = false;
     float m_roadIncidentPanelOpenProgress = 1.0f;
-    float m_roadIncidentPanelAnimationStart = 1.0f;
-    float m_roadIncidentPanelAnimationTarget = 1.0f;
-    ULONGLONG m_roadIncidentPanelAnimationStartMs = 0;
-    bool m_roadIncidentPanelAnimating = false;
+    map_overlay_animation::Transition m_roadIncidentPanelTransition;
     bool m_avoidOverlaysForNotifications = true;
     bool m_countdownRunning = false;
     bool m_countdownStarted = false;
     bool m_countdownCompleted = false;
+    map_overlay_animation::Attention m_countdownAttention;
     bool m_countdownWarningPlayed = false;
     bool m_countdownInputValid = true;
     bool m_countdownReplaceOnType = false;
@@ -13630,11 +13757,7 @@ private:
     D2D1_RECT_F m_countdownPresetContextMenuRect{};
     bool m_mapDisplayContextMenuVisible = false;
     D2D1_RECT_F m_mapDisplayContextMenuRect{};
-    bool m_mapEventContextMenuVisible = false;
-    bool m_mapEventContextExcluded = false;
-    std::wstring m_mapEventContextSourceType;
-    std::wstring m_mapEventContextId;
-    D2D1_RECT_F m_mapEventContextMenuRect{};
+    std::optional<MapContextMenu> m_mapContextMenu;
     bool m_draggingNotificationHistoryScrollbar = false;
     bool m_draggingNotificationHistoryContent = false;
     bool m_draggingNotificationHistoryPanel = false;
@@ -13644,10 +13767,7 @@ private:
     bool m_responderChatInputFocused = false;
     bool m_canClearResponderChat = false;
     float m_responderChatOpenProgress = 1.0f;
-    float m_responderChatAnimationStart = 1.0f;
-    float m_responderChatAnimationTarget = 1.0f;
-    ULONGLONG m_responderChatAnimationStartMs = 0;
-    bool m_responderChatAnimating = false;
+    map_overlay_animation::Transition m_responderChatTransition;
     bool m_draggingResponderChatPanel = false;
     float m_responderChatOffsetX = 0.0f;
     float m_responderChatOffsetY = 0.0f;
@@ -13655,10 +13775,7 @@ private:
     bool m_showUsersPanel = false;
     bool m_usersPanelCollapsed = false;
     float m_usersPanelOpenProgress = 0.0f;
-    float m_usersPanelAnimationStart = 0.0f;
-    float m_usersPanelAnimationTarget = 0.0f;
-    ULONGLONG m_usersPanelAnimationStartMs = 0;
-    bool m_usersPanelAnimating = false;
+    map_overlay_animation::Transition m_usersPanelTransition;
     bool m_draggingUsersPanel = false;
     float m_usersPanelOffsetX = 0.0f;
     float m_usersPanelOffsetY = 0.0f;
@@ -13820,6 +13937,11 @@ void MapView::SetEventSelectCallback(EventSelectCallback cb)
     m_impl->SetEventSelectCallback(std::move(cb));
 }
 
+void MapView::SetIncidentDeselectCallback(IncidentDeselectCallback cb)
+{
+    m_impl->SetIncidentDeselectCallback(std::move(cb));
+}
+
 void MapView::SetEventActionCallback(EventActionCallback cb)
 {
     m_impl->SetEventActionCallback(std::move(cb));
@@ -13858,11 +13980,6 @@ void MapView::SetPolygonPointDeleteCallback(PolygonPointDeleteCallback cb)
 void MapView::SetPolygonClearCallback(PolygonClearCallback cb)
 {
     m_impl->SetPolygonClearCallback(std::move(cb));
-}
-
-void MapView::SetRefreshCallback(RefreshCallback cb)
-{
-    m_impl->SetRefreshCallback(std::move(cb));
 }
 
 void MapView::SetNotificationHistoryClearCallback(NotificationHistoryClearCallback cb)
@@ -13945,9 +14062,10 @@ void MapView::SetRoadIncidentFilterCallback(RoadIncidentFilterCallback cb)
     m_impl->SetRoadIncidentFilterCallback(std::move(cb));
 }
 
-void MapView::SetAllIncidentsCallbacks(AllIncidentsSelectCallback select, AllIncidentsRefreshCallback refresh)
+void MapView::SetAllIncidentsCallbacks(AllIncidentsSelectCallback select, AllIncidentsRefreshCallback refresh,
+    AllIncidentsReadChangedCallback readChanged)
 {
-    m_impl->SetAllIncidentsCallbacks(std::move(select), std::move(refresh));
+    m_impl->SetAllIncidentsCallbacks(std::move(select), std::move(refresh), std::move(readChanged));
 }
 
 void MapView::ShowAllIncidents()
@@ -13960,9 +14078,34 @@ bool MapView::AllIncidentsVisible() const
     return m_impl->AllIncidentsVisible();
 }
 
+void MapView::RestoreAllIncidentsReadState(const json& document, bool syncEnabled)
+{
+    m_impl->RestoreAllIncidentsReadState(document, syncEnabled);
+}
+
+json MapView::AllIncidentsReadStateDocument(bool forSync) const
+{
+    return m_impl->AllIncidentsReadStateDocument(forSync);
+}
+
+bool MapView::MergeAllIncidentsReadState(const json& document)
+{
+    return m_impl->MergeAllIncidentsReadState(document);
+}
+
+bool MapView::SetAllIncidentsSnapshot(AllIncidentsTab tab, const std::string& source, std::unordered_set<std::wstring> keys)
+{
+    return m_impl->SetAllIncidentsSnapshot(tab, source, std::move(keys));
+}
+
 void MapView::SetAllIncidentsRows(AllIncidentsTab tab, std::vector<AllIncidentsRow> rows)
 {
     m_impl->SetAllIncidentsRows(tab, std::move(rows));
+}
+
+bool MapView::ClearAllIncidentsSelections()
+{
+    return m_impl->ClearAllIncidentsSelections();
 }
 
 void MapView::SetRoadDepictionsCallback(RoadDepictionsCallback callback)

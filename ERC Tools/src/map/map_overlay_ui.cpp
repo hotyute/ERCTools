@@ -84,6 +84,7 @@ void MapOverlayUiRenderer::DiscardDeviceResources()
     m_boundRenderTarget = nullptr;
     m_boundWriteFactory = nullptr;
     m_panelBrush.Reset();
+    m_panelAccentBrush.Reset();
     m_panelStrongBrush.Reset();
     m_borderBrush.Reset();
     m_textBrush.Reset();
@@ -161,13 +162,25 @@ float MapOverlayUiRenderer::MeasureTextWidth(const std::wstring& text, IDWriteTe
     return metrics.widthIncludingTrailingWhitespace;
 }
 
-void MapOverlayUiRenderer::DrawGlassPanel(const D2D1_RECT_F& rect, float radius)
+void MapOverlayUiRenderer::DrawGlassPanel(const D2D1_RECT_F& rect, float radius, const OverlayPanelAccent* accent)
 {
     if (!m_boundRenderTarget || !m_panelBrush || !ValidRect(rect))
         return;
 
     const D2D1_ROUNDED_RECT rounded = D2D1::RoundedRect(rect, radius, radius);
     m_boundRenderTarget->FillRoundedRectangle(rounded, m_panelBrush.Get());
+    if (accent) {
+        if (!m_panelAccentBrush)
+            m_boundRenderTarget->CreateSolidColorBrush(accent->colour, &m_panelAccentBrush);
+        if (m_panelAccentBrush) {
+            m_panelAccentBrush->SetColor(accent->colour);
+            m_panelAccentBrush->SetOpacity(accent->fillOpacity);
+            m_boundRenderTarget->FillRoundedRectangle(rounded, m_panelAccentBrush.Get());
+            m_panelAccentBrush->SetOpacity(accent->borderOpacity);
+            m_boundRenderTarget->DrawRoundedRectangle(rounded, m_panelAccentBrush.Get(), accent->borderWidth);
+            return;
+        }
+    }
     m_boundRenderTarget->DrawRoundedRectangle(rounded, m_borderBrush.Get(), 1.0f);
 }
 

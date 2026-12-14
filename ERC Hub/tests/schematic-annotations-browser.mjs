@@ -183,6 +183,9 @@ try {
   const info = page.getByRole('button', { name: 'Info', exact: true });
   const nextDrawing = page.getByRole('button', { name: 'Next drawing' });
   const stage = page.locator('[data-schematic-stage]');
+  const contextMenu = page.getByRole('menu', { name: 'Annotation actions' });
+  const editFromMenu = contextMenu.getByRole('menuitem', { name: 'Edit annotation' });
+  const setMarker = contextMenu.getByRole('menuitem', { name: 'Set as Last Seen' });
   const details = stage.locator('[data-schematic-annotation-info]');
   const detailValue = (field) => details.locator(`[data-annotation-info-field="${field}"] dd`).textContent();
   await crosshair.click();
@@ -215,7 +218,9 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-annotation-id="6"]'));
   assert.equal(writes.at(-1).body.geometry.points.length, 4);
 
-  await page.getByRole('button', { name: 'Edit annotation' }).click();
+  assert.equal(await page.getByRole('button', { name: 'Edit annotation', exact: true }).count(), 0);
+  await stage.locator('[data-annotation-id="6"] polygon').click({ button: 'right' });
+  await editFromMenu.click();
   const editor = page.locator('[data-schematic-annotation-dialog]');
   await editor.getByLabel('Label').fill('Updated synthetic zone');
   const area = editor.getByLabel('Area', { exact: true });
@@ -237,7 +242,11 @@ try {
   assert.equal(write.body.opacity, .42);
   assert.equal(write.body.border_width, 5.5);
   assert.equal(await page.locator('[data-annotation-id="6"] text').textContent(), 'Updated synthetic zone');
-  await page.getByRole('button', { name: 'Edit annotation' }).click();
+  await stage.locator('[data-annotation-id="6"]').press('Shift+F10');
+  await editFromMenu.press('ArrowDown');
+  assert.equal(await setMarker.evaluate((node) => node === document.activeElement), true);
+  await setMarker.press('ArrowUp');
+  await editFromMenu.press('Enter');
   assert.equal(await area.inputValue(), 'Example workshop');
   assert.equal(await secondaryArea.inputValue(), 'Example studio');
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -395,10 +404,13 @@ try {
   await stage.press('0');
   await pan.click();
   const badge = stage.locator('[data-annotation-last-seen-badge]');
-  const contextMenu = page.getByRole('menu', { name: 'Annotation actions' });
-  const setMarker = contextMenu.getByRole('menuitem', { name: 'Set as Last Seen' });
   const clearMarker = contextMenu.getByRole('menuitem', { name: 'Clear Last Seen' });
   const firstMarkerPoint = await point(page, .25, .3);
+  await page.mouse.click(firstMarkerPoint.x, firstMarkerPoint.y, { button: 'right' });
+  await editFromMenu.click();
+  assert.equal(await editor.getByLabel('Label').inputValue(), 'Assembly point');
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal(await pan.getAttribute('aria-pressed'), 'true');
   await page.mouse.click(firstMarkerPoint.x, firstMarkerPoint.y, { button: 'right' });
   await setMarker.click();
   await badge.waitFor({ state: 'visible' });
@@ -465,11 +477,14 @@ try {
 
   const assignedAnnotation = stage.locator('[data-annotation-id="2"]');
   await page.getByRole('button', { name: 'Select', exact: true }).click();
-  await assignedAnnotation.press('Enter');
-  await page.getByRole('button', { name: 'Edit annotation' }).click();
+  await stage.locator('[data-annotation-id="1"]').press('Enter');
+  await assignedAnnotation.locator('ellipse').click({ button: 'right' });
+  await editFromMenu.click();
+  assert.equal(await editor.getByLabel('Label').inputValue(), 'Reception');
   await editor.getByRole('combobox', { name: 'Category', exact: true }).selectOption(categoryId);
   await editor.getByRole('button', { name: 'Save annotation' }).click();
   await editor.waitFor({ state: 'hidden' });
+  assert.equal(writes.at(-1).id, 2);
   assert.equal(writes.at(-1).body.category_id, Number(categoryId));
   await categoryFilter.selectOption(categoryId);
   assert.deepEqual(await shownAnnotations(), [2]);
@@ -576,6 +591,12 @@ try {
   const mobilePolygonBounds = await mobilePolygon.boundingBox();
   assert.ok(narrowOverlay.y >= mobilePolygonBounds.y + mobilePolygonBounds.height);
   const mobileActions = mobile.getByRole('button', { name: 'Annotation actions' });
+  await mobileActions.tap();
+  await mobile.getByRole('menuitem', { name: 'Edit annotation' }).tap();
+  const mobileEditor = mobile.locator('[data-schematic-annotation-dialog]');
+  assert.equal(await mobileEditor.getByLabel('Label').inputValue(), 'Synthetic zone');
+  await mobileEditor.getByRole('button', { name: 'Close', exact: true }).tap();
+  assert.equal(await mobile.getByRole('button', { name: 'Info', exact: true }).getAttribute('aria-pressed'), 'true');
   await mobileActions.tap();
   await mobile.getByRole('menuitem', { name: 'Set as Last Seen' }).tap();
   const mobileMarkerTime = mobileDetails.locator('[data-annotation-info-field="last_seen"] dd');

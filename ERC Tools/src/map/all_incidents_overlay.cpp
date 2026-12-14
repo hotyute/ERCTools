@@ -1,9 +1,12 @@
 #include "map/all_incidents_overlay.h"
+#include "core/util.h"
+#include <string_view>
 
 namespace
 {
 constexpr float kMargin = 12.0f;
 constexpr float kHeaderHeight = 46.0f;
+constexpr float kCollapsedWidth = 182.0f;
 constexpr float kRowPitch = 47.0f;
 constexpr float kRowGap = 4.0f;
 constexpr float kTabHeight = 42.0f;
@@ -11,6 +14,21 @@ constexpr float kTabGap = 6.0f;
 constexpr std::array<const wchar_t*, AllIncidentsOverlay::TabCount> kTabLabels{
     L"Road Incidents", L"Earthquakes", L"Weather Systems", L"Weather Warnings", L"Floods"
 };
+constexpr std::array<const char*, AllIncidentsOverlay::TabCount> kTabKeys{
+    "roads", "earthquakes", "weather_systems", "weather_warnings", "floods"
+};
+using ReadStatus = incident_reads::Status;
+
+template<typename Fn>
+void VisitReadFeeds(const json& document, const char* section, Fn&& visit)
+{
+    for (const auto& feed : incident_reads::Feeds) {
+        if (const auto* entries = incident_reads::FindFeed(document, feed, section)) {
+            const auto tab = std::find(kTabKeys.begin(), kTabKeys.end(), std::string_view(feed.tab));
+            visit(static_cast<size_t>(tab - kTabKeys.begin()), feed.source, *entries);
+        }
+    }
+}
 constexpr std::array<float, AllIncidentsOverlay::TabCount> kSingleRowTabWidthFactors{
     1.0f, 0.94f, 1.09f, 1.15f, 0.82f
 };
@@ -41,6 +59,155 @@ void AllIncidentsOverlay::Hide()
     EndPointer();
 }
 
+void AllIncidentsOverlay::RestoreReadState(const json& document, bool syncEnabled)
+{
+    m_syncReadState = syncEnabled;
+    VisitReadFeeds(document, "tabs", [&](size_t tab, const char* source, const json& entries) {
+        auto& feed = m_tabs[tab].feeds[source];
+        for (auto item = entries.begin(); item != entries.end(); ++item) {
+            const auto status = incident_reads::DecodeStatus(*item);
+            auto key = Utf8ToWide(item.key());
+            if (status && !key.empty()) {
+                feed.currentKeys.insert(key);
+                feed.known.emplace(std::move(key), *status);
+            }
+        }
+    });
+    if (syncEnabled) {
+        VisitReadFeeds(document, "pendingReads", [&](size_t tab, const char* source, const json& entries) {
+            auto& feed = m_tabs[tab].feeds[source];
+            for (auto item = entries.begin(); item != entries.end(); ++item) {
+                if (!incident_reads::ValidKey(item.key()))
+                    continue;
+                auto key = Utf8ToWide(item.key());
+                feed.known[key] = ReadStatus::Read;
+                feed.pendingReads.insert(std::move(key));
+            }
+        });
+    }
+    for (auto& tab : m_tabs)
+        UpdateUnreadKeys(tab);
+}
+
+json AllIncidentsOverlay::ReadStateDocument(bool forSync) const
+{
+    json result{ { "tabs", json::object() } };
+    for (size_t i = 0; i < TabCount; ++i) {
+        for (const auto& [source, feed] : m_tabs[i].feeds) {
+            json entries = json::object();
+            for (const auto& key : feed.currentKeys) {
+                auto id = WideToUtf8(key);
+                if (!forSync || incident_reads::ValidKey(id))
+                    entries[std::move(id)] = static_cast<int>(feed.known.at(key));
+            }
+            if (!feed.pendingReads.empty()) {
+                auto& reads = forSync ? entries : result["pendingReads"][kTabKeys[i]][source];
+                for (const auto& key : feed.pendingReads)
+                    reads[WideToUtf8(key)] = static_cast<int>(ReadStatus::Read);
+            }
+            // An empty, successful feed is also a baseline: the next incident is new.
+            result["tabs"][kTabKeys[i]][source] = std::move(entries);
+        }
+    }
+    return result;
+}
+
+bool AllIncidentsOverlay::MergeRemoteReadState(const json& document)
+{
+    bool changed = false;
+    VisitReadFeeds(document, "tabs", [&](size_t tab, const char* source, const json& entries) {
+        auto& state = m_tabs[tab];
+        auto [position, first] = state.feeds.try_emplace(source);
+        auto& feed = position->second;
+        bool feedChanged = first;
+        for (auto item = entries.begin(); item != entries.end(); ++item) {
+            const auto status = incident_reads::DecodeStatus(*item);
+            auto key = Utf8ToWide(item.key());
+            if (!status || key.empty())
+                continue;
+            auto [known, inserted] = feed.known.try_emplace(key, *status);
+            if (!inserted && known->second < *status) {
+                known->second = *status;
+                feedChanged |= feed.currentKeys.contains(key);
+            }
+            if (*status == ReadStatus::Read)
+                feedChanged |= feed.pendingReads.erase(key) != 0;
+        }
+        if (feedChanged)
+            UpdateUnreadKeys(state);
+        changed |= feedChanged;
+    });
+    return changed;
+}
+
+bool AllIncidentsOverlay::SetIncidentSnapshot(
+    AllIncidentsTab tab, const std::string& source, std::unordered_set<std::wstring> keys)
+{
+    const size_t index = static_cast<size_t>(tab);
+    if (index >= TabCount || source.empty())
+        return false;
+
+    auto& state = m_tabs[index];
+    auto [it, firstSnapshot] = state.feeds.try_emplace(source);
+    auto& feed = it->second;
+    keys.erase(L"");
+    if (!firstSnapshot && keys == feed.currentKeys)
+        return false;
+    for (const auto& key : keys)
+        feed.known.try_emplace(key, firstSnapshot ? ReadStatus::Baseline : ReadStatus::Unread);
+    feed.currentKeys = std::move(keys);
+    UpdateUnreadKeys(state);
+    return true;
+}
+
+void AllIncidentsOverlay::UpdateUnreadKeys(TabState& state)
+{
+    state.unreadKeys.clear();
+    for (const auto& [source, feed] : state.feeds) {
+        for (const auto& key : feed.currentKeys) {
+            if (feed.known.at(key) == ReadStatus::Unread)
+                state.unreadKeys.insert(key);
+        }
+    }
+    UpdateVisibleUnread(state);
+}
+
+void AllIncidentsOverlay::UpdateVisibleUnread(TabState& state)
+{
+    if (state.unreadKeys.empty()) {
+        state.visibleUnread = 0;
+        return;
+    }
+
+    std::unordered_set<std::wstring_view> visible;
+    for (const auto& row : state.rows) {
+        const auto& key = row.UnreadKey();
+        if (state.unreadKeys.contains(key))
+            visible.insert(key);
+    }
+    state.visibleUnread = visible.size();
+}
+
+size_t AllIncidentsOverlay::UnreadCount() const
+{
+    size_t total = 0;
+    for (const auto& tab : m_tabs)
+        total += tab.visibleUnread;
+    return total;
+}
+
+float AllIncidentsOverlay::CollapsedWidth() const
+{
+    const size_t unread = UnreadCount();
+    if (unread == 0)
+        return kCollapsedWidth;
+
+    float width = kCollapsedWidth + 22.0f;
+    for (size_t digits = unread; digits > 0; digits /= 10)
+        width += 10.0f;
+    return width;
+}
+
 void AllIncidentsOverlay::SetRows(AllIncidentsTab tab, std::vector<AllIncidentsRow> rows)
 {
     const size_t index = static_cast<size_t>(tab);
@@ -61,8 +228,22 @@ void AllIncidentsOverlay::SetRows(AllIncidentsTab tab, std::vector<AllIncidentsR
     if (state.selected == NoRow)
         state.detailsScroll = 0.0f;
     state.rows = std::move(rows);
+    UpdateVisibleUnread(state);
     if (index == m_tab)
         m_detailsWidth = -1.0f;
+}
+
+bool AllIncidentsOverlay::ClearSelections()
+{
+    bool changed = false;
+    for (auto& tab : m_tabs) {
+        changed |= tab.selected != NoRow;
+        tab.selected = NoRow;
+        tab.detailsScroll = 0.0f;
+    }
+    if (changed)
+        m_detailsWidth = -1.0f;
+    return changed;
 }
 
 void AllIncidentsOverlay::SetPosition(float x, float y)
@@ -90,7 +271,7 @@ AllIncidentsOverlay::Layout AllIncidentsOverlay::Arrange(int width, int height, 
     layout.expanded = layout.canExpand && !m_collapsed;
 
     // Reserve a strip of map even at the smallest sizes that can show the panel.
-    const float panelW = layout.expanded ? expandedWidth : 182.0f;
+    const float panelW = layout.expanded ? expandedWidth : std::min(CollapsedWidth(), width - 2.0f * kMargin);
     const float panelH = layout.expanded ? expandedHeight : kHeaderHeight;
     const float right = std::clamp(width - kMargin + m_x, kMargin + panelW, width - kMargin);
     const float top = std::clamp(PreferredTop(height) + m_y, kMargin, height - kMargin - panelH);
@@ -163,8 +344,21 @@ AllIncidentsOverlay::RowTarget AllIncidentsOverlay::HitTestRow(int width, int he
     const auto row = RowAtPoint(Arrange(width, height), x, y);
     if (row == NoRow)
         return {};
-    const auto& item = ActiveTab().rows[row];
-    return { static_cast<AllIncidentsTab>(m_tab), item.id, item.excluded };
+    const auto& state = ActiveTab();
+    const auto& item = state.rows[row];
+    const auto& key = item.UnreadKey();
+    return { static_cast<AllIncidentsTab>(m_tab), item.id, item.excluded,
+        state.unreadKeys.contains(key) ? key : std::wstring{} };
+}
+
+AllIncidentsOverlay::Request AllIncidentsOverlay::MarkUnreadAsRead(AllIncidentsTab tab, const std::wstring& key)
+{
+    const size_t index = static_cast<size_t>(tab);
+    // A sync or feed refresh may have already cleared the unread state
+    // while the menu was open. Never apply the action to a different row.
+    if (index >= TabCount || !m_tabs[index].unreadKeys.contains(key))
+        return {};
+    return { Action::Redraw, tab, {}, MarkRead(m_tabs[index], key) };
 }
 
 float AllIncidentsOverlay::ScrollRange::Maximum() const
@@ -210,11 +404,31 @@ bool AllIncidentsOverlay::MoveScrollbar(const ScrollRange& range, float y, float
     return true;
 }
 
+bool AllIncidentsOverlay::MarkRead(TabState& state, const std::wstring& key)
+{
+    bool readStateChanged = state.unreadKeys.erase(key) != 0;
+    if (readStateChanged)
+        UpdateVisibleUnread(state);
+    for (auto& [source, feed] : state.feeds) {
+        const auto entry = feed.known.find(key);
+        if (entry != feed.known.end() && entry->second != ReadStatus::Read) {
+            entry->second = ReadStatus::Read;
+            if (m_syncReadState && incident_reads::ValidKey(WideToUtf8(key)))
+                feed.pendingReads.insert(key);
+            readStateChanged = true;
+        }
+    }
+    return readStateChanged;
+}
+
 AllIncidentsOverlay::Request AllIncidentsOverlay::SelectRow(size_t row, const Layout& layout)
 {
     auto& state = ActiveTab();
     if (row >= state.rows.size())
         return {};
+
+    const auto& item = state.rows[row];
+    const bool readStateChanged = MarkRead(state, item.UnreadKey());
     if (state.selected != row) {
         state.selected = row;
         state.detailsScroll = 0.0f;
@@ -228,7 +442,7 @@ AllIncidentsOverlay::Request AllIncidentsOverlay::SelectRow(size_t row, const La
         state.listScroll = top;
     else if (top + kRowPitch - kRowGap > state.listScroll + visible)
         state.listScroll = top + kRowPitch - kRowGap - visible;
-    return { Action::Select, static_cast<AllIncidentsTab>(m_tab), state.rows[row].id };
+    return { Action::Select, static_cast<AllIncidentsTab>(m_tab), item.id, readStateChanged };
 }
 
 AllIncidentsOverlay::Request AllIncidentsOverlay::PointerDown(
@@ -384,9 +598,19 @@ void AllIncidentsOverlay::Draw(int width, int height, POINT hover, bool pressed,
         b.pressed = hovered && pressed;
         ui.DrawButton(b);
     };
+    const auto unreadDot = [&](float x, float y) {
+        if (auto* brush = ui.AccentBrush())
+            target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), 3.0f, 3.0f), brush);
+    };
 
     ui.DrawGlassPanel(layout.panel, layout.expanded ? 12.0f : 10.0f);
-    ui.DrawLabel(L"All Incidents", ui.TitleFormat(), layout.title);
+    std::wstring title = L"All Incidents";
+    const size_t unread = layout.expanded ? 0 : UnreadCount();
+    if (unread > 0)
+        title += L" (" + std::to_wstring(unread) + L")";
+    auto* titleFormat = unread > 0 && Width(layout.panel) < CollapsedWidth()
+        ? ui.ControlFormat() : ui.TitleFormat();
+    ui.DrawLabel(title, titleFormat, layout.title);
     button(L"X", layout.close);
     button(layout.expanded ? L">" : L"<", layout.toggle, layout.canExpand);
     if (!layout.expanded)
@@ -399,6 +623,8 @@ void AllIncidentsOverlay::Draw(int width, int height, POINT hover, bool pressed,
         const auto& tab = layout.tabs[i];
         ui.DrawTab(std::wstring(kTabLabels[i]) + L"\n" + std::to_wstring(m_tabs[i].rows.size()),
             tab, i == m_tab, Contains(tab, hover.x, hover.y));
+        if (m_tabs[i].visibleUnread > 0)
+            unreadDot(tab.right - 10.0f, tab.bottom - 10.5f);
 
         if (i + 1 < TabCount && layout.tabs[i + 1].bottom == tab.bottom)
             continue;
@@ -433,9 +659,12 @@ void AllIncidentsOverlay::Draw(int width, int height, POINT hover, bool pressed,
             row.hot = i == state.selected || (hoverInList && Contains(rowRect, hover.x, hover.y));
             ui.DrawButton(row);
             const auto& item = state.rows[i];
+            const float textLeft = rowRect.left + 16.0f;
+            if (state.visibleUnread > 0 && state.unreadKeys.contains(item.UnreadKey()))
+                unreadDot(rowRect.left + 8.0f, y + 13.0f);
             ui.DrawLabel(item.title, ui.BodyFormat(),
-                D2D1::RectF(rowRect.left + 9.0f, y + 4.0f, rowRect.right - 8.0f, y + 22.0f));
-            auto subtitleRect = D2D1::RectF(rowRect.left + 9.0f, y + 23.0f, rowRect.right - 8.0f, y + 40.0f);
+                D2D1::RectF(textLeft, y + 4.0f, rowRect.right - 8.0f, y + 22.0f));
+            auto subtitleRect = D2D1::RectF(textLeft, y + 23.0f, rowRect.right - 8.0f, y + 40.0f);
             if (!item.roadSeverity.empty()) {
                 // The row already has the canonical severity label from the feed.
                 ID2D1Brush* brush = severityBrushes.unknown;

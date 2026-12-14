@@ -735,9 +735,10 @@ bool HttpGetTextWithHeaders(const std::wstring& inputUrl, const std::wstring& ex
     return HttpJsonMethodText(L"GET", inputUrl, nullptr, extraHeaders, bodyOut, errorOut, 10000, statusOut);
 }
 
-bool HttpPostJsonTextWithHeaders(const std::wstring& inputUrl, const std::string& jsonBody, const std::wstring& extraHeaders, std::string& bodyOut, std::wstring& errorOut)
+bool HttpPostJsonTextWithHeaders(const std::wstring& inputUrl, const std::string& jsonBody, const std::wstring& extraHeaders,
+    std::string& bodyOut, std::wstring& errorOut, DWORD timeoutMs)
 {
-    return HttpJsonMethodText(L"POST", inputUrl, &jsonBody, extraHeaders, bodyOut, errorOut);
+    return HttpJsonMethodText(L"POST", inputUrl, &jsonBody, extraHeaders, bodyOut, errorOut, timeoutMs);
 }
 
 bool HttpPutJsonTextWithHeaders(const std::wstring& inputUrl, const std::string& jsonBody, const std::wstring& extraHeaders, std::string& bodyOut, std::wstring& errorOut)

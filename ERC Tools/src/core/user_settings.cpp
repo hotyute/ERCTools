@@ -257,6 +257,37 @@ bool LocalUserSettings::Save(const json& document) const
     }
 }
 
+std::filesystem::path LocalUserSettings::IncidentReadStatePath() const
+{
+    if (m_path.empty())
+        return {};
+    // Use the same account identity, but keep frequent feed writes separate
+    // from preferences and the Remote Settings workflow.
+    return m_path.parent_path() / L"incident-read" / m_path.filename();
+}
+
+json LocalUserSettings::LoadIncidentReadState() const
+{
+    try {
+        const auto path = IncidentReadStatePath();
+        if (!path.empty())
+            return ReadDocument(path);
+    }
+    catch (...) {
+    }
+    return json::object();
+}
+
+bool LocalUserSettings::SaveIncidentReadState(const json& document) const
+{
+    try {
+        return WriteDocument(IncidentReadStatePath(), document);
+    }
+    catch (...) {
+        return false;
+    }
+}
+
 json SharedOperationalSettings(const json& values)
 {
     constexpr const char* keys[]{
