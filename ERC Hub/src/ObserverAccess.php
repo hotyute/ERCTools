@@ -287,7 +287,7 @@ final class ObserverAccess
         if ($method === 'POST') {
             $routes = [
                 'rota' => '#^/api/rota/(?:entry|cell|cells/batch|entries/batch|day|day-note|day-note-rows(?:/shared-height|/\d+/remove)?|staff(?:/temporary|/reorder|/\d+(?:/(?:vacate|fill|position-change/cancel))?)?|shift-types(?:/\d+(?:/archive)?)?|month)$#D',
-                'notices' => '#^/api/notices(?:/(?:composing|read|preferences|\d+(?:/(?:read|favourite|archive|replies(?:/\d+)?))?))?$#D',
+                'notices' => '#^/api/notices(?:/(?:composing|read|preferences|\d+(?:/(?:read|favourite|archive|replies(?:/\d+(?:/like)?)?))?))?$#D',
                 'training' => '#^/api/training/\d+/read$#D',
                 'tests' => '#^/api/tests/(?:assignments/\d+/start|attempts/\d+/(?:answer|event|submit))$#D',
                 'templates' => '#^/api/templates(?:/(?:reorder|categories(?:/(?:reorder|\d+(?:/colour)?))?|\d+(?:/(?:archive|duplicate|favourite|use|versions/\d+/restore))?))?$#D',

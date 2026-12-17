@@ -35,7 +35,7 @@ class AllIncidentsOverlay
 public:
     static constexpr size_t TabCount = static_cast<size_t>(AllIncidentsTab::Count);
 
-    enum class Action { None, Redraw, Close, Refresh, Select };
+    enum class Action { None, Redraw, LayoutChanged, Close, Refresh, Select };
     struct Request
     {
         Action action = Action::None;
@@ -60,9 +60,18 @@ public:
         ID2D1Brush* unknown;
     };
 
-    void Show();
+    struct LayoutState
+    {
+        bool visible = false;
+        bool collapsed = false;
+        AllIncidentsTab tab = AllIncidentsTab::Roads;
+    };
+
+    bool Show(); // True if the displayed layout changed.
     void Hide();
     bool Visible() const { return m_visible; }
+    LayoutState SavedLayout() const;
+    void RestoreLayout(const LayoutState& state);
     void RestoreReadState(const json& document, bool syncEnabled);
     json ReadStateDocument(bool forSync = false) const;
     bool MergeRemoteReadState(const json& document);

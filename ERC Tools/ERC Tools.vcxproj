@@ -42,6 +42,7 @@
     <ClCompile Include="src\core\user_settings.cpp" />
     <ClCompile Include="src\data\parsers\weather_data.cpp" />
     <ClCompile Include="src\data\weather\weather_intensity.cpp" />
+    <ClCompile Include="src\data\weather\weather_radar.cpp" />
     <ClCompile Include="src\ui\windows\win32_ui_helpers.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -73,6 +74,7 @@
     <ClInclude Include="include\core\user_settings.h" />
     <ClInclude Include="include\data\parsers\weather_data.h" />
     <ClInclude Include="include\data\weather\weather_intensity.h" />
+    <ClInclude Include="include\data\weather\weather_radar.h" />
     <ClInclude Include="include\ui\windows\win32_ui_helpers.h" />
   </ItemGroup>
   <ItemGroup>

@@ -498,6 +498,39 @@ try{
   assert.ok(!(monthEndBadges['2027-03-01'] ?? []).some(event => event.title === 'Review on the 31st'));
   await missingContext.close();
 
+  const singleContext = await browser.newContext({viewport: {width: 390, height: 850}, extraHTTPHeaders: {'X-Test-User': '1'}});
+  const singlePage = await singleContext.newPage();
+  singlePage.on('pageerror', error => errors.push(error.message));
+  const createdSeries = await (await singleContext.request.post(url + '/api/event-calendar', { data: {
+    title: 'Weekly occurrence check', start_date: '2027-04-07', end_date: '2027-04-07',
+    repeat_rule: 'weekly', repeat_until: '2027-04-21',
+  }})).json();
+  assert.equal(createdSeries.ok, true, createdSeries.error);
+  await singlePage.goto(url + '/tools/event-calendar?date=2027-04-14&view=month');
+  const singleCard = singlePage.locator(`[data-event-day-list] [data-event-open="${createdSeries.event.id}"]`);
+  await singleCard.click();
+  const singleDetail = singlePage.locator('[data-event-detail]');
+  const scope = singleDetail.getByLabel('Apply changes to');
+  await scope.selectOption('occurrence');
+  await singleDetail.locator('[data-event-action="edit"]').click();
+  const singleEditor = singlePage.locator('[data-event-editor]');
+  assert.equal(await singleEditor.locator('[name=start_date]').inputValue(), '2027-04-14');
+  assert.equal(await singleEditor.locator('[data-repeat-schedule]').isVisible(), false);
+  await singleEditor.locator('[name=title]').fill('Edited weekly check');
+  await singleEditor.locator('[data-event-save]').click();
+  await singleEditor.waitFor({state: 'hidden'});
+  await singleCard.filter({hasText: 'Edited weekly check'}).click();
+  await scope.waitFor();
+  assert.equal(await scope.inputValue(), 'occurrence');
+  await singleDetail.locator('[data-event-action="delete"]').click();
+  await singlePage.getByRole('button', {name: 'Delete occurrence', exact: true}).click();
+  await singleDetail.waitFor({state: 'hidden'});
+  await singleCard.waitFor({state: 'detached'});
+  const afterDelete = (await (await singleContext.request.get(url + '/api/event-calendar?from=2027-04-01&to=2027-04-30')).json()).data.events;
+  assert.deepEqual(afterDelete.filter(event => event.id === createdSeries.event.id)
+    .map(event => [event.occurrence_start, event.title]), [['2027-04-07', 'Weekly occurrence check'], ['2027-04-21', 'Weekly occurrence check']]);
+  await singleContext.close();
+
   const observerContext=await browser.newContext({viewport:{width:390,height:850},extraHTTPHeaders:{'X-Test-User':'3'}});const observer=await observerContext.newPage();await observer.goto(url+'/tools/event-calendar');
   await observer.locator('.event-month-grid').waitFor();assert.equal(await observer.locator('[data-event-new]').count(),0);assert.equal(await observer.locator('[data-event-editor]').count(),0);
   const observerDenied=await observerContext.request.post(url+'/api/event-calendar',{data:{title:'Observer write'}});assert.equal(observerDenied.status(),422);await observerContext.close();

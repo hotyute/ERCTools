@@ -3,7 +3,7 @@ require_once dirname(__DIR__) . '/src/HubIcon.php';
 require __DIR__ . '/_text-colour-palette-template.php';
 require_once dirname(__DIR__) . '/src/RotaTextSizes.php';
 $rotaTextSizeLimits = ERCHub\RotaTextSizes::normalise($rotaTextSizeLimits ?? []);
-$pageScripts = ['rota-personal-colours.js', 'event-calendar-shared.js', 'rota.js'];
+$pageScripts = ['rota-personal-colours.js', 'event-calendar-shared.js', 'repeat-schedule.js', 'rota.js'];
 if (!empty($canViewRotaStats)) {
     $pageScripts[] = 'rota-stats.js';
     $pageStyles[] = 'rota-stats.css';
@@ -257,6 +257,7 @@ $rotaScheduleTitle = $rotaScheduleDate && $rotaScheduleDate->format('Y-m') === $
       <header class="dialog-head"><div><span class="dialog-kicker" data-day-note-kicker>DAY SETTINGS</span><h2 id="day-note-title" data-day-note-title>Day settings</h2><p data-day-note-description>Mark a Bank Holiday, colour the date, and add information for the whole team.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></header>
       <div class="dialog-body day-settings-body">
         <input type="hidden" name="date"><input type="hidden" name="row_id" value="">
+        <?php require __DIR__ . '/_repeat-scope.php'; ?>
         <label class="switch-card bank-holiday-switch"><input name="bank_holiday" type="checkbox"><span class="switch-control"></span><span><strong>England Bank Holiday</strong><small>Marks this date for everyone on the rota</small></span></label>
         <label class="stacked-field" data-bank-holiday-title-wrap hidden><span>Holiday name</span><input name="bank_holiday_title" type="text" maxlength="160" placeholder="For example: Spring bank holiday" autocomplete="off"></label>
         <section class="day-colour-setting" data-day-colour-setting>
@@ -273,6 +274,7 @@ $rotaScheduleTitle = $rotaScheduleDate && $rotaScheduleDate->format('Y-m') === $
           <button class="button ghost small" type="button" data-day-note-single>One day</button>
           <small class="day-note-range-summary" data-day-note-range-summary>Single-day entry</small>
         </section>
+        <?php $repeatScheduleContext = 'rota'; require __DIR__ . '/_repeat-schedule.php'; ?>
         <fieldset class="text-format-panel" data-text-format-scope="day">
           <legend>Daily note formatting</legend>
           <div class="text-format-controls">

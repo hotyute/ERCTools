@@ -10,7 +10,10 @@
     if (/^#[0-9a-f]{6}$/i.test(event.text_color || '')) node.style.setProperty('--event-ink', event.text_color);
     return node;
   };
-  const eventUrl = (event, date = event.occurrence_start || event.start_date) => hub.url(`/tools/event-calendar?date=${encodeURIComponent(date)}&event=${Number(event.id)}`);
+  const eventUrl = (event, date = event.occurrence_start || event.start_date) => {
+    const occurrence = event.occurrence_date ? `&occurrence_date=${encodeURIComponent(event.occurrence_date)}` : '';
+    return hub.url(`/tools/event-calendar?date=${encodeURIComponent(date)}&event=${Number(event.id)}${occurrence}`);
+  };
   function styleText(node, event, scope = 'title', options = {}) {
     if (event.text_format?.[scope]) hub.textFormatting.apply(node, event.text_format[scope], { boldWeight:'700',normalWeight:'400',...options });
     if (node && scope === 'title' && event.status === 'cancelled') node.style.textDecorationLine = event.text_format?.title?.is_underline ? 'underline line-through' : 'line-through';

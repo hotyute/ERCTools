@@ -59,6 +59,7 @@ try {
         hub_db()->query('SELECT notice_id FROM hub_notice_required_readers LIMIT 0');
         hub_db()->query('SELECT notice_id, legacy_author_id, legacy_source_key FROM hub_notice_replies LIMIT 0');
         hub_db()->query('SELECT reply_id, user_id, seen_at FROM hub_notice_reply_reads LIMIT 0');
+        hub_db()->query('SELECT reply_id, user_id FROM hub_notice_reply_likes LIMIT 0');
         hub_db()->query('SELECT id, config_json FROM hub_notice_taxonomy LIMIT 0');
         hub_db()->query('SELECT id, notice_id, expires_at FROM hub_notice_attachments LIMIT 0');
         hub_db()->query('SELECT image_url, favicon_url, frame_blocked FROM hub_notice_link_previews LIMIT 0');
@@ -137,6 +138,8 @@ try {
         hub_db()->query('SELECT text_size_px FROM rota_entries LIMIT 0');
         hub_db()->query('SELECT staff_id, shift_date, user_id FROM hub_rota_sick_leave LIMIT 0');
         hub_db()->query('SELECT note_ends_on, background_color, note_text_color, note_font_size_px, note_bold, note_italic, note_underline, note_align FROM rota_day_notes LIMIT 0');
+        hub_db()->query('SELECT shift_date, repeat_until FROM rota_day_note_repeats LIMIT 0');
+        hub_db()->query('SELECT scope_key, occurrence_date FROM hub_repeat_exceptions LIMIT 0');
         hub_db()->query('SELECT content, text_color, font_size_px, is_bold, is_italic, is_underline, text_align FROM rota_cell_notes LIMIT 0');
         hub_db()->query('SELECT id, content, created_by_user_id, updated_by_user_id FROM rota_private_notes LIMIT 0');
         hub_db()->query('SELECT note_id, user_id, last_read_reply_id FROM rota_private_note_reads LIMIT 0');
@@ -625,6 +628,11 @@ try {
                 $payload = hub_json_input();
                 hub_json(['ok' => true, 'data' => $lab->addReply((int) $matches[1], (string) ($payload['reply'] ?? ''))], 201);
             }
+            if ($method === 'POST' && preg_match('#^/api/admin/playground/notices/([1-9]\d*)/replies/([1-9]\d*)/like$#D', $path, $matches)) {
+                $liked = hub_json_input()['liked'] ?? null;
+                if (!is_bool($liked)) throw new InvalidArgumentException('Choose whether to like this reply.');
+                hub_json(['ok' => true, 'data' => $lab->setReplyLike((int) $matches[1], (int) $matches[2], $liked)]);
+            }
             if (preg_match('#^/api/admin/playground/notices/(\d+)/replies/(\d+)$#', $path, $matches) && $method === 'POST') {
                 $payload = hub_json_input();
                 hub_json(['ok' => true, 'data' => $lab->editReply((int) $matches[1], (int) $matches[2],
@@ -847,7 +855,7 @@ try {
             hub_json(['ok' => true, 'event' => hub_event_calendar()->save(null, hub_json_input(), $user)], 201);
         }
         if (preg_match('#^/api/event-calendar/(\d+)$#D', $path, $calendarMatch)) {
-            if ($method === 'GET') hub_json(['ok' => true, 'event' => hub_event_calendar()->detail((int) $calendarMatch[1], $user)]);
+            if ($method === 'GET') hub_json(['ok' => true, 'event' => hub_event_calendar()->detail((int) $calendarMatch[1], $user, $_GET['occurrence_date'] ?? null)]);
             if ($method === 'POST') hub_json(['ok' => true, 'event' => hub_event_calendar()->save((int) $calendarMatch[1], hub_json_input(), $user)]);
         }
         if (preg_match('#^/api/event-calendar/(\d+)/(delete|restore|rota)$#D', $path, $calendarMatch) && $method === 'POST') {
@@ -1589,6 +1597,11 @@ try {
             );
             if ($updated > 0) hub_live_updates()->touch('notices');
             hub_json(['ok' => true, 'updated' => $updated]);
+        }
+        if ($method === 'POST' && preg_match('#^/api/notices/([1-9]\d*)/replies/([1-9]\d*)/like$#D', $path, $matches)) {
+            $liked = hub_json_input()['liked'] ?? null;
+            if (!is_bool($liked)) throw new InvalidArgumentException('Choose whether to like this reply.');
+            hub_json(['ok' => true, 'data' => hub_notices()->setReplyLike((int) $matches[1], (int) $matches[2], $liked, $user)]);
         }
         if (preg_match('#^/api/notices/(\d+)/replies/(\d+)$#', $path, $matches) && $method === 'POST') {
             $payload = hub_json_input();
@@ -3441,7 +3454,7 @@ try {
         hub_render('event-calendar', $common + [
             'pageTitle' => 'Event Calendar', 'activePage' => 'tools-event-calendar', 'calendarData' => $calendarData,
             'liveRevision' => hub_live_updates()->revision('event-calendar'),
-            'pageStyles' => ['event-calendar.css'], 'pageScripts' => ['live-module.js', 'event-calendar-shared.js', 'event-calendar.js'],
+            'pageStyles' => ['event-calendar.css'], 'pageScripts' => ['live-module.js', 'event-calendar-shared.js', 'repeat-schedule.js', 'event-calendar.js'],
         ]);
     }
     if ($path === '/sentryp') {

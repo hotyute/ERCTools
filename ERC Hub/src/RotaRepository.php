@@ -16,6 +16,7 @@ use Throwable;
 require_once __DIR__ . '/RotaTextSizes.php';
 require_once __DIR__ . '/PortalSettingsRepository.php';
 require_once __DIR__ . '/RotaShiftSwapRepository.php';
+require_once __DIR__ . '/RotaDayNoteSchedules.php';
 
 final class RotaRepository
 {
@@ -29,6 +30,8 @@ final class RotaRepository
     private readonly array $textSizeLimits;
     private readonly int $customTextMinimumPx;
     private readonly RotaShiftSwapRepository $shiftSwaps;
+    private readonly RepeatSchedule $repeatSchedule;
+    private readonly RotaDayNoteSchedules $dayNoteSchedules;
 
     public function __construct(
         private readonly PDO $db,
@@ -48,6 +51,8 @@ final class RotaRepository
         $this->textSizeLimits = RotaTextSizes::normalise($textSizeLimits);
         $this->customTextMinimumPx = RotaTextSizes::normaliseFittedMinimum($customTextMinimumPx);
         $this->shiftSwaps = new RotaShiftSwapRepository($db, $temporaryStaffEnabled);
+        $this->repeatSchedule = new RepeatSchedule($this->timezone);
+        $this->dayNoteSchedules = new RotaDayNoteSchedules($db, $this->repeatSchedule);
     }
 
     public function month(string $month, ?array $viewer = null): array
@@ -261,6 +266,8 @@ final class RotaRepository
                 $noteRows[$rowId]['notes'][$note['shift_date']] = $this->normaliseDayNote($note);
             }
         }
+        $repeatSources = $this->dayNoteSchedules->project($notes, $noteRows, $calendarStart, $calendarEnd->modify('-1 day'),
+            $start, $this->normaliseDayNote(...));
 
         $cellNoteStatement = $this->db->prepare(
             'SELECT rcn.id, rcn.staff_id, DATE_FORMAT(rcn.shift_date, "%Y-%m-%d") AS shift_date,
@@ -424,6 +431,7 @@ final class RotaRepository
             'cell_notes' => $cellNotes,
             'private_notes' => $privateNotes,
             'day_notes' => $notes,
+            'day_note_repeat_sources' => $repeatSources,
             'calendar_events' => $this->eventCalendar && $viewer ? $this->eventCalendar->rotaDays($viewer, $calendarStart->format('Y-m-d'), $calendarEnd->modify('-1 day')->format('Y-m-d')) : [],
             'can_view_event_calendar' => $this->eventCalendar !== null && $viewer !== null && EventCalendarRepository::canView($viewer),
             'can_view_stripped_event_calendar' => $viewer !== null && $this->eventCalendar?->canViewStripped($viewer) === true,
@@ -1454,7 +1462,13 @@ final class RotaRepository
 
     private function lockDayNoteHeightRow(string $monthStart, int $rowId): string
     {
-        if ($rowId > 0) return $this->dayNoteRow($rowId, $monthStart, true)['display_name'];
+        if ($rowId > 0) {
+            $row = $this->dayNoteRow($rowId, lock: true);
+            if ($row['month_start'] !== $monthStart && !$this->dayNoteSchedules->rowAppearsInMonth($rowId, $this->repeatSchedule->date($monthStart))) {
+                throw new InvalidArgumentException('Keep additional day details within the row’s month.');
+            }
+            return $row['display_name'];
+        }
         $lock = $this->db->prepare('SELECT month_start FROM rota_months WHERE month_start = ? FOR UPDATE');
         $lock->execute([$monthStart]);
         $lock->closeCursor();
@@ -1524,6 +1538,7 @@ final class RotaRepository
         try {
             $row = $this->dayNoteRow($rowId, lock: true);
             $this->clearPersonalNoteRowHeights(substr((string) $row['month_start'], 0, 7), $rowId);
+            $this->dayNoteSchedules->removeRow($rowId);
             $this->db->prepare('DELETE FROM rota_supplementary_day_notes WHERE row_id = ?')->execute([$rowId]);
             $this->db->prepare('DELETE FROM rota_day_note_rows WHERE id = ?')->execute([$rowId]);
             $this->audit('day_note_row_removed', null, (string) $row['month_start'], $row['display_name'] . ' removed', $actor);
@@ -1548,41 +1563,29 @@ final class RotaRepository
             if ($rowId === false) throw new InvalidArgumentException('Choose a valid additional day-details row.');
             $this->dayNoteRow($rowId, $date);
         }
+        if (array_key_exists('occurrence_date', $payload)) {
+            return $this->saveDayNoteOccurrence($date, $rowId, $payload, $actor);
+        }
         $notesTable = $rowId === null ? 'rota_day_notes' : 'rota_supplementary_day_notes';
         $rowWhere = $rowId === null ? '' : ' AND row_id = ?';
         $rowParams = $rowId === null ? [] : [$rowId];
-        $note = trim((string) ($payload['note'] ?? ''));
-        $note = $note === '' ? '' : mb_substr($note, 0, 1000);
-        $noteEndDate = null;
-        if ($note !== '') {
-            $noteEndDate = $this->normaliseDate((string) ($payload['note_ends_on'] ?? $date));
-            if ($noteEndDate === null) {
-                throw new InvalidArgumentException('Choose a valid end date for the Day Details block.');
+        $fields = $this->dayNoteContent($payload, $date, $rowId);
+        $note = $fields['note'];
+        $noteEndDate = $fields['note_ends_on'];
+        $backgroundColor = $fields['background_color'];
+        $requestedSchedule = null;
+        if (array_key_exists('repeat_schedule', $payload)) {
+            if (!is_array($payload['repeat_schedule'])) throw new InvalidArgumentException('Choose a valid repeat schedule.');
+            // A one-off accepts the same date range as before.
+            if (($payload['repeat_schedule']['repeat_rule'] ?? 'none') === 'none') {
+                $requestedSchedule = ['repeat_rule' => 'none'];
+            } else {
+                $requestedSchedule = $this->repeatSchedule->validate($payload['repeat_schedule'], $this->repeatSchedule->date($date),
+                    $this->repeatSchedule->date($noteEndDate ?? $date));
+                if ($requestedSchedule['repeat_rule'] !== 'none' && $note === '' && $backgroundColor === null) {
+                    throw new InvalidArgumentException('Enter a note or choose a colour to repeat.');
+                }
             }
-            if ($noteEndDate < $date) {
-                throw new InvalidArgumentException('The Day Details block cannot end before it starts.');
-            }
-            if (substr($noteEndDate, 0, 7) !== substr($date, 0, 7)) {
-                throw new InvalidArgumentException('Keep a Day Details block within one calendar month.');
-            }
-        }
-        $backgroundColor = trim((string) ($payload['background_color'] ?? ''));
-        $backgroundColor = $backgroundColor === '' ? null : $this->normaliseColour($backgroundColor, 'day');
-        $noteTextColorValue = trim((string) ($payload['note_text_color'] ?? ''));
-        $noteTextColor = $note === '' || $noteTextColorValue === ''
-            ? null
-            : $this->normaliseColour($noteTextColorValue, 'note text');
-        $noteFontSizeValue = $payload['note_font_size_px'] ?? null;
-        $noteFontSize = $note === '' ? null : $this->validateTextSize($noteFontSizeValue, 'day', null, $date, $rowId);
-        $noteBold = $note !== '' && filter_var($payload['note_bold'] ?? false, FILTER_VALIDATE_BOOL) ? 1 : 0;
-        $noteItalic = $note !== '' && filter_var($payload['note_italic'] ?? false, FILTER_VALIDATE_BOOL) ? 1 : 0;
-        $noteUnderline = $note !== '' && filter_var($payload['note_underline'] ?? false, FILTER_VALIDATE_BOOL) ? 1 : 0;
-        $noteAlign = strtolower(trim((string) ($payload['note_align'] ?? 'center')));
-        if (!in_array($noteAlign, ['left', 'center', 'right'], true)) {
-            throw new InvalidArgumentException('Choose a valid daily-note alignment.');
-        }
-        if ($note === '') {
-            $noteAlign = 'center';
         }
         $holidayProvided = $rowId === null && array_key_exists('bank_holiday', $payload);
         $isBankHoliday = $rowId === null && filter_var($payload['bank_holiday'] ?? false, FILTER_VALIDATE_BOOL);
@@ -1605,8 +1608,14 @@ final class RotaRepository
         $this->db->beginTransaction();
         try {
             if ($rowId !== null) $this->dayNoteRow($rowId, $date, lock: true);
+            $previousSchedule = $this->dayNoteSchedules->locked($rowId ?? 0, $date);
+            if (array_key_exists('editing_repeat', $payload) && (bool) $payload['editing_repeat'] !== ($previousSchedule !== null)) {
+                throw new InvalidArgumentException('The repeat schedule changed while this popup was open. Reopen the day details to see the latest entry.');
+            }
+            $schedule = $requestedSchedule ?? $previousSchedule;
+            $repeating = ($schedule['repeat_rule'] ?? 'none') !== 'none' && ($note !== '' || $backgroundColor !== null);
             $absorbedDayNotes = [];
-            if ($note !== '') {
+            if ($note !== '' && !$repeating) {
                 $overlapStatement = $this->db->prepare(
                     "SELECT DATE_FORMAT(shift_date, '%Y-%m-%d') AS shift_date, note,
                             DATE_FORMAT(COALESCE(note_ends_on, shift_date), '%Y-%m-%d') AS note_ends_on,
@@ -1615,10 +1624,11 @@ final class RotaRepository
                      WHERE shift_date <> ? AND TRIM(note) <> ''
                        AND shift_date <= ? AND COALESCE(note_ends_on, shift_date) >= ?
                        $rowWhere
+                       AND NOT EXISTS (SELECT 1 FROM rota_day_note_repeats rs WHERE rs.row_id = ? AND rs.shift_date = $notesTable.shift_date)
                      ORDER BY shift_date
                      FOR UPDATE"
                 );
-                $overlapStatement->execute([$date, $noteEndDate, $date, ...$rowParams]);
+                $overlapStatement->execute([$date, $noteEndDate, $date, ...$rowParams, $rowId ?? 0]);
                 foreach ($overlapStatement->fetchAll() as $overlap) {
                     $containedMatchingNote = $overlap['shift_date'] > $date
                         && $overlap['note_ends_on'] <= $noteEndDate
@@ -1680,12 +1690,14 @@ final class RotaRepository
                          note_underline = VALUES(note_underline), note_align = VALUES(note_align),
                          updated_by_user_id = VALUES(updated_by_user_id)"
                 );
-                $statement->execute([
-                    $date, $note, $noteEndDate, $backgroundColor, $noteTextColor, $noteFontSize,
-                    $noteBold, $noteItalic, $noteUnderline, $noteAlign, $actor['id'], ...$rowParams,
-                ]);
+                $values = array_map(static fn (mixed $value): mixed => is_bool($value) ? (int) $value : $value, $fields);
+                $statement->execute([$date, ...array_values($values), $actor['id'], ...$rowParams]);
+            }
+            if ($repeating || $previousSchedule !== null) {
+                $this->dayNoteSchedules->save($rowId ?? 0, $date, $repeating ? $schedule : null);
             }
 
+            $holidayChanged = false;
             if ($holidayProvided) {
                 $previous = $this->db->prepare('SELECT 1 FROM rota_bank_holidays WHERE holiday_date = ? FOR UPDATE');
                 $previous->execute([$date]);
@@ -1701,7 +1713,8 @@ final class RotaRepository
                 } else {
                     $this->db->prepare('DELETE FROM rota_bank_holidays WHERE holiday_date = ?')->execute([$date]);
                 }
-                if ($wasBankHoliday !== $isBankHoliday) {
+                $holidayChanged = $wasBankHoliday !== $isBankHoliday;
+                if ($holidayChanged) {
                     $this->eventCalendar?->rotaBankHolidaysChanged($actor);
                 }
             }
@@ -1713,9 +1726,12 @@ final class RotaRepository
             if ($note !== '' && $noteEndDate !== $date) {
                 $summaryParts[] = sprintf('note block through %s', $noteEndDate);
             }
+            if ($repeating) $summaryParts[] = $schedule['repeat_rule'] . ' repeat through ' . $schedule['repeat_until'];
+            elseif ($previousSchedule !== null) $summaryParts[] = 'repeat schedule removed';
             $summary = ($rowId === null ? 'Day settings' : 'Additional day details, row ' . $rowId) . ' updated'
                 . ($summaryParts === [] ? '' : ': ' . implode(', ', $summaryParts));
-            $this->audit('day_settings_saved', null, $date, $summary, $actor);
+            $repeatChanged = $repeating || $previousSchedule !== null;
+            $this->audit($repeatChanged || $holidayChanged ? 'day_note_schedule_saved' : 'day_settings_saved', null, $date, $summary, $actor);
             $this->db->commit();
         } catch (Throwable $throwable) {
             if ($this->db->inTransaction()) {
@@ -1726,25 +1742,81 @@ final class RotaRepository
 
         return [
             'row_id' => $rowId,
+            'repeat_changed' => $repeatChanged,
             'day_note' => $note === '' && $backgroundColor === null
                 ? ['shift_date' => $date, 'note' => '', 'note_ends_on' => null, 'background_color' => null, 'deleted' => true]
-                : [
-                    'shift_date' => $date,
-                    'note' => $note,
-                    'note_ends_on' => $noteEndDate,
-                    'background_color' => $backgroundColor,
-                    'note_text_color' => $noteTextColor,
-                    'note_font_size_px' => $noteFontSize,
-                    'note_bold' => (bool) $noteBold,
-                    'note_italic' => (bool) $noteItalic,
-                    'note_underline' => (bool) $noteUnderline,
-                    'note_align' => $noteAlign,
-                ],
+                : ['shift_date' => $date] + $fields,
             'absorbed_day_notes' => $absorbedDayNotes,
             'bank_holiday' => $rowId !== null ? null : ($isBankHoliday
                 ? ['holiday_date' => $date, 'title' => $holidayTitle, 'source' => $holidaySource]
                 : ['holiday_date' => $date, 'deleted' => true]),
         ];
+    }
+
+    private function dayNoteContent(array $payload, string $date, ?int $rowId, bool $occurrence = false, ?int $priorSize = null): array
+    {
+        $note = mb_substr(trim((string) ($payload['note'] ?? '')), 0, 1000);
+        $end = null;
+        if ($note !== '') {
+            $end = $this->normaliseDate((string) ($payload['note_ends_on'] ?? $date));
+            if ($end === null) throw new InvalidArgumentException('Choose a valid end date for the Day Details block.');
+            if ($end < $date) throw new InvalidArgumentException('The Day Details block cannot end before it starts.');
+            if ($occurrence) {
+                if ($this->repeatSchedule->date($date)->diff($this->repeatSchedule->date($end))->days > 31) {
+                    throw new InvalidArgumentException('A repeating entry can last up to 31 days.');
+                }
+            } elseif (substr($end, 0, 7) !== substr($date, 0, 7)) {
+                throw new InvalidArgumentException('Keep a Day Details block within one calendar month.');
+            }
+        }
+        $background = trim((string) ($payload['background_color'] ?? ''));
+        $textColour = trim((string) ($payload['note_text_color'] ?? ''));
+        $size = $payload['note_font_size_px'] ?? null;
+        $align = strtolower(trim((string) ($payload['note_align'] ?? 'center')));
+        if (!in_array($align, ['left', 'center', 'right'], true)) throw new InvalidArgumentException('Choose a valid daily-note alignment.');
+
+        return [
+            'note' => $note,
+            'note_ends_on' => $end,
+            'background_color' => $background === '' ? null : $this->normaliseColour($background, 'day'),
+            'note_text_color' => $note === '' || $textColour === '' ? null : $this->normaliseColour($textColour, 'note text'),
+            'note_font_size_px' => $note === '' ? null : ($occurrence ? RotaTextSizes::validate($size, 'day', $this->textSizeLimits, $priorSize)
+                : $this->validateTextSize($size, 'day', null, $date, $rowId)),
+            'note_bold' => $note !== '' && filter_var($payload['note_bold'] ?? false, FILTER_VALIDATE_BOOL),
+            'note_italic' => $note !== '' && filter_var($payload['note_italic'] ?? false, FILTER_VALIDATE_BOOL),
+            'note_underline' => $note !== '' && filter_var($payload['note_underline'] ?? false, FILTER_VALIDATE_BOOL),
+            'note_align' => $note === '' ? 'center' : $align,
+        ];
+    }
+
+    private function saveDayNoteOccurrence(string $anchor, ?int $rowId, array $payload, array $actor): array
+    {
+        $this->db->beginTransaction();
+        try {
+            if ($rowId !== null) $this->dayNoteRow($rowId, $anchor, lock: true);
+            $schedule = $this->dayNoteSchedules->locked($rowId ?? 0, $anchor);
+            $occurrence = $schedule === null ? null : $this->dayNoteSchedules->selectedOccurrence($rowId ?? 0, $anchor, $schedule, $payload['occurrence_date']);
+            if ($occurrence === null || (isset($payload['occurrence_start']) && $occurrence[0]->format('Y-m-d') !== $payload['occurrence_start'])) {
+                throw new InvalidArgumentException('This occurrence has changed. Reopen the entry and choose it again.');
+            }
+            [$start, , $dates, $priorSize] = $occurrence;
+            $date = $start->format('Y-m-d');
+            $remove = ($payload['remove_occurrence'] ?? false) === true;
+            $fields = $remove ? null : $this->dayNoteContent($payload, $date, $rowId, true, $priorSize);
+            if ($fields !== null && $fields['note'] === '' && $fields['background_color'] === null) {
+                throw new InvalidArgumentException('Enter a note or choose a colour, or use Delete occurrence.');
+            }
+            $end = $fields['note_ends_on'] ?? $date;
+            $this->dayNoteSchedules->replaceOccurrence($rowId ?? 0, $anchor, $dates, $date, $end, $fields);
+            $this->audit('day_note_schedule_saved', null, $date, ($rowId ? 'Additional note' : 'Day Details')
+                . ($remove ? ' occurrence deleted' : ' occurrence updated'), $actor);
+            $this->db->commit();
+            return ['row_id' => $rowId, 'repeat_changed' => true,
+                'day_note' => ['shift_date' => $date, 'note_ends_on' => $end, 'deleted' => $remove] + ($fields ?? [])];
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
     }
 
     public function saveMonth(array $payload, array $actor): array
@@ -3857,9 +3929,10 @@ final class RotaRepository
     private function revisionForRange(DateTimeImmutable $start, DateTimeImmutable $end): int
     {
         $statement = $this->db->prepare(
-            'SELECT COALESCE(MAX(id), 0)
+            "SELECT COALESCE(MAX(id), 0)
              FROM rota_audit_log
-             WHERE shift_date IS NULL OR (shift_date >= ? AND shift_date < ?)'
+             WHERE shift_date IS NULL OR (shift_date >= ? AND shift_date < ?)
+                OR action IN ('day_note_schedule_saved', 'day_note_row_renamed', 'day_note_row_removed', 'day_note_row_resized')"
         );
         $statement->execute([$start->format('Y-m-d'), $end->format('Y-m-d')]);
         return (int) $statement->fetchColumn();

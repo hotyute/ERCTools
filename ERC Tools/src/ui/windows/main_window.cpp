@@ -21,6 +21,7 @@
 #include "core/user_settings.h"
 #include "data/parsers/weather_data.h"
 #include "data/weather/weather_intensity.h"
+#include "data/weather/weather_radar.h"
 
 #include <commdlg.h>
 #include <iomanip>
@@ -121,6 +122,8 @@ constexpr int IDM_SETTINGS_TEMPLATE = 2060;
 constexpr int IDM_SETTINGS_ALL_INCIDENTS = 2062;
 constexpr int IDM_SETTINGS_COLOUR_PROFILES = 2063;
 constexpr int IDM_VIEW_FULLSCREEN = 2064;
+constexpr int IDM_SHOW_WEATHER_RADAR = 2065;
+constexpr int IDM_WEATHER_RADAR_SOURCE = 2066;
 constexpr int IDC_SETTINGS_ALERT_FILTER = 2101;
 constexpr int IDC_SETTINGS_ALERT_ORDER = 2102;
 constexpr int IDC_SETTINGS_BOUNDARY_BTN = 2103;
@@ -3023,6 +3026,7 @@ private:
         m_map.SetIncidentOverlayVisible(m_showIncidents && m_showIncidentOverlayLabels);
         m_map.SetEarthquakeOverlayVisible(m_showEarthquakes && m_showEarthquakeOverlayLabels);
         m_map.SetWeatherSystemOverlayVisible(m_showWeatherSystems && m_showWeatherSystemOverlayLabels);
+        m_map.SetWeatherRadarVisible(m_showWeatherRadar);
         m_map.SetWeatherWarningOverlayVisible(m_showWeatherWarnings && m_showWeatherWarningOverlayLabels);
         m_map.SetWeatherWarningPolygonsVisible(m_showWeatherWarnings && m_showWeatherWarningPolygons);
         m_map.SetFloodOverlayVisible(m_showFloods && m_showFloodOverlayLabels);
@@ -3039,6 +3043,7 @@ private:
         m_map.SetRoadIncidentPanelFilter(GetWindowTextString(m_searchEdit),
             static_cast<int>(SendMessageW(m_severityCombo, CB_GETCURSEL, 0, 0)));
         m_map.SetOverlayPositions(m_mapOverlayPositions);
+        RefreshAllIncidentsRows();
         m_map.SetNotificationAvoidanceEnabled(m_avoidOverlaysForNotifications);
         ApplySoundSettings();
         RenderChatHistory();
@@ -3382,6 +3387,17 @@ private:
 
         case IDM_SHOW_WEATHER_SYSTEMS:
             ToggleShowWeatherSystems();
+            break;
+
+        case IDM_SHOW_WEATHER_RADAR:
+            m_showWeatherRadar = !m_showWeatherRadar;
+            m_map.SetWeatherRadarVisible(m_showWeatherRadar);
+            UpdateWeatherSystemsMenu();
+            SaveSettings();
+            break;
+
+        case IDM_WEATHER_RADAR_SOURCE:
+            ShellExecuteW(m_hwnd, L"open", weather_radar::kProviderUrl, nullptr, nullptr, SW_SHOWNORMAL);
             break;
 
         case IDM_WEATHER_SYSTEM_OVERLAY_NONE:
@@ -3888,6 +3904,8 @@ private:
             readBool("showCountdownTimer", m_showCountdownTimer);
             readBool("showCommsIndicator", m_showCommsIndicator);
             readBool("showRoadIncidentPanel", m_isSidePanelVisible);
+            readBool("showWeatherRadar", m_showWeatherRadar);
+            readBool("showAllIncidents", m_mapOverlayPositions.allIncidents.visible);
             {
                 auto positionsIt = settings->find("mapOverlayPositions");
                 if (positionsIt != settings->end() && positionsIt->is_object()) {
@@ -3927,6 +3945,13 @@ private:
                     readPosition("notificationHistoryX", m_mapOverlayPositions.notificationHistoryX);
                     readPosition("notificationHistoryY", m_mapOverlayPositions.notificationHistoryY);
                     readCollapsed("roadIncidentsCollapsed", m_mapOverlayPositions.roadIncidentsCollapsed);
+                    readCollapsed("allIncidentsCollapsed", m_mapOverlayPositions.allIncidents.collapsed);
+                    const auto tabIt = positionsIt->find("allIncidentsTab");
+                    if (tabIt != positionsIt->end() && tabIt->is_number_integer()) {
+                        const auto tab = tabIt->get<uint64_t>();
+                        if (tab < AllIncidentsOverlay::TabCount)
+                            m_mapOverlayPositions.allIncidents.tab = static_cast<AllIncidentsTab>(tab);
+                    }
                     readCollapsed("notificationHistoryCollapsed", m_mapOverlayPositions.notificationHistoryCollapsed);
                     readCollapsed("usersCollapsed", m_mapOverlayPositions.usersCollapsed);
                     readCollapsed("responderChatCollapsed", m_mapOverlayPositions.responderChatCollapsed);
@@ -4479,6 +4504,8 @@ private:
             settings["showCountdownTimer"] = m_showCountdownTimer;
             settings["showCommsIndicator"] = m_showCommsIndicator;
             settings["showRoadIncidentPanel"] = m_isSidePanelVisible;
+            settings["showWeatherRadar"] = m_showWeatherRadar;
+            settings["showAllIncidents"] = m_mapOverlayPositions.allIncidents.visible;
             settings["mapOverlayPositions"] = {
                 { "mapControlsX", m_mapOverlayPositions.mapControlsX },
                 { "mapControlsY", m_mapOverlayPositions.mapControlsY },
@@ -4498,6 +4525,8 @@ private:
                 { "roadIncidentsY", m_mapOverlayPositions.roadIncidentsY },
                 { "allIncidentsX", m_mapOverlayPositions.allIncidentsX },
                 { "allIncidentsY", m_mapOverlayPositions.allIncidentsY },
+                { "allIncidentsCollapsed", m_mapOverlayPositions.allIncidents.collapsed },
+                { "allIncidentsTab", static_cast<size_t>(m_mapOverlayPositions.allIncidents.tab) },
                 { "roadDepictionsX", m_mapOverlayPositions.roadDepictionsX },
                 { "roadDepictionsY", m_mapOverlayPositions.roadDepictionsY },
                 { "notificationHistoryX", m_mapOverlayPositions.notificationHistoryX },
@@ -4735,6 +4764,7 @@ private:
         m_map.SetNotificationPolygonsVisible(m_showIncidentNotificationRegionPolygons);
         m_map.SetNotificationHistoryVisible(m_showNotificationHistory);
         m_map.SetDisplayWorldMap(m_displayWorldMap);
+        m_map.SetWeatherRadarVisible(m_showWeatherRadar);
         m_map.SetNotificationAvoidanceEnabled(m_avoidOverlaysForNotifications);
         m_map.SetColourPalette(m_colourProfilesPreview ? m_colourProfilesPreview->Palette() : m_mapColourProfiles.Palette());
         m_map.SetAreaLabelsVisible(m_showAreaLabels);
@@ -8943,6 +8973,9 @@ private:
         earthquakeOverlayInfo.fType = MFT_RADIOCHECK;
         SetMenuItemInfoW(earthquakeOverlayMenu, IDM_EARTHQUAKE_OVERLAY_NONE, FALSE, &earthquakeOverlayInfo);
         SetMenuItemInfoW(earthquakeOverlayMenu, IDM_EARTHQUAKE_OVERLAY_MAG_REGION, FALSE, &earthquakeOverlayInfo);
+        AppendMenuW(weatherMenu, m_showWeatherRadar ? MF_CHECKED : MF_UNCHECKED, IDM_SHOW_WEATHER_RADAR, L"Weather Radar");
+        AppendMenuW(weatherMenu, MF_STRING, IDM_WEATHER_RADAR_SOURCE, L"Radar Source and Coverage...");
+        AppendMenuW(weatherMenu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(weatherMenu, MF_STRING, IDM_WEATHER_SYSTEMS_LIST, L"Weather Systems List...");
         AppendMenuW(weatherMenu, MF_STRING, IDM_WEATHER_SYSTEM_NOTIFICATIONS, L"Weather System Notifications...");
         AppendMenuW(weatherMenu, MF_SEPARATOR, 0, nullptr);
@@ -10915,6 +10948,13 @@ private:
         if (!m_map.Hwnd())
             return;
         m_map.ShowAllIncidents();
+        RefreshAllIncidentsRows();
+    }
+
+    void RefreshAllIncidentsRows()
+    {
+        if (!m_map.AllIncidentsVisible())
+            return;
         for (size_t i = 0; i < AllIncidentsOverlay::TabCount; ++i)
             RefreshAllIncidentsRows(static_cast<AllIncidentsTab>(i));
     }
@@ -14465,6 +14505,7 @@ private:
     {
         HMENU menu = GetMenu(m_hwnd);
         if (menu) {
+            CheckMenuItem(menu, IDM_SHOW_WEATHER_RADAR, MF_BYCOMMAND | (m_showWeatherRadar ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(menu, IDM_SHOW_WEATHER_SYSTEMS, MF_BYCOMMAND | (m_showWeatherSystems ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(menu, IDM_WEATHER_SYSTEM_OVERLAY_NONE, MF_BYCOMMAND | (m_showWeatherSystemOverlayLabels ? MF_UNCHECKED : MF_CHECKED));
             CheckMenuItem(menu, IDM_WEATHER_SYSTEM_OVERLAY_NAME_WIND, MF_BYCOMMAND | (m_showWeatherSystemOverlayLabels ? MF_CHECKED : MF_UNCHECKED));
@@ -18335,6 +18376,7 @@ private:
     bool m_showIncidentOverlayLabels = false;
     bool m_incidentOverlayNotifiedOnly = false;
     bool m_showWeatherSystems = false;
+    bool m_showWeatherRadar = false;
     bool m_showWeatherSystemOverlayLabels = false;
     bool m_showWeatherSystemForecasts = true;
     bool m_showWeatherWarnings = false;

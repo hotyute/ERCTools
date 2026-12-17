@@ -754,14 +754,17 @@ final class NoticeBoardRepository
                     COALESCE(NULLIF(u.display_name, ''), u.username, NULLIF(legacy.display_name, ''), 'Former user') AS author_name,
                     COALESCE(NULLIF(u.initials, ''), legacy.initials, '') AS author_initials,
                     COALESCE(NULLIF(u.avatar_colour, ''), IF(legacy.id IS NULL, '', '#8A96A3')) AS author_avatar_colour,
-                    COALESCE(u.position, '') AS author_position
+                    COALESCE(u.position, '') AS author_position,
+                    (SELECT COUNT(*) FROM hub_notice_reply_likes reaction WHERE reaction.reply_id = reply.id) AS like_count,
+                    EXISTS (SELECT 1 FROM hub_notice_reply_likes reaction
+                            WHERE reaction.reply_id = reply.id AND reaction.user_id = ?) AS liked_by_me
              FROM hub_notice_replies reply
              LEFT JOIN users u ON u.id = reply.author_user_id
              LEFT JOIN hub_notice_import_authors legacy ON legacy.id = reply.legacy_author_id
              WHERE reply.notice_id = ?
              ORDER BY reply.created_at ASC, reply.id ASC"
         );
-        $statement->execute([$noticeId]);
+        $statement->execute([$viewerId, $noticeId]);
         $replies = array_map(
             fn (array $reply): array => $this->normaliseReply($reply, $viewerId),
             $statement->fetchAll()
@@ -824,6 +827,43 @@ final class NoticeBoardRepository
 
             $this->db->commit();
             return $updated;
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+    }
+
+    public function setReplyLike(int $noticeId, int $replyId, bool $liked, array $actor): array
+    {
+        $userId = (int) ($actor['id'] ?? 0);
+        if ($userId < 1 || !ObserverAccess::canWriteModule($actor, 'notices')) {
+            throw new InvalidArgumentException('You cannot like replies with this account.');
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $available = $this->db->prepare(
+                "SELECT reply.id
+                 FROM hub_notice_replies reply
+                 JOIN hub_notice_posts notice ON notice.id = reply.notice_id
+                 JOIN users viewer ON viewer.id = ? AND viewer.active = 1
+                 WHERE notice.id = ? AND reply.id = ? AND notice.status = 'published'
+                   AND notice.kind = 'standard' FOR UPDATE"
+            );
+            $available->execute([$userId, $noticeId, $replyId]);
+            if ($available->fetchColumn() === false) {
+                throw new InvalidArgumentException('That reply is no longer available.');
+            }
+
+            $save = $this->db->prepare($liked
+                ? 'INSERT IGNORE INTO hub_notice_reply_likes (reply_id, user_id) VALUES (?, ?)'
+                : 'DELETE FROM hub_notice_reply_likes WHERE reply_id = ? AND user_id = ?');
+            $save->execute([$replyId, $userId]);
+            $updated = $save->rowCount() > 0;
+            $discussion = $this->replies($noticeId, $userId) + ['updated' => $updated];
+            if ($updated) (new LiveUpdateRepository($this->db))->touch('notices');
+            $this->db->commit();
+            return $discussion;
         } catch (Throwable $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $error;
@@ -1957,6 +1997,8 @@ final class NoticeBoardRepository
             : (int) $reply['author_user_id'];
         $reply['is_viewer'] = $reply['author_user_id'] === $viewerId;
         $reply['can_edit'] = self::canEditReply($reply, $viewerId);
+        $reply['like_count'] = (int) $reply['like_count'];
+        $reply['liked_by_me'] = (bool) $reply['liked_by_me'];
         return $reply;
     }
 

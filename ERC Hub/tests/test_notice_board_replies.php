@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/NotificationRepository.php';
 require dirname(__DIR__) . '/src/NoticeBoardRepository.php';
+require dirname(__DIR__) . '/src/LiveUpdateRepository.php';
 
 use ERCHub\NoticeBoardRepository;
 use ERCHub\NotificationRepository;
@@ -16,7 +17,7 @@ function check(bool $condition, string $message): void
 $db = new class ('sqlite::memory:') extends PDO {
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
-        return parent::prepare(str_replace('INSERT IGNORE INTO', 'INSERT OR IGNORE INTO', $query), $options);
+        return parent::prepare(str_replace(['INSERT IGNORE INTO', ' FOR UPDATE'], ['INSERT OR IGNORE INTO', ''], $query), $options);
     }
 };
 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -59,6 +60,12 @@ $db->exec('CREATE TABLE hub_notice_reply_reads (
     reply_id INTEGER, user_id INTEGER, seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (reply_id, user_id),
     FOREIGN KEY (reply_id) REFERENCES hub_notice_replies(id) ON DELETE CASCADE
 )');
+$db->exec('CREATE TABLE hub_notice_reply_likes (
+    reply_id INTEGER, user_id INTEGER, PRIMARY KEY (reply_id, user_id),
+    FOREIGN KEY (reply_id) REFERENCES hub_notice_replies(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+)');
+$db->exec('CREATE TABLE hub_live_revisions (channel TEXT PRIMARY KEY, revision INTEGER NOT NULL, updated_at TEXT)');
 $db->exec('CREATE TABLE hub_notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, type TEXT, title TEXT, message TEXT, link_url TEXT, actor_user_id INTEGER,
     is_read INTEGER NOT NULL DEFAULT 0, read_at TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -152,4 +159,47 @@ foreach ([fn () => $repo->markRepliesSeen(3, 9, [2]), fn () => $repo->markReplie
     catch (InvalidArgumentException) {}
 }
 
-echo "Notice Board reply alerts, permissions, automatic receipts, and first seen times checks passed.\n";
+$replyId = $seenReply['id'];
+$notRequired = ['id' => 9, 'position' => 'ERC'];
+$notificationsBefore = $db->query('SELECT * FROM hub_notifications ORDER BY id')->fetchAll();
+check($seenReply['like_count'] === 0 && !$seenReply['liked_by_me'], 'Existing replies must start with zero likes.');
+$liked = $repo->setReplyLike(1, $replyId, true, $notRequired);
+check($liked['updated'] && !$liked['can_reply'] && $liked['replies'][1]['liked_by_me']
+    && $liked['replies'][1]['like_count'] === 1, 'A writer outside the required-reader list could not like a visible reply.');
+check(!$repo->setReplyLike(1, $replyId, true, $notRequired)['updated'], 'Retrying a like counted it again.');
+check((new ERCHub\LiveUpdateRepository($db))->revision('notices') === 1, 'One saved like should publish one live revision.');
+check($repo->replies(1, 7)['replies'][1]['like_count'] === 1 && !$repo->replies(1, 7)['replies'][1]['liked_by_me'],
+    'Other viewers should see the shared count with their own pressed state.');
+check($repo->setReplyLike(1, $replyId, true, $author)['replies'][1]['like_count'] === 2, 'A second member’s like was not counted.');
+$unliked = $repo->setReplyLike(1, $replyId, false, $notRequired)['replies'][1];
+check($unliked['like_count'] === 1 && !$unliked['liked_by_me'] && $unliked['seen_by'] === $seenReply['seen_by'],
+    'Unliking must remove just the viewer’s reaction and preserve the receipts.');
+check(!$repo->setReplyLike(1, $replyId, false, $notRequired)['updated'], 'An already absent like was marked as changed.');
+
+$observer = ['id' => 9, 'position' => 'Observer', 'observer_modules' => ['notices']];
+$observerWriter = $observer + ['observer_write_modules' => ['notices']];
+$likePath = "/api/notices/1/replies/$replyId/like";
+check(!ERCHub\ObserverAccess::allows($observer, $likePath, 'POST')
+    && ERCHub\ObserverAccess::allows($observerWriter, $likePath, 'POST'), 'The like endpoint must follow explicit Observer write access.');
+check($repo->setReplyLike(1, $replyId, true, $observerWriter)['replies'][1]['liked_by_me'], 'An Observer with write access could not like a reply.');
+$repo->setReplyLike(1, $replyId, false, $observerWriter);
+$db->exec('UPDATE users SET active = 0 WHERE id = 9');
+foreach ([[1, $replyId, $observer], [1, $replyId, $reader + ['read_only_modules' => ['notices']]],
+    [1, $replyId, $notRequired], [2, $replyId, $reader], [3, $replyId, $reader], [4, $replyId, $reader], [1, 999, $reader]]
+    as [$noticeId, $targetReplyId, $actor]) {
+    try { $repo->setReplyLike($noticeId, $targetReplyId, true, $actor); throw new LogicException('A forbidden like was accepted.'); }
+    catch (InvalidArgumentException) {}
+}
+$db->exec('UPDATE users SET active = 1 WHERE id = 9');
+check($repo->setReplyLike(1, $replyId, false, $author)['replies'][1]['like_count'] === 0, 'Forbidden requests changed the like count.');
+$db->exec("CREATE TEMP TRIGGER reject_like_revision BEFORE INSERT ON hub_live_revisions
+    BEGIN SELECT RAISE(ABORT, 'Injected live revision failure'); END");
+try { $repo->setReplyLike(1, $replyId, true, $author); throw new LogicException('The live revision failure was not triggered.'); }
+catch (PDOException $error) {
+    check(str_contains($error->getMessage(), 'Injected live revision failure') && !$db->inTransaction()
+        && $repo->replies(1, 7)['replies'][1]['like_count'] === 0, 'The live revision failure did not roll the like back.');
+}
+$db->exec('DROP TRIGGER reject_like_revision');
+check($notificationsBefore === $db->query('SELECT * FROM hub_notifications ORDER BY id')->fetchAll(), 'Liking updated the notifications inbox.');
+
+echo "Notice Board reply alerts, permissions, automatic receipts, first seen times and likes passed.\n";

@@ -245,8 +245,27 @@ final class NoticeBoardPlayground
             'expired' => $expired,
             'can_reply' => NoticeBoardRepository::canReplyToNotice($record, (int) $this->actor['id'], $isRequired, $expired),
             'reply_count' => count($record['replies']),
-            'replies' => array_map(fn (array $reply): array => $reply + ['can_edit' => NoticeBoardRepository::canEditReply($reply, (int) $this->actor['id'])], $record['replies']),
+            'replies' => array_map(fn (array $reply): array => $reply + [
+                'can_edit' => NoticeBoardRepository::canEditReply($reply, (int) $this->actor['id']),
+                'liked_by_me' => false,
+                'like_count' => (int) ($reply['liked_by_me'] ?? false),
+            ], $record['replies']),
         ];
+    }
+
+    public function setReplyLike(int $id, int $replyId, bool $liked): array
+    {
+        $state = $this->state();
+        $record = $this->record($state, $id);
+        if ($record['kind'] !== 'standard') throw new InvalidArgumentException('Sticky notices do not have replies.');
+        foreach ($record['replies'] as $index => $reply) {
+            if ((int) $reply['id'] !== $replyId) continue;
+            $record['replies'][$index]['liked_by_me'] = $liked;
+            $state['notices'][$id] = $record;
+            $this->save($state);
+            return $this->replies($id);
+        }
+        throw new InvalidArgumentException('That reply is no longer available.');
     }
 
     public function addReply(int $id, string $body): array

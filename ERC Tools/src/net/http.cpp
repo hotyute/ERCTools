@@ -282,7 +282,8 @@ bool HttpGetText(const std::wstring& inputUrl, std::string& bodyOut, std::wstrin
     return HttpGetTextWithTimeout(inputUrl, bodyOut, errorOut, 15000);
 }
 
-bool HttpGetBinary(const std::wstring& inputUrl, std::vector<BYTE>& bodyOut, std::wstring& errorOut)
+bool HttpGetBinary(const std::wstring& inputUrl, std::vector<BYTE>& bodyOut, std::wstring& errorOut,
+    size_t maxBytes, DWORD timeoutMs)
 {
     bodyOut.clear();
     errorOut.clear();
@@ -336,7 +337,7 @@ bool HttpGetBinary(const std::wstring& inputUrl, std::vector<BYTE>& bodyOut, std
         return false;
     }
 
-    WinHttpSetTimeouts(session.h, 15000, 15000, 15000, 15000);
+    WinHttpSetTimeouts(session.h, timeoutMs, timeoutMs, timeoutMs, timeoutMs);
     ConfigureSecureProtocols(session.h);
 
     INTERNET_PORT port = parts.nPort;
@@ -397,6 +398,10 @@ bool HttpGetBinary(const std::wstring& inputUrl, std::vector<BYTE>& bodyOut, std
             break;
 
         size_t oldSize = bytes.size();
+        if (available > maxBytes - oldSize) {
+            errorOut = L"Binary response exceeded its size limit.";
+            return false;
+        }
         bytes.resize(oldSize + available);
 
         DWORD read = 0;

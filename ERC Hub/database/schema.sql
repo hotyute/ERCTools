@@ -760,6 +760,32 @@ CREATE TABLE IF NOT EXISTS rota_supplementary_day_notes (
     CONSTRAINT fk_rota_extra_note_editor FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- A zero row ID identifies the main Day Details row.
+CREATE TABLE IF NOT EXISTS rota_day_note_repeats (
+    row_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    shift_date DATE NOT NULL,
+    repeat_rule VARCHAR(12) NOT NULL,
+    repeat_until DATE NOT NULL,
+    repeat_weekend_direction VARCHAR(8) NULL,
+    repeat_weekend_weekday TINYINT UNSIGNED NULL,
+    repeat_move_for VARCHAR(32) NULL,
+    repeat_missing_date_direction VARCHAR(8) NULL,
+    PRIMARY KEY (row_id, shift_date),
+    INDEX idx_rota_note_repeats_range (repeat_until, shift_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hub_repeat_exceptions (
+    scope_key VARCHAR(24) NOT NULL,
+    series_id BIGINT UNSIGNED NOT NULL,
+    series_anchor VARCHAR(10) NOT NULL DEFAULT '',
+    occurrence_date DATE NOT NULL,
+    starts_on DATE NULL,
+    ends_on DATE NULL,
+    replacement_json TEXT NULL,
+    PRIMARY KEY (scope_key, series_id, series_anchor, occurrence_date),
+    INDEX idx_repeat_exceptions_span (scope_key, starts_on, ends_on)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS rota_cell_notes (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     staff_id BIGINT UNSIGNED NOT NULL,
@@ -1694,6 +1720,16 @@ CREATE TABLE IF NOT EXISTS hub_notice_reply_reads (
     INDEX idx_hub_notice_reply_reads_user (user_id),
     CONSTRAINT fk_hub_notice_reply_reads_reply FOREIGN KEY (reply_id) REFERENCES hub_notice_replies(id) ON DELETE CASCADE,
     CONSTRAINT fk_hub_notice_reply_reads_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hub_notice_reply_likes (
+    reply_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (reply_id, user_id),
+    INDEX idx_hub_notice_reply_likes_user (user_id),
+    CONSTRAINT fk_hub_notice_reply_likes_reply FOREIGN KEY (reply_id) REFERENCES hub_notice_replies(id) ON DELETE CASCADE,
+    CONSTRAINT fk_hub_notice_reply_likes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS hub_notice_link_previews (

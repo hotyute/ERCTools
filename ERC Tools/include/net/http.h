@@ -7,7 +7,8 @@
 
 bool HttpGetText(const std::wstring& inputUrl, std::string& bodyOut, std::wstring& errorOut);
 bool HttpGetTextWithTimeout(const std::wstring& inputUrl, std::string& bodyOut, std::wstring& errorOut, DWORD timeoutMs);
-bool HttpGetBinary(const std::wstring& inputUrl, std::vector<BYTE>& bodyOut, std::wstring& errorOut);
+bool HttpGetBinary(const std::wstring& inputUrl, std::vector<BYTE>& bodyOut, std::wstring& errorOut,
+    size_t maxBytes = SIZE_MAX, DWORD timeoutMs = 15000);
 bool HttpPostJsonText(const std::wstring& inputUrl, const std::string& jsonBody, std::string& bodyOut, std::wstring& errorOut);
 bool HttpPostJsonTextStatus(const std::wstring& inputUrl, const std::string& jsonBody, std::string& bodyOut, DWORD& statusOut, std::wstring& errorOut);
 bool HttpPutJsonText(const std::wstring& inputUrl, const std::string& jsonBody, std::string& bodyOut, std::wstring& errorOut);

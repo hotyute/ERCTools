@@ -32,7 +32,7 @@ if (isset($argv[3])) {
 $db = (new ERCHub\Database($config['database']))->pdo();
 if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') throw new RuntimeException('This check requires MySQL.');
 $db->exec("SET SESSION sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'STRICT_TRANS_TABLES')");
-$tables = ['hub_event_calendar_events', 'hub_event_calendar_history', 'hub_live_revisions', 'rota_audit_log', 'rota_bank_holidays', 'rota_day_notes'];
+$tables = ['hub_event_calendar_events', 'hub_event_calendar_history', 'hub_live_revisions', 'rota_audit_log', 'rota_bank_holidays', 'rota_day_notes', 'rota_day_note_repeats', 'hub_repeat_exceptions'];
 $temporary = [];
 $check = static function (bool $valid, string $message): void {
     if (!$valid) throw new RuntimeException($message);

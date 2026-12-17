@@ -78,12 +78,17 @@ $discussion = $lab->addReply($notice['id'], 'A test reply');
 check($discussion['reply_count'] === 1, 'Reply was not added.');
 $ownReply = $discussion['replies'][0];
 check($ownReply['can_edit'], 'The playground does not expose editing for an owned reply.');
+$lab->setReplyLike($notice['id'], $ownReply['id'], true);
+$sampleLike = $lab->setReplyLike($notice['id'], $ownReply['id'], true)['replies'][0];
+check($sampleLike['liked_by_me'] && $sampleLike['like_count'] === 1, 'The Lab did not keep a single practice like.');
 $discussion = $lab->editReply($notice['id'], $ownReply['id'], 'A corrected test reply', $ownReply['body']);
 check($discussion['updated'] && $discussion['reply_count'] === 1 && $discussion['replies'][0]['created_at'] === $ownReply['created_at'], 'The playground edit recreated the reply.');
 check($discussion['replies'][0]['body'] === 'A corrected test reply', 'The playground edit did not update its isolated state.');
 try { $lab->editReply($notice['id'], $ownReply['id'], 'A stale edit', $ownReply['body']); throw new RuntimeException('A stale playground edit was accepted.'); }
 catch (InvalidArgumentException) { }
 check(!$lab->editReply($notice['id'], $ownReply['id'], 'A corrected test reply')['updated'], 'An unchanged playground reply must not be marked updated.');
+check($lab->replies($notice['id'])['replies'][0]['liked_by_me'], 'Editing the Lab reply lost its like.');
+check(!$lab->setReplyLike($notice['id'], $ownReply['id'], false)['replies'][0]['liked_by_me'], 'The Lab like could not be removed.');
 $afterDeletion = $lab->deleteReply($notice['id'], $ownReply['id']);
 check($afterDeletion['reply_count'] === 0 && $afterDeletion['replies'] === [], 'A deleted playground reply remained in the discussion.');
 

@@ -12,12 +12,14 @@ const browser = await chromium.launch({ headless: true, executablePath: 'C:/Prog
 try {
   for (const [playground, width, motion] of [[false, 1440, 'no-preference'], [false, 390, 'no-preference'], [true, 390, 'reduce']]) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: motion });
-    const errors = []; const writes = []; const deletes = [];
+    const errors = []; const writes = []; const deletes = []; const likes = [];
     let failures = false; let slowRead = null; let holdRead = false;
     let discussion = { notice_id: 3, title: 'Notice discussion', can_reply: true, expired: false, reply_count: 2, replies: [
       { id: 41, notice_id: 3, author_user_id: 7, author_name: 'Test Admin', author_initials: 'TA', author_position: 'Administrator',
         body: 'Original own reply', is_viewer: true, can_edit: true, created_at: '2026-10-01T09:00:00Z', updated_at: '2026-10-01T09:00:00Z' },
       { id: 42, notice_id: 3, author_user_id: 8, author_name: 'Other reader', author_initials: 'OR', author_position: 'ERC',
+        like_count: 1, liked_by_me: false, seen_by_viewer: true,
+        seen_by: [{ id: 7, display_name: 'Test Admin', seen_at: '2026-10-02T09:00:00Z' }],
         body: 'Other reader reply', is_viewer: false, can_edit: false, created_at: '2026-10-01T09:01:00Z', updated_at: '2026-10-01T09:01:00Z' },
     ] };
     await page.addInitScript(() => {
@@ -35,6 +37,16 @@ try {
       if (!address.pathname.startsWith('/api/')) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: markup });
       if (/\/notices\/3\/replies$/.test(address.pathname) && route.request().method() === 'GET') {
         if (holdRead) { holdRead = false; slowRead = route; return; }
+        return route.fulfill({ json: { ok: true, data: discussion } });
+      }
+      if (/\/notices\/3\/replies\/42\/like$/.test(address.pathname) && route.request().method() === 'POST') {
+        assert.equal(route.request().headers()['x-csrf-token'], 'reply-fixture');
+        const { liked } = route.request().postDataJSON();
+        likes.push({ path: address.pathname, liked });
+        if (failures) return route.fulfill({ status: 500, json: { ok: false, error: 'Fixture like save failed.' } });
+        const reply = discussion.replies.find(item => item.id === 42);
+        reply.like_count += Number(liked) - Number(reply.liked_by_me);
+        reply.liked_by_me = liked;
         return route.fulfill({ json: { ok: true, data: discussion } });
       }
       if (/\/notices\/3\/replies\/41$/.test(address.pathname) && route.request().method() === 'POST') {
@@ -73,6 +85,31 @@ try {
     assert.equal(await popup.locator('[data-notice-reply-delete]').count(), 1, 'Only the reply author should see Delete.');
     assert.equal(await own.locator('[data-notice-reply-edit] + [data-notice-reply-delete]').count(), 1, 'Delete belongs beside Edit.');
     await input.fill('Unsent new-reply draft');
+    const other = popup.locator('[data-notice-reply-id="42"]');
+    const like = other.locator('[data-notice-reply-like]');
+    assert.equal(await own.locator('[data-notice-reply-like] svg').evaluate(icon => getComputedStyle(icon).fill), 'none');
+    const likeIcon = like.locator('svg');
+    assert.equal(await likeIcon.evaluate(icon => getComputedStyle(icon).fill), 'rgb(230, 83, 96)');
+    assert.equal(await likeIcon.locator('path').last().evaluate(path => getComputedStyle(path).fill), 'rgb(253, 232, 238)');
+    await other.locator('summary').click();
+    await like.press('Space');
+    await other.getByRole('button', { name: 'Like this reply, 2 likes', pressed: true }).waitFor();
+    assert.equal(await like.evaluate(button => document.activeElement === button), true, 'Liking must preserve keyboard focus.');
+    assert.equal(await other.locator('details[open]').count(), 1, 'Liking closed the Seen by list.');
+    assert.equal(await input.inputValue(), 'Unsent new-reply draft');
+    failures = true;
+    await like.click();
+    await page.getByText('Like not updated', { exact: true }).waitFor();
+    assert.equal(await like.getAttribute('aria-pressed'), 'true', 'A failed unlike changed the saved state.');
+    failures = false;
+    await like.click();
+    await other.getByRole('button', { name: 'Like this reply, 1 like', pressed: false }).waitFor();
+    assert.equal(await likeIcon.evaluate(icon => getComputedStyle(icon).fill), 'rgb(230, 83, 96)', 'Someone else’s like should keep the red fill.');
+    discussion.replies[1].like_count = 2;
+    await page.locator('[data-notice-board]').evaluate(node => node.dispatchEvent(new CustomEvent('erc:live-revision')));
+    await other.getByRole('button', { name: 'Like this reply, 2 likes', pressed: false }).waitFor();
+    const likePath = playground ? '/api/admin/playground/notices/3/replies/42/like' : '/api/notices/3/replies/42/like';
+    assert.deepEqual(likes, [true, false, false].map(liked => ({ path: likePath, liked })));
     await own.locator('[data-notice-reply-edit]').click();
     assert.equal(await input.inputValue(), 'Original own reply');
     assert.equal(await popup.locator('[data-notice-reply-label]').textContent(), 'Editing your reply');
@@ -130,6 +167,8 @@ try {
     await own.waitFor();
     assert.equal(await popup.locator('[data-notice-reply-edit]').count(), 0, 'Read-only Observers must not see reply-edit controls.');
     assert.equal(await popup.locator('[data-notice-reply-delete]').count(), 0, 'Read-only viewers must not see Delete.');
+    assert.equal(await popup.locator('[data-notice-reply-like]').count(), 0, 'Read-only viewers must not be able to like replies.');
+    await other.getByRole('img', { name: '2 likes' }).waitFor();
     await popup.locator('.dialog-close').click();
     holdRead = true;
     await page.locator('[data-notice-replies="3"]:visible').first().click();

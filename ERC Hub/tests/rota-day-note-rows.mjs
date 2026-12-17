@@ -76,10 +76,34 @@ const mount = async (fixture, width, readonly = false, reducedMotion = 'no-prefe
       if (path === '/api/rota/day') {
         const body = options.body;
         const notes = body.row_id ? model.day_note_rows.find((row) => row.id === body.row_id).notes : model.day_notes;
+        if (body.occurrence_date) {
+          const date = body.occurrence_start;
+          if (body.remove_occurrence) delete notes[date];
+          else notes[date] = { ...notes[date], ...body, shift_date: date, occurrence_end: body.note_ends_on, occurrence_changed: true };
+          model.revision++;
+          return { row_id: body.row_id || null, day_note: notes[date], repeat_changed: true };
+        }
         const record = { ...body, note: body.note.trim(), shift_date: body.date, deleted: !body.note && !body.background_color };
         if (record.deleted) delete notes[body.date]; else notes[body.date] = record;
+        const startsSeries = body.repeat_schedule && body.repeat_schedule.repeat_rule !== 'none';
+        if (startsSeries || body.editing_repeat) {
+          model.day_note_repeat_sources ||= {};
+          const key = `${body.row_id || 0}:${body.date}`;
+          for (const [date, note] of Object.entries(notes)) if (note.repeat_source === key) delete notes[date];
+          if (startsSeries) {
+            model.day_note_repeat_sources[key] = record;
+            for (const date of [body.date, body.repeat_schedule.repeat_until]) {
+              notes[date] = { ...record, shift_date: date, note_ends_on: date, repeat_source: key,
+                occurrence_date: date, occurrence_start: date, occurrence_end: date, occurrence_changed: false,
+                occurrence_background_color: body.background_color };
+            }
+          } else {
+            delete model.day_note_repeat_sources[key];
+          }
+        }
         model.revision++;
-        return { row_id: body.row_id || null, day_note: record, absorbed_day_notes: [], bank_holiday: body.row_id ? null : { holiday_date: body.date, deleted: true } };
+        return { row_id: body.row_id || null, day_note: record, repeat_changed: startsSeries || body.editing_repeat,
+          absorbed_day_notes: [], bank_holiday: body.row_id ? null : { holiday_date: body.date, deleted: true } };
       }
       const match = path.match(/^\/api\/rota\/day-note-rows\/(\d+)\/remove$/);
       if (match) { model.day_note_rows = model.day_note_rows.filter((row) => row.id !== Number(match[1])); model.revision++; return { ok: true }; }
@@ -87,6 +111,7 @@ const mount = async (fixture, width, readonly = false, reducedMotion = 'no-prefe
     };
   });
   await page.addScriptTag({ path: resolve(root, 'public/assets/rota-personal-colours.js') });
+  await page.addScriptTag({ path: resolve(root, 'public/assets/repeat-schedule.js') });
   await page.addScriptTag({ path: resolve(root, 'public/assets/rota.js') });
   return page;
 };
@@ -415,6 +440,75 @@ try {
     assert.equal(await reduced.locator('.note-label[data-note-row-id="1"]').evaluate((node) => node.getAnimations().length), 0);
     await reduced.close();
     console.log(`Day-details rows ${layout}: read-only visibility and reduced motion passed.`);
+  }
+  for (const [layout, width, rowId] of [['classic', 1440, 0], ['sticky', 390, 1]]) {
+    const fixture = source(layout);
+    const page = await mount(fixture, width);
+    const start = fixture.data.days[6].date;
+    const next = fixture.data.days[13].date;
+    if (rowId) await page.locator('[data-add-day-note-row]').click();
+    const cell = (date) => page.locator(`.note-cell[data-note-row-id="${rowId}"][data-date="${date}"] .day-note-content`);
+    await cell(start).click();
+    const dialog = page.locator('[data-day-note-dialog]');
+    await dialog.locator('[name="note"]').fill('Repeat the safety check');
+    const repeat = dialog.locator('[data-repeat-schedule]');
+    await repeat.locator('summary').click();
+    assert.deepEqual(await repeat.locator('[name="repeat_rule"] option').evaluateAll(options => options.map(item => item.value)),
+      ['none', 'daily', 'weekly', 'monthly', 'yearly']);
+    await repeat.locator('[name="repeat_rule"]').selectOption('weekly');
+    await repeat.locator('[name="repeat_until"]').fill(next);
+    await repeat.getByLabel('Do Not Fall on Bank Holidays').check();
+    await repeat.getByLabel('Move Direction').selectOption('backward');
+    await dialog.locator('[type="submit"]').click();
+    await cell(next).getByText('Repeat the safety check').waitFor();
+    const lastWrite = () => page.evaluate(() => window.__rows.writes.filter(write => write.path === '/api/rota/day').at(-1).body);
+    const saved = await lastWrite();
+    assert.equal(saved.repeat_schedule.repeat_rule, 'weekly');
+    assert.equal(saved.repeat_schedule.repeat_until, next);
+    assert.equal(saved.repeat_schedule.repeat_move_for, 'bank_holidays');
+    assert.equal(saved.repeat_schedule.repeat_weekend_direction, 'backward');
+    if (rowId) assert.equal(saved.row_id, rowId);
+    await cell(next).click();
+    assert.equal(await dialog.locator('[name="date"]').inputValue(), start, 'Editing an occurrence must keep the original anchor.');
+    assert.equal(await repeat.locator('[name="repeat_until"]').inputValue(), next);
+    assert.equal(await dialog.locator('[name="bank_holiday"]').isVisible(), false);
+    const scope = dialog.getByLabel('Apply changes to');
+    await scope.selectOption('occurrence');
+    assert.equal(await repeat.isVisible(), false);
+    assert.equal(await dialog.locator('[name="date"]').inputValue(), next);
+    await dialog.locator('[name="note"]').fill('A different check for this date');
+    await scope.selectOption('series');
+    assert.equal(await dialog.locator('[name="note"]').inputValue(), 'Repeat the safety check');
+    await scope.selectOption('occurrence');
+    assert.equal(await dialog.locator('[name="note"]').inputValue(), 'A different check for this date');
+    await dialog.getByRole('button', { name: 'Save occurrence' }).click();
+    await cell(next).getByText('A different check for this date').waitFor();
+    const edited = await lastWrite();
+    assert.equal(edited.date, start);
+    assert.equal(edited.occurrence_date, next);
+    assert.equal(edited.occurrence_start, next);
+    assert.equal(edited.repeat_schedule, undefined);
+    await cell(next).click();
+    assert.equal(await scope.inputValue(), 'occurrence');
+    await dialog.getByRole('button', { name: 'Delete occurrence' }).click();
+    assert.equal(await dialog.isVisible(), true, 'Cancelling deletion should keep the occurrence editor open.');
+    await page.evaluate(() => { window.__rows.accept = true; });
+    await dialog.getByRole('button', { name: 'Delete occurrence' }).click();
+    await cell(next).getByText('A different check for this date').waitFor({ state: 'detached' });
+    assert.equal((await lastWrite()).remove_occurrence, true);
+    await cell(start).getByText('Repeat the safety check').click();
+    await page.evaluate(() => { window.__rows.accept = false; });
+    await dialog.getByRole('button', { name: 'Delete series' }).click();
+    assert.equal(await dialog.isVisible(), true, 'Cancelling deletion should keep the series editor open.');
+    await page.evaluate(() => { window.__rows.accept = true; });
+    await dialog.getByRole('button', { name: 'Delete series' }).click();
+    await cell(start).getByText('Repeat the safety check').waitFor({ state: 'detached' });
+    const deletion = await lastWrite();
+    assert.equal(deletion.date, start);
+    assert.equal(deletion.editing_repeat, true);
+    assert.equal(deletion.repeat_schedule.repeat_rule, 'none');
+    await page.close();
+    console.log(`Rota repeat schedule ${width}px: shared controls, individual drafts, occurrence edits, and scoped deletion passed.`);
   }
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

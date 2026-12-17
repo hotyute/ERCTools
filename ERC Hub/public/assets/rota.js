@@ -131,6 +131,13 @@
   const noteRowLayoutQuery = window.matchMedia('(max-width: 720px), (hover: none) and (pointer: coarse)');
   const noteRowLayout = () => noteRowLayoutQuery.matches ? 'mobile' : 'desktop';
 
+  const dayRepeatRoot = ui.dayNoteForm?.querySelector('[data-repeat-schedule]');
+  const dayRepeat = hub.repeatSchedule?.create(dayRepeatRoot, () => ui.dayNoteForm.elements.namedItem('date').value);
+  const dayRepeatScope = hub.repeatSchedule?.editScope(ui.dayNoteForm);
+  const dayNoteDraftFields = ['note', 'note_ends_on', 'note_text_color', 'note_font_size_px', 'note_bold', 'note_italic',
+    'note_underline', 'note_align', 'bank_holiday', 'bank_holiday_title'];
+  let dayNoteEdit = null;
+
   const state = {
     month: app.dataset.rotaMonth,
     data: null,
@@ -586,6 +593,7 @@
   });
   const dayNotesFor = (rowId = 0) => (rowId ? noteRowFor(rowId)?.notes : state.data?.day_notes) || {};
   const daySettingsFor = (date, rowId = 0) => dayNotesFor(rowId)[date] || null;
+  const dayRepeatSource = (key) => state.data?.day_note_repeat_sources?.[key] || null;
   const dayNoteEnd = (settings) => {
     const start = String(settings?.shift_date || '');
     const end = String(settings?.note_ends_on || '');
@@ -1359,7 +1367,7 @@
     if (!live) renderViewMode();
     if (changed('shift_types')) { renderPalette(); renderLegend(); }
     const noteHeightChanged = previous?.month_record?.day_note_height_px !== state.data.month_record?.day_note_height_px;
-    const patchCells = live && sameGeometry && !noteHeightChanged && !['days', 'calendar_days', 'staff', 'shift_types', 'day_notes', 'day_note_rows', 'note_row_heights', 'bank_holidays', 'calendar_events', 'can_view_event_calendar', 'can_view_stripped_event_calendar'].some(changed);
+    const patchCells = live && sameGeometry && !noteHeightChanged && !['days', 'calendar_days', 'staff', 'shift_types', 'day_notes', 'day_note_rows', 'day_note_repeat_sources', 'note_row_heights', 'bank_holidays', 'calendar_events', 'can_view_event_calendar', 'can_view_stripped_event_calendar'].some(changed);
     if (patchCells) {
       const keys = new Set(['entries', 'cell_notes', 'private_notes'].flatMap((name) => [
         ...Object.keys(previous?.[name] || {}), ...Object.keys(state.data[name] || {}),
@@ -1837,8 +1845,9 @@
     noteLabel.dataset.liveKey = rowId ? `note-label:${rowId}` : 'note-label';
     noteLabel.dataset.noteRowId = String(rowId);
     noteLabel.setAttribute('role', 'rowheader');
-    const name = create('span', row && canManage ? 'rota-note-row-name' : '', row ? noteRowDisplayName(row) : label);
-    if (row && canManage) {
+    const canManageRow = canManage && !row?.repeat_only;
+    const name = create('span', row && canManageRow ? 'rota-note-row-name' : '', row ? noteRowDisplayName(row) : label);
+    if (row && canManageRow) {
       name.dataset.renameNoteRow = String(rowId);
       name.tabIndex = 0;
       name.setAttribute('role', 'button');
@@ -1850,7 +1859,7 @@
     const height = noteRowHeight(rowId);
     const scale = noteRowScale();
     hub.applyRotaNoteRowHeight(noteLabel, height, scale);
-    if (canManage) {
+    if (canManageRow) {
       const action = create('button', 'rota-note-row-action', rowId ? '×' : '+');
       action.type = 'button';
       action.disabled = state.noteRowsBusy;
@@ -1889,6 +1898,7 @@
         && dayIndex + visibleSpan < days.length
         && days[dayIndex + visibleSpan].date <= blockEnd
         && dayNoteBlockForDate(days[dayIndex + visibleSpan].date, rowId)?.shift_date === dayBlock.shift_date
+        && (!canManage || !dayRepeatSource(`${rowId}:${days[dayIndex + visibleSpan].date}`))
       ) visibleSpan += 1;
       const spannedDays = days.slice(dayIndex, dayIndex + visibleSpan);
       const holidays = spannedDays
@@ -1902,7 +1912,7 @@
         : 1;
       const blockNoteInterruptsPositionRail = blockDayCount > 1 && Boolean(note);
       const settingsDate = dayBlock?.shift_date || day.date;
-      const editable = canManage && (!row || day.date.startsWith(row.month_start.slice(0, 7)));
+      const editable = canManage && (!row || daySettings?.repeat_source || day.date.startsWith(row.month_start.slice(0, 7)));
       const noteCell = create('div', `note-cell${day.weekend ? ' weekend' : ''}${day.today ? ' today' : ''}${holidays.length ? ' bank-holiday has-holiday-title' : ''}${note ? ' has-day-note' : ''}${blockDayCount > 1 ? ' day-note-block' : ''}${dayBlock && dayBlock.shift_date !== day.date ? ' day-note-continuation' : ''}${changeOffsets.length && !blockNoteInterruptsPositionRail ? ' position-change-date-column' : ''}${blockNoteInterruptsPositionRail && changeOffsets.length ? ' position-change-rail-interrupted' : ''}${editable ? ' note-button' : ''}`);
       if (visibleSpan > 1) noteCell.style.gridColumn = `span ${visibleSpan}`;
       applyDayColour(noteCell, day.date, rowId && daySettings?.background_color ? daySettings.background_color : dayColourFor(day.date));
@@ -1934,6 +1944,16 @@
       button.setAttribute('aria-label', `${label} · ${rangeLabel}${details ? `: ${details}` : ': none'}`);
       button.title = details || `${rangeLabel} · No day details`;
       noteCell.append(button);
+      const repeatKey = `${rowId}:${day.date}`;
+      if (canManage && dayRepeatSource(repeatKey) && daySettings?.repeat_source !== repeatKey) {
+        const editRepeat = create('button', 'day-note-repeat-origin');
+        editRepeat.type = 'button';
+        editRepeat.dataset.editDayRepeat = day.date;
+        editRepeat.title = 'Edit repeat schedule starting here';
+        editRepeat.setAttribute('aria-label', editRepeat.title);
+        editRepeat.append(hub.icon('repeat'));
+        noteCell.append(editRepeat);
+      }
       if (linkedEvents.length) {
           noteCell.classList.add('has-calendar-events');
           const links = create('div', 'rota-calendar-events');
@@ -4106,9 +4126,10 @@
   async function removeDayNoteRow(rowId) {
     const row = noteRowFor(rowId);
     if (!canEdit || state.noteRowsBusy || !row) return;
+    const hasRepeats = Object.keys(state.data.day_note_repeat_sources || {}).some(key => key.startsWith(`${rowId}:`));
     const confirmed = await hub.confirm({
       title: `Remove ${row.display_name}?`,
-      message: 'This removes this additional row and all its notes for this month. Main day details and shifts are not affected.',
+      message: hasRepeats ? 'This removes this row and its notes, including their repeat schedules.' : 'This removes this additional row and all its notes for this month.',
       confirmLabel: 'Remove row', danger: true,
     });
     if (!confirmed || state.noteRowsBusy) return;
@@ -4117,6 +4138,9 @@
       await hub.api(`/api/rota/day-note-rows/${rowId}/remove`, { method: 'POST', body: {} });
       await animateNoteRow(rowId, false);
       state.data.day_note_rows = (state.data.day_note_rows || []).filter((item) => item.id !== rowId);
+      for (const key of Object.keys(state.data.day_note_repeat_sources || {})) {
+        if (key.startsWith(`${rowId}:`)) delete state.data.day_note_repeat_sources[key];
+      }
       renderNoteRows();
       hub.toast('Day-details row removed', 'The remaining rota is unchanged.');
     } catch (error) {
@@ -4124,27 +4148,59 @@
     } finally { setNoteRowsBusy(false); }
   }
 
-  function openDayNote(date, rowId = 0) {
+  function openDayNote(date, rowId = 0, { dateSettings = false } = {}) {
     if (!canManage) return;
     const row = rowId ? noteRowFor(rowId) : null;
-    if (rowId && (!row || !date.startsWith(row.month_start.slice(0, 7)))) return;
+    const visibleSettings = daySettingsFor(date, rowId);
+    const origin = dayRepeatSource(`${rowId}:${date}`);
+    const series = dateSettings ? origin : dayRepeatSource(visibleSettings?.repeat_source) || origin;
+    const anchorDate = series?.shift_date || date;
+    if (rowId && (!row || !anchorDate.startsWith(row.month_start.slice(0, 7)))) return;
+    const occurrence = !dateSettings && series && visibleSettings?.occurrence_date ? visibleSettings : null;
+    dayNoteEdit = { date, rowId, row, series, occurrence, settings: dateSettings && visibleSettings?.repeat_source ? null : visibleSettings,
+      occurrenceOnly: false, drafts: new Map() };
     const form = ui.dayNoteForm;
-    const holiday = rowId ? null : holidayFor(date);
-    const settings = daySettingsFor(date, rowId) || {};
     form.reset();
-    form.elements.namedItem('date').value = date;
+    dayRepeatScope?.set(Boolean(occurrence), occurrence?.occurrence_changed);
+    fillDayNoteEditor();
+    hub.showDialog(ui.dayNoteDialog);
+    window.setTimeout(() => form.elements.namedItem('note').focus(), 20);
+  }
+
+  function rememberDayNoteDraft() {
+    const form = ui.dayNoteForm;
+    const fields = dayNoteDraftFields.map(name => {
+      const input = form.elements.namedItem(name);
+      return [name, input.type === 'checkbox' ? input.checked : input.value];
+    });
+    dayNoteEdit.drafts.set(dayNoteEdit.occurrenceOnly, { fields, colour: form.elements.namedItem('background_color').value,
+      textColourInherited: form.elements.namedItem('note_text_color').dataset.textColourInherited, schedule: dayRepeat?.read() });
+  }
+
+  function fillDayNoteEditor() {
+    const { date, rowId, row, series, occurrence, drafts } = dayNoteEdit;
+    const only = Boolean(occurrence && dayRepeatScope?.onlyOccurrence());
+    dayNoteEdit.occurrenceOnly = only;
+    const draft = drafts.get(only);
+    const form = ui.dayNoteForm;
+    const settings = (only ? occurrence : series || dayNoteEdit.settings) || {};
+    const anchorDate = only ? occurrence.occurrence_start : (series?.shift_date || date);
+    const editHoliday = !only && !rowId && anchorDate === date;
+    const holiday = editHoliday ? holidayFor(date) : null;
+    form.dataset.editingRepeat = String(Boolean(series));
+    form.dataset.editHoliday = String(editHoliday);
+    form.elements.namedItem('date').value = anchorDate;
     form.elements.namedItem('row_id').value = rowId || '';
-    form.querySelector('[type="submit"]').textContent = rowId ? 'Save note' : 'Save day';
+    form.querySelector('[type="submit"]').textContent = only ? 'Save occurrence' : (series ? 'Save series' : (rowId ? 'Save note' : 'Save day'));
     ui.dayColourPicker?.setAttribute('aria-label', rowId ? 'Choose a background colour for this note' : 'Choose a custom colour for this day');
     const reminderLink = app.querySelector('[data-day-reminder]');
     if (reminderLink) {
       reminderLink.href = reminderUrlFor(date);
     }
     form.elements.namedItem('note').value = settings.note || '';
-    const noteEnd = dayNoteEnd({ ...settings, shift_date: date }) || date;
+    const noteEnd = only ? occurrence.occurrence_end : (dayNoteEnd({ ...settings, shift_date: anchorDate }) || anchorDate);
     const noteEndInput = form.elements.namedItem('note_ends_on');
-    noteEndInput.min = date;
-    noteEndInput.max = lastDateOfMonth(date.slice(0, 7));
+    noteEndInput.min = anchorDate;
     noteEndInput.value = noteEnd;
     const noteTextColour = form.elements.namedItem('note_text_color');
     noteTextColour.dataset.textColourInherited = String(!settings.note_text_color);
@@ -4156,16 +4212,26 @@
     form.elements.namedItem('note_italic').checked = Boolean(settings.note_italic);
     form.elements.namedItem('note_underline').checked = Boolean(settings.note_underline);
     form.elements.namedItem('note_align').value = settings.note_align || 'center';
-    setDayColourControl(rowId ? settings.background_color || '' : dayColourFor(date));
-    form.querySelector('.bank-holiday-switch').hidden = Boolean(rowId);
+    setDayColourControl(draft?.colour ?? ((only ? settings.occurrence_background_color : settings.background_color) || ''));
+    form.querySelector('.bank-holiday-switch').hidden = !editHoliday;
     form.elements.namedItem('bank_holiday').checked = Boolean(holiday);
     form.elements.namedItem('bank_holiday_title').value = holiday?.title || 'Bank holiday';
-    app.querySelector('[data-bank-holiday-title-wrap]').hidden = !holiday;
+    if (draft) {
+      for (const [name, value] of draft.fields) {
+        const input = form.elements.namedItem(name);
+        if (input.type === 'checkbox') input.checked = value;
+        else input.value = value;
+      }
+      noteTextColour.dataset.textColourInherited = draft.textColourInherited;
+    }
+    app.querySelector('[data-bank-holiday-title-wrap]').hidden = !editHoliday || !form.elements.namedItem('bank_holiday').checked;
     app.querySelector('[data-day-note-kicker]').textContent = rowId ? 'ADDITIONAL NOTES' : 'DAY SETTINGS';
     app.querySelector('[data-day-note-title]').textContent = rowId ? `${row.display_name} · ${formatDate(date)}` : formatDate(date);
-    app.querySelector('[data-day-note-description]').textContent = rowId
-      ? 'Additional notes for this row only. Main day details, holidays and shifts stay unchanged.'
-      : 'Mark a Bank Holiday, colour the date, and add information for the whole team.';
+    app.querySelector('[data-day-note-description]').textContent = only
+      ? `Editing the occurrence on ${formatDate(anchorDate, { day: 'numeric', month: 'long', year: 'numeric' })}.`
+      : series
+      ? `Series starts ${formatDate(anchorDate, { day: 'numeric', month: 'long', year: 'numeric' })}. Edits apply to every occurrence.`
+      : (rowId ? 'Add information for this row.' : 'Mark a Bank Holiday, colour the date, and add information for the whole team.');
     app.querySelector('[data-day-colour-title]').textContent = rowId ? 'Note background' : 'Custom day colour';
     app.querySelector('[data-day-colour-description]').textContent = rowId
       ? 'Tints only this note or block, without colouring the date or other rows.'
@@ -4174,12 +4240,14 @@
       ? 'Show this note across consecutive dates in this additional row.'
       : 'Show this one note across consecutive dates; each date keeps its own colour and holiday setting.';
     app.querySelector('[data-note-count]').textContent = String(form.elements.namedItem('note').value.length);
-    app.querySelector('[data-clear-note]').hidden = !daySettingsFor(date, rowId)?.note;
+    const clearButton = app.querySelector('[data-clear-note]');
+    clearButton.hidden = !series && !settings.note;
+    clearButton.textContent = only ? 'Delete occurrence' : (series ? 'Delete series' : 'Clear note');
+    if (dayRepeatRoot) dayRepeatRoot.hidden = only;
+    dayRepeat?.set(only ? null : (draft?.schedule ?? series?.repeat_schedule));
     updateDayNoteRangeControl();
     updateTextFormatPreview('day');
-    calendarDaySettings?.open(date, Boolean(rowId) || state.data.can_view_event_calendar === false);
-    hub.showDialog(ui.dayNoteDialog);
-    window.setTimeout(() => form.elements.namedItem('note').focus(), 20);
+    calendarDaySettings?.open(date, Boolean(rowId) || !editHoliday || state.data.can_view_event_calendar === false);
   }
 
   function updateDayNoteRangeControl() {
@@ -4188,7 +4256,7 @@
     const start = form?.elements.namedItem('date')?.value || '';
     if (!input || !start) return;
     input.min = start;
-    input.max = lastDateOfMonth(start.slice(0, 7));
+    input.max = dayNoteEdit?.occurrenceOnly ? addDays(start, 31) : lastDateOfMonth(start.slice(0, 7));
     if (!input.value || input.value < start) input.value = start;
     if (input.value > input.max) input.value = input.max;
     const dayCount = Math.round((new Date(`${input.value}T12:00:00`) - new Date(`${start}T12:00:00`)) / 86400000) + 1;
@@ -4203,14 +4271,27 @@
   async function saveDayNote(clear = false) {
     if (state.noteRowsBusy) return;
     const form = ui.dayNoteForm;
+    const editingRepeat = form.dataset.editingRepeat === 'true';
+    const occurrenceOnly = dayNoteEdit?.occurrenceOnly;
+    const occurrence = occurrenceOnly ? dayNoteEdit.occurrence : null;
+    if (clear && editingRepeat && !await hub.confirm({
+      title: occurrenceOnly ? 'Delete this occurrence?' : 'Delete this series?',
+      message: occurrenceOnly ? `Remove the entry on ${formatDate(occurrence.occurrence_start)}?` : 'Remove the repeating entry and all its occurrences from the Rota?',
+      confirmLabel: occurrenceOnly ? 'Delete occurrence' : 'Delete series', danger: true,
+    })) return;
+    if (state.noteRowsBusy) return;
     const rowId = Number(form.elements.namedItem('row_id').value) || 0;
-    const date = form.elements.namedItem('date').value;
+    const visibleDate = form.elements.namedItem('date').value;
+    const date = occurrenceOnly ? dayNoteEdit.series.shift_date : visibleDate;
     const note = clear ? '' : form.elements.namedItem('note').value;
     const bankHoliday = form.elements.namedItem('bank_holiday').checked;
     const bankHolidayTitle = form.elements.namedItem('bank_holiday_title').value.trim() || 'Bank holiday';
-    const backgroundColor = form.elements.namedItem('background_color').value;
-    const noteEndsOn = form.elements.namedItem('note_ends_on').value || date;
+    const backgroundColor = clear && editingRepeat ? '' : form.elements.namedItem('background_color').value;
+    const noteEndsOn = form.elements.namedItem('note_ends_on').value || visibleDate;
+    const schedule = clear ? { repeat_rule: 'none' } : dayRepeat?.read();
     const formatting = formattingFromForm(form, { colour: 'note_text_color', size: 'note_font_size_px', bold: 'note_bold', italic: 'note_italic', underline: 'note_underline', align: 'note_align' });
+    const month = state.month;
+    let refresh = false;
     setNoteRowsBusy(true);
     try {
       const response = await hub.api('/api/rota/day', {
@@ -4226,37 +4307,48 @@
           note_italic: formatting.is_italic,
           note_underline: formatting.is_underline,
           note_align: formatting.text_align,
-          ...(rowId ? { row_id: rowId } : { bank_holiday: bankHoliday, bank_holiday_title: bankHolidayTitle }),
+          ...(occurrenceOnly ? { occurrence_date: occurrence.occurrence_date, occurrence_start: occurrence.occurrence_start, remove_occurrence: clear }
+            : (schedule ? { repeat_schedule: schedule, editing_repeat: editingRepeat } : {})),
+          ...(rowId ? { row_id: rowId } : (form.dataset.editHoliday === 'true' && !(clear && editingRepeat)
+            ? { bank_holiday: bankHoliday, bank_holiday_title: bankHolidayTitle } : {})),
         },
       });
-      state.data.day_notes ||= {};
-      const notes = dayNotesFor(rowId);
-      if (response.day_note.deleted) delete notes[date];
-      else notes[date] = response.day_note;
-      (response.absorbed_day_notes || []).forEach((absorbed) => {
-        if (absorbed.deleted) delete notes[absorbed.shift_date];
-        else notes[absorbed.shift_date] = absorbed;
-      });
-      if (!rowId) {
-        state.data.bank_holidays ||= {};
-        if (response.bank_holiday.deleted) delete state.data.bank_holidays[date];
-        else state.data.bank_holidays[date] = response.bank_holiday;
-        [state.data.days, state.data.calendar_days || []].forEach((days) => {
-          const day = days.find((item) => item.date === date);
-          if (day) {
-            day.bank_holiday = !response.bank_holiday.deleted;
-            day.bank_holiday_title = response.bank_holiday.title || '';
-          }
+      if (state.month !== month) return;
+      refresh = response.repeat_changed || Object.keys(state.data.day_note_repeat_sources || {}).length > 0;
+      if (!refresh) {
+        state.data.day_notes ||= {};
+        const notes = dayNotesFor(rowId);
+        if (response.day_note.deleted) delete notes[date];
+        else notes[date] = response.day_note;
+        (response.absorbed_day_notes || []).forEach((absorbed) => {
+          if (absorbed.deleted) delete notes[absorbed.shift_date];
+          else notes[absorbed.shift_date] = absorbed;
         });
+        if (!rowId) {
+          state.data.bank_holidays ||= {};
+          if (response.bank_holiday.deleted) delete state.data.bank_holidays[date];
+          else state.data.bank_holidays[date] = response.bank_holiday;
+          [state.data.days, state.data.calendar_days || []].forEach((days) => {
+            const day = days.find((item) => item.date === date);
+            if (day) {
+              day.bank_holiday = !response.bank_holiday.deleted;
+              day.bank_holiday_title = response.bank_holiday.title || '';
+            }
+          });
+        }
+        renderNoteRows();
       }
-      renderNoteRows();
       hub.closeDialog(ui.dayNoteDialog);
-      const savedEnd = response.day_note.note_ends_on || date;
-      const savedRange = note && savedEnd > date ? `${formatDate(date)}–${formatDate(savedEnd)}` : formatDate(date);
-      hub.toast(rowId ? 'Additional note saved' : 'Day settings saved', `${savedRange}${bankHoliday ? ` · ${bankHolidayTitle}` : ''}${backgroundColor ? ` · ${backgroundColor}` : ''}`);
+      const savedEnd = response.day_note.note_ends_on || visibleDate;
+      const savedRange = note && savedEnd > visibleDate ? `${formatDate(visibleDate)}–${formatDate(savedEnd)}` : formatDate(visibleDate);
+      const title = occurrenceOnly ? (clear ? 'Occurrence deleted' : 'Occurrence saved')
+        : (clear && editingRepeat ? 'Series deleted' : (response.repeat_changed ? 'Repeat schedule saved' : (rowId ? 'Additional note saved' : 'Day settings saved')));
+      const changes = clear && editingRepeat ? savedRange : `${savedRange}${bankHoliday ? ` · ${bankHolidayTitle}` : ''}${backgroundColor ? ` · ${backgroundColor}` : ''}`;
+      hub.toast(title, changes);
     } catch (error) {
       hub.toast('Day settings were not saved', error.message, 'error', 5000);
     } finally { setNoteRowsBusy(false); }
+    if (refresh && state.month === month) await loadMonth(month, { preserveScroll: true, liveUpdate: true });
   }
 
   async function saveMonthSettings() {
@@ -6035,6 +6127,11 @@
   ui.grid.addEventListener('click', (event) => {
     if (consumeDragClick(event)) return;
     if (event.target.closest('.rota-calendar-event')) return;
+    const repeatOrigin = event.target.closest('[data-edit-day-repeat]');
+    if (repeatOrigin) {
+      openDayNote(repeatOrigin.dataset.editDayRepeat, Number(repeatOrigin.closest('.note-cell').dataset.noteRowId), { dateSettings: true });
+      return;
+    }
     const expand = event.target.closest('.day-note-expand-trigger,.rota-calendar-summary');
     if (expand) {
       event.preventDefault();
@@ -6042,7 +6139,7 @@
       return;
     }
     const header = event.target.closest('.date-head.note-button, .note-cell.note-button');
-    if (header) { openDayNote(header.dataset.date, Number(header.dataset.noteRowId) || 0); return; }
+    if (header) { openDayNote(header.dataset.date, Number(header.dataset.noteRowId) || 0, { dateSettings: header.classList.contains('date-head') }); return; }
     const button = event.target.closest('.rota-cell-button');
     if (!button) return;
     if (canEdit && state.editing && event.shiftKey) {
@@ -6361,6 +6458,12 @@
     updateTextFormatPreview('day');
   });
   ui.dayNoteForm?.elements.namedItem('note_ends_on')?.addEventListener('change', updateDayNoteRangeControl);
+  ui.dayNoteForm?.querySelector('[data-repeat-schedule]')?.addEventListener('change', () => dayRepeat?.refresh({ animate: true }));
+  dayRepeatScope?.select.addEventListener('change', () => {
+    if (!dayNoteEdit) return;
+    rememberDayNoteDraft();
+    fillDayNoteEditor();
+  });
   ui.dayNoteSingle?.addEventListener('click', () => {
     const form = ui.dayNoteForm;
     form.elements.namedItem('note_ends_on').value = form.elements.namedItem('date').value;

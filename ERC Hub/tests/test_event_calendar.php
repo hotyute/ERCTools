@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/event-calendar-fixture.php';
 $check=static function(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);};
-$snapshot=static fn():array=>array_map(static fn(string $table):array=>$db->query('SELECT * FROM '.$table.' ORDER BY 1')->fetchAll(),['hub_event_calendar_events','hub_event_calendar_categories','hub_event_calendar_history','hub_live_revisions','rota_audit_log','hub_notifications']);
+$snapshot=static fn():array=>array_map(static fn(string $table):array=>$db->query('SELECT * FROM '.$table.' ORDER BY 1')->fetchAll(),['hub_event_calendar_events','hub_event_calendar_categories','hub_event_calendar_history','hub_live_revisions','rota_audit_log','hub_notifications','hub_repeat_exceptions']);
 $reject=static function(Closure $action)use($snapshot,$check,$db):void{$before=$snapshot();try{$action();throw new LogicException('Invalid event action accepted.');}catch(InvalidArgumentException){}$check(!$db->inTransaction()&&$before===$snapshot(),'A rejected event action partially changed data.');};
 $base=['title'=>'Team briefing','description'=>'Shared notes','category_id'=>2,'location'=>'Office','start_date'=>'2026-10-22','end_date'=>'2026-10-22','all_day'=>false,'start_time'=>'09:00','end_time'=>'10:00'];
 $reject(fn()=>$repo->overview(['id'=>0],'2026-10-01','2026-10-31'));
@@ -341,6 +341,43 @@ $check(in_array($seriesWithExclusions['id'], array_column($rotaForMove, 'id'), t
 $beforeMonthEnd = $repo->save($seriesWithExclusions['id'], ['version' => $seriesWithExclusions['version'], 'repeat_until' => '2027-02-27'], $manager);
 $check($startsFor($beforeMonthEnd, '2027-03-01', '2027-03-02') === [], 'A cutoff before the last day of the month must exclude the missing occurrence.');
 
+$series = $repo->save(null, array_replace($base, [
+    'title' => 'Weekly checks', 'start_date' => '2032-02-03', 'end_date' => '2032-02-03',
+    'repeat_rule' => 'weekly', 'repeat_until' => '2032-02-17',
+]), $manager);
+$selected = ['occurrence_date' => '2032-02-10', 'occurrence_start' => '2032-02-10'];
+$move = ['version' => $series['version'], 'title' => 'Rescheduled check', 'linked_rota' => true, 'rota_title' => 'Team check',
+    'start_date' => '2032-04-05', 'end_date' => '2032-04-05'] + $selected;
+$reject(fn () => $repo->save($series['id'], $move, $writer));
+$reject(fn () => $repo->save($series['id'], array_replace($move, ['occurrence_start' => '2032-02-11']), $manager));
+$updated = $repo->save($series['id'], $move, $manager);
+$check($updated['title'] === 'Weekly checks' && $updated['version'] === $series['version'] + 1
+    && $startsFor($series, '2032-02-01', '2032-02-29') === ['2032-02-03', '2032-02-17'],
+    'Editing an occurrence changed the series or left an event on the old day.');
+$moved = $repo->detail($series['id'], $staff, $selected['occurrence_date'])['selected_occurrence'];
+$check($moved['occurrence_changed'] && $moved['title'] === 'Rescheduled check' && $moved['occurrence_start'] === '2032-04-05'
+    && $occurrencesFor($series, '2032-04-01', '2032-04-30')[0]['title'] === $moved['title']
+    && $repo->rotaDays($staff, '2032-04-01', '2032-04-30')['2032-04-05'][0]['title'] === 'Team check'
+    && str_contains($repo->ical($staff, '2032-04-01', '2032-04-30'), 'SUMMARY:Rescheduled check'),
+    'The edited event outside the original series range was missing from the calendar, Rota, export, or detail.');
+$deleted = $repo->archive($series['id'], ['version' => $updated['version'], 'occurrence_start' => '2032-04-05'] + $selected, $manager);
+$check($deleted['deleted_at'] === null && !$occurrencesFor($series, '2032-04-01', '2032-04-30')
+    && !$repo->rotaDays($staff, '2032-04-01', '2032-04-30')
+    && $startsFor($series, '2032-02-01', '2032-02-29') === ['2032-02-03', '2032-02-17'],
+    'Deleting the edited occurrence did not preserve the remaining dates or remove its Rota link.');
+
+$colliding = $repo->save(null, array_replace($base, [
+    'title' => 'Daily checks with weekend moves', 'start_date' => '2026-10-31', 'end_date' => '2026-10-31',
+    'repeat_rule' => 'daily', 'repeat_until' => '2026-11-03', 'repeat_weekend_direction' => 'forward',
+]), $manager);
+$monday = $occurrencesFor($colliding, '2026-11-02', '2026-11-02');
+$check(count($monday) === 1 && $monday[0]['occurrence_date'] === '2026-10-31',
+    'Colliding slots did not expose one stable occurrence on Monday.');
+$repo->archive($colliding['id'], ['version' => $colliding['version'],
+    'occurrence_date' => $monday[0]['occurrence_date'], 'occurrence_start' => '2026-11-02'], $manager);
+$check($startsFor($colliding, '2026-10-31', '2026-11-03') === ['2026-11-03'],
+    'Deleting one displayed occurrence uncovered a duplicate for the same day.');
+
 $strippedRepo = new ERCHub\EventCalendarRepository($db, showRotaBadgesWithoutAccess: false, allowStrippedCalendarAccess: true);
 $stripDates = ['2035-04-01', '2035-04-04'];
 $baseStrip = array_replace($base, ['start_date' => '2035-04-01', 'end_date' => '2035-04-02', 'start_time' => '20:00', 'end_time' => '00:00']);
@@ -371,4 +408,4 @@ $reject(fn() => $strippedRepo->overview($calendarOff, $stripDates[0], $stripDate
 $reject(fn() => $strippedRepo->detail($linkedStrip['id'], $calendarOff));
 $reject(fn() => $strippedRepo->ical($calendarOff, ...$stripDates));
 $reject(fn() => $strippedRepo->save(null, $baseStrip, $calendarOff));
-echo "Event Calendar: permissions, recurrence moves, Rota Titles and links, recovery, export and Observer scope passed.\n";
+echo "Event Calendar: permissions, recurrence moves and exceptions, Rota Titles and links, recovery, export and Observer scope passed.\n";

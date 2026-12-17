@@ -36,6 +36,7 @@ struct MapOverlayPositions
     bool responderChatCollapsed = false;
     float allIncidentsX = 0.0f;
     float allIncidentsY = 0.0f;
+    AllIncidentsOverlay::LayoutState allIncidents;
     float roadDepictionsX = 0.0f;
     float roadDepictionsY = 0.0f;
 };
@@ -151,6 +152,7 @@ public:
     void SetEarthquakeOverlayVisible(bool visible);
     void SetWeatherSystems(const std::vector<WeatherSystemEvent>& systems);
     void SetWeatherSystemOverlayVisible(bool visible);
+    void SetWeatherRadarVisible(bool visible);
     void SetWeatherWarnings(const std::vector<WeatherWarningEvent>& warnings);
     void SetWeatherWarningOverlayVisible(bool visible);
     void SetWeatherWarningPolygonsVisible(bool visible);

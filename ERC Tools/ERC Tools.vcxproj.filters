@@ -159,6 +159,9 @@
     <ClCompile Include="src\data\weather\weather_intensity.cpp">
       <Filter>Source Files\data\weather</Filter>
     </ClCompile>
+    <ClCompile Include="src\data\weather\weather_radar.cpp">
+      <Filter>Source Files\data\weather</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\app\app_state.h">
@@ -246,6 +249,9 @@
       <Filter>Header Files\ui\windows</Filter>
     </ClInclude>
     <ClInclude Include="include\data\weather\weather_intensity.h">
+      <Filter>Header Files\data\weather</Filter>
+    </ClInclude>
+    <ClInclude Include="include\data\weather\weather_radar.h">
       <Filter>Header Files\data\weather</Filter>
     </ClInclude>
   </ItemGroup>

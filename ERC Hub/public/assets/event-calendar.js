@@ -31,12 +31,9 @@
   const field = name => form?.elements.namedItem(name);
   const rotaTitleField = editor?.querySelector('[data-event-rota-title]');
   const sameRotaTitle = editor?.querySelector('[data-event-rota-title-same]');
-  const repeatExclusions = editor?.querySelector('[data-event-repeat-exclusions]');
-  const missingDatesFlag = editor?.querySelector('[data-event-missing-dates]');
-  const repeatMoveSettings = editor?.querySelector('[data-event-repeat-move-settings]');
-  const repeatMoveWeekday = editor?.querySelector('[data-event-repeat-move-weekday]');
-  const repeatMoveExample = editor?.querySelector('[data-event-repeat-move-example]');
-  const weekdays = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  const repeatRoot = editor?.querySelector('[data-repeat-schedule]');
+  const repeat = hub.repeatSchedule.create(repeatRoot, () => field('start_date').value || selected);
+  const detailScope = hub.repeatSchedule.editScope(detail);
   let customRotaTitle = '';
   const formatEditors = new Map();
   const formatDisclosures = new Map();
@@ -60,9 +57,9 @@
   let horizontal = preferences.horizontal !== false;
   let selected = data.selected_date || data.today;
   let readSequence = 0, detailSequence = 0, saving = false, current = null, editing = null;
+  let editedOccurrence = null;
   const editorSize = form ? hub.createSizeTransition(form.querySelector('[data-event-schedule]')) : null;
   const rotaSettingsSize = form ? hub.createSizeTransition(form.querySelector('[data-event-rota-settings]'), {duration:220}) : null;
-  const repeatDisclosure = editor ? hub.createDisclosure(editor.querySelector('[data-event-repeat-details]')) : null;
   const setPreferences = () => { try { localStorage.setItem(preferenceKey,JSON.stringify({view,horizontal})); } catch {} };
   const animations = new Map();
   function animate(node, frames, options = {}) {
@@ -137,7 +134,7 @@
       return `<div class="event-card event-card-readonly${compact ? ' compact' : ''}" data-live-key="${esc(context)}:${esc(event.occurrence_key)}" style="${palette(event)}" title="${esc(event.title)}"><strong>${esc(event.title)}</strong></div>`;
     }
     const when = event.occurrence_start !== event.occurrence_end ? `${label(event.occurrence_start)} – ${label(event.occurrence_end)} · ` : '';
-    return `<button type="button" class="event-card${compact ? ' compact' : ''}${event.status === 'cancelled' ? ' cancelled' : ''}" data-event-open="${event.id}" data-occurrence="${event.occurrence_start}" data-live-key="${esc(context)}:${esc(event.occurrence_key)}" style="${palette(event)}" title="${esc(event.title)} · ${esc(hub.events.timeLabel(event))}"><span class="event-card-time">${esc(compact && !event.all_day ? event.start_time : hub.events.timeLabel(event))}</span><strong>${esc(event.title)}</strong>${compact ? '' : `<small>${esc(when)}${esc(event.category_name)}${event.location ? ` · ${esc(event.location)}` : ''}</small>`}<span class="event-card-flags">${event.linked_rota ? `<span title="Linked to Rota" aria-label="Linked to Rota">${icon('link')}</span>` : ''}${event.repeat_rule !== 'none' ? `<span title="Repeating event" aria-label="Repeating event">${icon('repeat')}</span>` : ''}${event.status !== 'confirmed' ? `<span>${esc(event.status)}</span>` : ''}</span></button>`;
+    return `<button type="button" class="event-card${compact ? ' compact' : ''}${event.status === 'cancelled' ? ' cancelled' : ''}" data-event-open="${event.id}" data-occurrence="${event.occurrence_start}" data-occurrence-date="${esc(event.occurrence_date)}" data-live-key="${esc(context)}:${esc(event.occurrence_key)}" style="${palette(event)}" title="${esc(event.title)} · ${esc(hub.events.timeLabel(event))}"><span class="event-card-time">${esc(compact && !event.all_day ? event.start_time : hub.events.timeLabel(event))}</span><strong>${esc(event.title)}</strong>${compact ? '' : `<small>${esc(when)}${esc(event.category_name)}${event.location ? ` · ${esc(event.location)}` : ''}</small>`}<span class="event-card-flags">${event.linked_rota ? `<span title="Linked to Rota" aria-label="Linked to Rota">${icon('link')}</span>` : ''}${event.repeat_rule !== 'none' ? `<span title="Repeating event" aria-label="Repeating event">${icon('repeat')}</span>` : ''}${event.status !== 'confirmed' ? `<span>${esc(event.status)}</span>` : ''}</span></button>`;
   }
   function updateCategories() {
     const select = ui('category');
@@ -241,21 +238,6 @@
     if (opening) opening.addEventListener('finish', reveal, {once:true});
     else reveal();
   }
-  function repeatMoveFor() {
-    if (!field('avoid_bank_holidays').checked) return null;
-    return field('avoid_weekends').checked ? 'weekends_and_bank_holidays' : 'bank_holidays';
-  }
-  function repeatMoveSummary(direction, weekday, moveFor = null) {
-    const forward = direction === 'forward';
-    const subject = moveFor === 'bank_holidays' ? 'Bank Holiday' : (moveFor ? 'Weekend and Bank Holiday' : 'Weekend');
-    const destination = weekday ? weekdays[weekday] : (moveFor ? 'weekday' : weekdays[forward ? 1 : 5]);
-    return `${subject} starts move to the ${forward ? 'next' : 'previous'}${moveFor ? ' available' : ''} ${destination}.`;
-  }
-  function missingDatesSummary(direction) {
-    return direction === 'forward'
-      ? 'Missing dates move to the first day of the next month.'
-      : 'Missing dates move to the last day of the month.';
-  }
   function editorControls({transition=true}={}) {
     if(!form)return;
     const times=editor.querySelector('[data-event-times]'),wasTimed=!times.hidden;
@@ -263,30 +245,8 @@
       const timed=!field('all_day').checked;
       times.hidden=!timed;
       ['start_time','end_time'].forEach(name=>{field(name).disabled=!timed;field(name).required=timed;});
-      const rule=field('repeat_rule').value;
-      const repeat=rule!=='none';
-      editor.querySelector('[data-event-repeat-until]').hidden=!repeat;
-      field('repeat_until').required=repeat;field('repeat_until').disabled=!repeat;
-      repeatExclusions.hidden = field('avoid_weekends').disabled = field('avoid_bank_holidays').disabled = !repeat;
-      const hasMissingDates = rule === 'monthly' || rule === 'yearly';
-      missingDatesFlag.hidden = field('shift_missing_dates').disabled = !hasMissingDates;
-      const moveFor = repeatMoveFor();
-      const moveExcludedDays = repeat && (field('avoid_weekends').checked || moveFor !== null);
-      const moveMissingDates = hasMissingDates && field('shift_missing_dates').checked;
-      const canMove = moveExcludedDays || moveMissingDates;
-      repeatMoveSettings.hidden = field('repeat_weekend_direction').disabled = !canMove;
-      repeatMoveWeekday.hidden = field('repeat_weekend_weekday').disabled = !moveExcludedDays;
-      if (canMove) {
-        const direction = field('repeat_weekend_direction').value;
-        const example = [
-          moveMissingDates && missingDatesSummary(direction),
-          moveExcludedDays && repeatMoveSummary(direction, field('repeat_weekend_weekday').value, moveFor),
-        ].filter(Boolean).join(' ');
-        if (repeatMoveExample.textContent !== example) repeatMoveExample.textContent = example;
-      }
       field('end_date').min=field('start_date').value;
-      field('repeat_until').min=field('start_date').value;
-      if(repeat&&!field('repeat_until').value){const d=date(field('start_date').value||selected);d.setUTCFullYear(d.getUTCFullYear()+1);field('repeat_until').value=key(d);}
+      repeat.refresh();
     },{animate:transition});
     if(transition&&!wasTimed&&!times.hidden)animate(times,[{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}]);
     applyPalette(editor,data.categories.find(category=>String(category.id)===field('category_id').value));
@@ -295,41 +255,40 @@
     rotaLink.disabled=!data.can_link_rota;
     editor.querySelector('[data-event-rota-link]').hidden=rotaLink.disabled;
     editor.querySelector('[data-event-rota-link-help]').hidden=!rotaLink.disabled;
-    const linked=rotaLink.disabled?Boolean(editing?.linked_rota):rotaLink.checked;
+    const linked = rotaLink.disabled ? Boolean((editedOccurrence ?? editing)?.linked_rota) : rotaLink.checked;
     syncRotaTitle(!rotaLink.disabled && linked, transition);
-    editor.querySelector('[data-event-series-warning]').textContent=[field('repeat_rule').value!=='none'?'Whole series':null,linked?'Linked to Rota':'Calendar only'].filter(Boolean).join(' · ');
+    const scopeLabel = editedOccurrence ? 'This occurrence only' : (field('repeat_rule').value !== 'none' ? 'Whole series' : null);
+    editor.querySelector('[data-event-series-warning]').textContent = [scopeLabel, linked ? 'Linked to Rota' : 'Calendar only'].filter(Boolean).join(' · ');
   }
-  function openEditor(event=null, start=selected) {
+  function openEditor(event=null, start=selected, occurrence=null) {
     if(!form||!data.can_write||saving)return;
-    ++detailSequence;editing=event;form.reset();
+    ++detailSequence;editing=event;editedOccurrence=occurrence;form.reset();
+    if (occurrence) event = { ...occurrence, start_date: occurrence.occurrence_start, end_date: occurrence.occurrence_end };
     const category=editor.querySelector('[data-event-editor-category]');
     dom.html(category,'<option value="">Uncategorised</option>'+data.categories.filter(c=>c.active||c.id===event?.category_id).map(c=>`<option value="${c.id}" style="background:${color(c.color)};color:${color(c.text_color)}">${esc(c.name)}${c.active?'':' (retired)'}</option>`).join(''));
-    const values={title:'',description:'',location:'',category_id:data.categories.find(c=>c.active)?.id||'',status:'confirmed',start_date:start,end_date:start,start_time:'09:00',end_time:'10:00',repeat_rule:'none',repeat_until:'',...event};
-    for(const name of ['title','description','location','category_id','status','start_date','end_date','start_time','end_time','repeat_rule','repeat_until'])field(name).value=values[name]??(name==='start_time'?'09:00':name==='end_time'?'10:00':'');
+    const values={title:'',description:'',location:'',category_id:data.categories.find(c=>c.active)?.id||'',status:'confirmed',start_date:start,end_date:start,start_time:'09:00',end_time:'10:00',...event};
+    for(const name of ['title','description','location','category_id','status','start_date','end_date','start_time','end_time'])field(name).value=values[name]??(name==='start_time'?'09:00':name==='end_time'?'10:00':'');
     field('all_day').checked=event?event.all_day:true;field('linked_rota').checked=Boolean(event?.linked_rota);
-    const movesRepeats = Boolean(event?.repeat_weekend_direction);
-    field('avoid_weekends').checked = movesRepeats && event?.repeat_move_for !== 'bank_holidays';
-    field('avoid_bank_holidays').checked = movesRepeats && event?.repeat_move_for != null;
-    field('shift_missing_dates').checked = Boolean(event?.repeat_missing_date_direction);
-    field('repeat_weekend_direction').value = event?.repeat_weekend_direction ?? event?.repeat_missing_date_direction ?? 'forward';
-    field('repeat_weekend_weekday').value = event?.repeat_weekend_weekday ?? '';
+    repeatRoot.hidden = Boolean(occurrence);
+    repeat.set(occurrence ? null : event);
     customRotaTitle = event?.rota_title ?? '';
     sameRotaTitle.checked = event?.rota_title == null;
     formatEditors.forEach((control,scope) => {
       control.set(event?.text_format?.[scope]);
       formatDisclosures.get(scope).setOpen(false,{animate:false});
     });
-    editor.querySelector('[data-event-editor-title]').textContent=event?'Edit event':'New event';
+    editor.querySelector('[data-event-editor-title]').textContent = occurrence ? 'Edit this occurrence' : (event ? 'Edit event' : 'New event');
     editor.querySelector('[data-event-error]').hidden=true;
-    repeatDisclosure.setOpen(Boolean(event&&event.repeat_rule!=='none'),{animate:false});
     editorControls({transition:false});if(detail.open)hub.closeDialog(detail);showEventDialog(editor);form.querySelector('.dialog-body').scrollTop=0;field('title').focus({preventScroll:true});
   }
-  async function openEvent(id, occurrence=selected) {
+  async function openEvent(id, occurrence=selected, originalDate='') {
     if (stripped || !detail) return;
     const sequence = ++detailSequence;
-    const preview = data.events.find(event => event.id === id && event.occurrence_start === occurrence)
+    const preview = data.events.find(event => event.id === id && originalDate && event.occurrence_date === originalDate)
+      ?? data.events.find(event => event.id === id && event.occurrence_start === occurrence)
       ?? data.events.find(event => event.id === id && event.occurrence_start <= occurrence && event.occurrence_end >= occurrence);
     current = null;
+    detailScope?.set(false);
     applyPalette(detail, preview);
     detailTitle.textContent = preview?.title ?? 'Event details';
     hub.textFormatting.apply(detailTitle, {is_bold:true}, {boldWeight:'800'});
@@ -338,18 +297,22 @@
     dom.html(detailActions, '');
     if (!detail.open) showEventDialog(detail);
     try {
-      const response = await hub.api(`/api/event-calendar/${id}`);
+      const original = originalDate || preview?.occurrence_date;
+      const query = original && !preview?.deleted_at ? `?occurrence_date=${encodeURIComponent(original)}` : '';
+      const response = await hub.api(`/api/event-calendar/${id}${query}`);
       if (sequence !== detailSequence || !detail.open) return;
       current=response.event;
-      applyPalette(detail,current);
-      const event=current, category=`<span class="event-category-badge" style="${palette(event)}">${esc(event.category_name)}</span>`;
-      const startsOn = preview?.occurrence_start ?? event.first_occurrence_start ?? event.start_date;
+      const instance = current.selected_occurrence;
+      const event = instance ? { ...current, ...instance } : current;
+      applyPalette(detail,event);
+      const category=`<span class="event-category-badge" style="${palette(event)}">${esc(event.category_name)}</span>`;
+      const startsOn = instance?.occurrence_start ?? preview?.occurrence_start ?? event.first_occurrence_start ?? event.start_date;
       const durationDays = (date(event.end_date) - date(event.start_date)) / 86400000;
-      const endsOn = preview?.occurrence_end ?? addDays(startsOn, durationDays);
+      const endsOn = instance?.occurrence_end ?? preview?.occurrence_end ?? addDays(startsOn, durationDays);
       const rotaDate = startsOn <= occurrence && occurrence <= endsOn ? occurrence : startsOn;
       const repeatSummary = [
-        event.repeat_missing_date_direction && missingDatesSummary(event.repeat_missing_date_direction),
-        event.repeat_weekend_direction && repeatMoveSummary(event.repeat_weekend_direction, event.repeat_weekend_weekday, event.repeat_move_for),
+        event.repeat_missing_date_direction && hub.repeatSchedule.missingDatesSummary(event.repeat_missing_date_direction),
+        event.repeat_weekend_direction && hub.repeatSchedule.moveSummary(event.repeat_weekend_direction, event.repeat_weekend_weekday, event.repeat_move_for),
       ].filter(Boolean).map(summary => `<small>${esc(summary)}</small>`).join('');
       detailTitle.textContent=event.title;
       dom.html(detailBody,`${category}<span class="event-detail-status">${esc(event.deleted_at?'Deleted':event.status)}</span><dl class="event-detail-fields"><div><dt>When</dt><dd>${esc(label(startsOn))}${endsOn!==startsOn?' – '+esc(label(endsOn)):''}<br>${esc(hub.events.timeLabel(event))}</dd></div>${event.repeat_rule!=='none'?`<div><dt>Repeat</dt><dd>${esc(event.repeat_rule)} through ${esc(label(event.repeat_until))}${repeatSummary}</dd></div>`:''}${event.location?`<div><dt>Location</dt><dd>${esc(event.location)}</dd></div>`:''}<div><dt>Rota</dt><dd>${event.linked_rota?'Linked to Day Settings'+(event.status==='cancelled'?' (hidden while cancelled)':''):'Not linked'}${event.linked_rota&&data.can_view_rota?` <a href="${esc(hub.url(`/rota?month=${rotaDate.slice(0,7)}&focus_date=${rotaDate}`))}">Open Rota ↗</a>`:''}</dd></div><div><dt>Added by</dt><dd>${esc(event.creator_name)}</dd></div></dl>${event.description?`<section class="event-detail-description"><h3>Description</h3><p>${esc(event.description)}</p></section>`:''}<details class="event-disclosure" data-event-history><summary>History (${event.history.length}) <i class="ui-chevron" aria-hidden="true"></i></summary><div>${event.history.map(h=>`<article class="event-history-row"><strong>${esc(h.summary)}</strong><small>${esc(h.actor_name)} · ${esc(h.created_at)}</small></article>`).join('')}</div></details>`);
@@ -365,6 +328,7 @@
           data.can_manage ? '<button type="button" class="text-button danger-text" data-event-action="delete">Delete</button>' : '',
         ].join('');
       dom.html(detailActions, actions);
+      detailScope?.set(Boolean(instance && !event.deleted_at && (event.can_edit || data.can_manage)), instance?.occurrence_changed);
     } catch (error) {
       if (sequence === detailSequence && detail.open) {
         dom.html(detailBody, `<p class="event-form-error" role="alert">${esc(error.message || 'Could not load this event. Please try again.')}</p>`);
@@ -391,12 +355,7 @@
     try {
       const input = Object.fromEntries(new FormData(form));
       input.all_day = field('all_day').checked;
-      const direction = input.repeat_weekend_direction ?? null;
-      const excludesDays = input.avoid_weekends || input.avoid_bank_holidays;
-      input.repeat_missing_date_direction = input.shift_missing_dates ? direction : null;
-      input.repeat_weekend_direction = excludesDays ? direction : null;
-      input.repeat_weekend_weekday = excludesDays ? input.repeat_weekend_weekday || null : null;
-      input.repeat_move_for = excludesDays ? repeatMoveFor() : null;
+      Object.assign(input, repeat.read());
       delete input.avoid_weekends;
       delete input.avoid_bank_holidays;
       delete input.shift_missing_dates;
@@ -407,6 +366,10 @@
       input.text_format = Object.fromEntries([...formatEditors].map(([scope, control]) => [scope, control.read()]));
       Object.keys(input).filter(name => /^event_(title|description)_/.test(name)).forEach(name => delete input[name]);
       if (editing) input.version = editing.version;
+      if (editedOccurrence) {
+        input.occurrence_date = editedOccurrence.occurrence_date;
+        input.occurrence_start = editedOccurrence.occurrence_start;
+      }
       const response = await hub.api(`/api/event-calendar${editing ? `/${editing.id}` : ''}`, {method: 'POST', body: input});
       saved = response.event;
     } catch (error) {
@@ -424,19 +387,31 @@
     }
 
     hub.closeDialog(editor);
-    selected = saved.first_occurrence_start ?? saved.start_date;
-    hub.toast('Event saved', saved.title);
+    selected = saved.selected_occurrence?.occurrence_start ?? saved.first_occurrence_start ?? saved.start_date;
+    hub.toast(editedOccurrence ? 'Occurrence saved' : 'Event saved', saved.selected_occurrence?.title ?? saved.title);
     // Keep the grid's click targets steady while the saved entry loads.
     void refresh();
   });
   detail?.addEventListener('click',async event=>{
     const action=event.target.closest('[data-event-action]')?.dataset.eventAction;if(!action||!current||saving)return;
-    if(action==='edit')return openEditor(current);
+    const only = detailScope?.onlyOccurrence() ? current.selected_occurrence : null;
+    if(action==='edit')return openEditor(current, selected, only);
     if(action==='duplicate'){const copy={...current,title:`${current.title} (copy)`,linked_rota:false,rota_title:null};openEditor(copy);editing=null;editor.querySelector('[data-event-editor-title]').textContent='Duplicate event';return;}
     const record=current;
-    if(action==='delete'&&!await hub.confirm({title:record.repeat_rule!=='none'?'Delete this event series?':'Delete this event?',message:'The event is removed from the calendar and linked Rota days. A calendar manager can restore it from Deleted events.',confirmLabel:'Delete event',danger:true}))return;
+    if (action === 'delete' && !await hub.confirm({
+      title: only ? 'Delete this occurrence?' : (record.repeat_rule !== 'none' ? 'Delete this event series?' : 'Delete this event?'),
+      message: only ? `Remove the event on ${label(only.occurrence_start)} from the calendar and its linked Rota days?`
+        : 'The event is removed from the calendar and linked Rota days. A calendar manager can restore it from Deleted events.',
+      confirmLabel: only ? 'Delete occurrence' : 'Delete event', danger: true,
+    })) return;
     saving=true;
-    try{await hub.api(`/api/event-calendar/${record.id}/${action}`,{method:'POST',body:{version:record.version}});hub.closeDialog(detail);void refresh({transition:true});hub.toast(action==='restore'?'Event restored':'Event deleted',record.title);}
+    try {
+      const body = { version: record.version };
+      if (only && action === 'delete') Object.assign(body, { occurrence_date: only.occurrence_date, occurrence_start: only.occurrence_start });
+      await hub.api(`/api/event-calendar/${record.id}/${action}`, { method: 'POST', body });
+      hub.closeDialog(detail); void refresh({ transition: true });
+      hub.toast(action === 'restore' ? 'Event restored' : (only ? 'Occurrence deleted' : 'Event deleted'), only?.title || record.title);
+    }
     catch(error){setError(error);}finally{saving=false;}
   });
   function renderCategoryForms() {
@@ -460,7 +435,7 @@
   root.addEventListener('click',event=>{
     const target=event.target.closest('button, .event-card, [data-event-cell-date]');if(!target)return;
     if(target.dataset.eventSetView)return setView(target.dataset.eventSetView);
-    if(target.dataset.eventOpen)return openEvent(Number(target.dataset.eventOpen),target.dataset.occurrence);
+    if(target.dataset.eventOpen)return openEvent(Number(target.dataset.eventOpen),target.dataset.occurrence,target.dataset.occurrenceDate);
     const day = target.dataset.eventPick ?? target.dataset.eventCellDate;
     if(day){
       if(view==='month'&&day.slice(0,7)!==selected.slice(0,7))return navigate(day);
@@ -485,6 +460,6 @@
   navigation(false);render({transition:true});
   const params=new URL(window.location.href).searchParams;
   if(view!=='month')refresh();
-  if(!stripped&&params.has('event')&&/^[1-9]\d*$/.test(params.get('event')))openEvent(Number(params.get('event')));
+  if(!stripped&&params.has('event')&&/^[1-9]\d*$/.test(params.get('event')))openEvent(Number(params.get('event')), selected, params.get('occurrence_date') || '');
   else if(params.get('new')==='1'&&data.can_write)openEditor();
 })();

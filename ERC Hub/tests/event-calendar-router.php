@@ -43,7 +43,7 @@ if(str_starts_with($path,'/api/')){
             $path==='/api/test/rota-days'=>['days'=>$repo->rotaDays($user,$from,$to)],
             $path==='/api/event-calendar'&&!$post=>['data'=>$repo->overview($user,$from,$to,($_GET['deleted']??'')==='1')],
             $path==='/api/event-calendar'&&$post=>['event'=>$repo->save(null,$input,$user)],
-            preg_match('#^/api/event-calendar/(\d+)$#D',$path,$m)===1=>$post?['event'=>$repo->save((int)$m[1],$input,$user)]:['event'=>$repo->detail((int)$m[1],$user)],
+            preg_match('#^/api/event-calendar/(\d+)$#D',$path,$m)===1=>$post?['event'=>$repo->save((int)$m[1],$input,$user)]:['event'=>$repo->detail((int)$m[1],$user,$_GET['occurrence_date']??null)],
             preg_match('#^/api/event-calendar/(\d+)/(delete|restore|rota)$#D',$path,$m)===1&&$post=>['event'=>$m[2]==='rota'?$repo->linkRota((int)$m[1],$input,$user):$repo->archive((int)$m[1],$input,$user,$m[2]==='restore')],
             preg_match('#^/api/event-calendar/categories(?:/(\d+))?$#D',$path,$m)===1&&$post=>['categories'=>$repo->saveCategory(isset($m[1])?(int)$m[1]:null,$input,$user)],
             default=>throw new InvalidArgumentException('Unknown fixture endpoint '.$path),
@@ -67,7 +67,7 @@ $siteEditorState = ['can_edit' => $actor === 1];
 $activePage = 'tools-event-calendar';
 $pageTitle = 'Event Calendar';
 $pageStyles = ['event-calendar.css'];
-$pageScripts = ['live-module.js', 'event-calendar-shared.js', 'event-calendar.js'];
+$pageScripts = ['live-module.js', 'event-calendar-shared.js', 'repeat-schedule.js', 'event-calendar.js'];
 $sessionIdleMinutes = 0;
 ob_start();
 require dirname(__DIR__) . '/views/event-calendar.php';

@@ -1668,6 +1668,7 @@
         row.querySelectorAll('[data-notice-reply-edit], [data-notice-reply-delete]').forEach((button) => {
           button.disabled = replySubmitting || editing;
         });
+        row.querySelector('[data-notice-reply-like]')?.setAttribute('aria-disabled', String(replySubmitting));
       });
     };
     if (replySize) replySize.change(update, { animate });
@@ -1681,6 +1682,31 @@
     replyForm.elements.reply.value = replyNewDraft;
     replyNewDraft = '';
     syncReplyComposer({ animate: true });
+  }
+
+  function replyEngagement(reply) {
+    const engagement = element('div', 'notice-reply-engagement');
+    const canLike = repliesDialog.dataset.noticeRepliesReadonly !== '1';
+    const count = Number(reply.like_count || 0);
+    if (canLike || count > 0) {
+      const like = element(canLike ? 'button' : 'span', 'notice-reply-like');
+      like.classList.toggle('has-likes', count > 0);
+      const countLabel = `${count} ${count === 1 ? 'like' : 'likes'}`;
+      if (canLike) {
+        like.type = 'button';
+        like.dataset.noticeReplyLike = String(reply.id);
+        like.setAttribute('aria-pressed', String(Boolean(reply.liked_by_me)));
+        like.setAttribute('aria-label', `Like this reply, ${countLabel}`);
+        like.title = reply.liked_by_me ? 'Remove your like' : 'Like this reply';
+      } else {
+        like.setAttribute('role', 'img');
+        like.setAttribute('aria-label', countLabel);
+      }
+      like.append(hub.thumbsUpIcon('notice-reply-like-icon'), element('span', '', count > 0 ? String(count) : 'Like'));
+      engagement.append(like);
+    }
+    if (Array.isArray(reply.seen_by)) engagement.append(replySeenList(reply.seen_by));
+    return engagement;
   }
 
   function replySeenList(people) {
@@ -1824,7 +1850,8 @@
           } else linkPreviews.bind(link);
         });
       }
-      if (Array.isArray(reply.seen_by)) content.append(replySeenList(reply.seen_by));
+      const engagement = replyEngagement(reply);
+      if (engagement.childElementCount) content.append(engagement);
       item.append(content);
       rows.push(item);
     });
@@ -1907,6 +1934,26 @@
     }
   }
 
+  async function changeReplyLike(reply) {
+    const noticeId = activeReplyNoticeId;
+    replySubmitting = true;
+    replyRequestRevision++;
+    syncReplyComposer();
+    try {
+      const { data } = await noticeApi(`/api/notices/${noticeId}/replies/${reply.id}/like`, {
+        method: 'POST', body: { liked: !reply.liked_by_me },
+      });
+      if (activeReplyNoticeId === noticeId && repliesDialog.open) {
+        replyRequestRevision++;
+        renderReplies(data);
+      }
+    } catch (error) {
+      hub.toast('Like not updated', error.message, 'error', 5000);
+    } finally {
+      finishReplySubmission();
+    }
+  }
+
   async function deleteNoticeReply(replyId, button) {
     const noticeId = activeReplyNoticeId;
     replySubmitting = true;
@@ -1970,10 +2017,16 @@
     if (replyCharacters) replyCharacters.textContent = String(replyForm.elements.reply.value.length);
   });
   repliesBody?.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-notice-reply-edit], [data-notice-reply-delete]');
-    if (!button || replySubmitting || editingReplyId || repliesDialog.dataset.noticeRepliesReadonly === '1') return;
+    const button = event.target.closest('[data-notice-reply-edit], [data-notice-reply-delete], [data-notice-reply-like]');
+    if (!button || replySubmitting || repliesDialog.dataset.noticeRepliesReadonly === '1') return;
+    const likeId = Number(button.dataset.noticeReplyLike);
+    if (likeId) {
+      const reply = replyItems.get(likeId);
+      if (reply) void changeReplyLike(reply);
+      return;
+    }
     const reply = replyItems.get(Number(button.dataset.noticeReplyDelete || button.dataset.noticeReplyEdit));
-    if (!reply?.can_edit) return;
+    if (editingReplyId || !reply?.can_edit) return;
     if (button.hasAttribute('data-notice-reply-delete')) {
       void deleteNoticeReply(reply.id, button);
       return;

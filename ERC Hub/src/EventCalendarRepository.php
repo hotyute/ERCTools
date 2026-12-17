@@ -6,8 +6,9 @@ namespace ERCHub;
 
 require_once __DIR__ . '/ObserverAccess.php';
 require_once __DIR__ . '/TextFormatting.php';
+require_once __DIR__ . '/RepeatSchedule.php';
+require_once __DIR__ . '/RepeatExceptions.php';
 
-use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -20,11 +21,9 @@ final class EventCalendarRepository
     private const FIELDS = ['title', 'rota_title', 'description', 'location', 'category_id', 'start_date', 'end_date',
         'start_time', 'end_time', 'all_day', 'status', 'repeat_rule', 'repeat_until', 'repeat_weekend_direction',
         'repeat_weekend_weekday', 'repeat_move_for', 'repeat_missing_date_direction', 'linked_rota', 'text_format_json'];
-    private const BANK_HOLIDAYS = 'bank_holidays';
-    private const WEEKENDS_AND_BANK_HOLIDAYS = 'weekends_and_bank_holidays';
-    private const MONTH_INTERVALS = ['monthly' => 1, 'yearly' => 12];
-    private const WEEKDAYS = [1 => 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
     private readonly DateTimeZone $timezone;
+    private readonly RepeatSchedule $repeatSchedule;
+    private readonly RepeatExceptions $exceptions;
 
     public function __construct(
         private readonly PDO $db,
@@ -35,6 +34,8 @@ final class EventCalendarRepository
         private readonly bool $allowStrippedCalendarAccess = false
     ) {
         $this->timezone = new DateTimeZone($timezone);
+        $this->repeatSchedule = new RepeatSchedule($this->timezone);
+        $this->exceptions = new RepeatExceptions($db, RepeatExceptions::CALENDAR);
     }
 
     public static function canView(array $actor): bool
@@ -112,9 +113,11 @@ final class EventCalendarRepository
                 ];
             }
         } else {
-            foreach ($this->records($first, $last, $deleted, $bankHolidays) as $event) {
+            $records = $this->records($first, $last, $deleted, $bankHolidays);
+            $exceptions = $this->exceptionsFor($records);
+            foreach ($records as $event) {
                 $event['can_link_rota'] = $canLinkRota && self::canEditEvent($event, $actor);
-                array_push($occurrences, ...$this->occurrences($event, $first, $last, $bankHolidays));
+                array_push($occurrences, ...$this->occurrences($event, $first, $last, $bankHolidays, $exceptions[RepeatExceptions::key($event['id'])] ?? []));
             }
         }
         usort($occurrences, static fn (array $a, array $b): int => [$a['occurrence_start'], !($a['all_day'] ?? true), $a['start_time'] ?? null, $a['id']]
@@ -138,7 +141,7 @@ final class EventCalendarRepository
             'id', 'title', 'category_name', 'color', 'text_color', 'start_time', 'end_time',
             'all_day', 'status', 'occurrence_start', 'occurrence_end', 'occurrence_key', 'repeat_rule', 'text_format',
         ]);
-        if ($canOpenCalendar) $fields['location'] = true;
+        if ($canOpenCalendar) $fields += ['location' => true, 'occurrence_date' => true];
         [$first, $last] = $this->range($from, $to);
         $bankHolidays = $this->bankHolidays();
         $days = [];
@@ -155,9 +158,20 @@ final class EventCalendarRepository
 
     private function linkedOccurrences(DateTimeImmutable $first, DateTimeImmutable $last, array $bankHolidays): iterable
     {
-        foreach ($this->records($first, $last, false, $bankHolidays, true) as $event) {
-            if ($event['status'] !== 'cancelled') yield from $this->occurrences($event, $first, $last, $bankHolidays);
+        $records = $this->records($first, $last, false, $bankHolidays, true);
+        $exceptions = $this->exceptionsFor($records);
+        foreach ($records as $event) {
+            foreach ($this->occurrences($event, $first, $last, $bankHolidays, $exceptions[RepeatExceptions::key($event['id'])] ?? []) as $occurrence) {
+                if ($occurrence['linked_rota'] && $occurrence['status'] !== 'cancelled') yield $occurrence;
+            }
         }
+    }
+
+    private function exceptionsFor(array $events): array
+    {
+        $series = [];
+        foreach ($events as $event) if ($event['repeat_rule'] !== 'none') $series[] = [$event['id'], ''];
+        return $this->exceptions->forSeries($series);
     }
 
     private static function rotaTitle(array $event): string
@@ -183,7 +197,7 @@ final class EventCalendarRepository
         }
     }
 
-    public function detail(int $id, array $actor): array
+    public function detail(int $id, array $actor, mixed $occurrence = null): array
     {
         $this->assertView($actor);
         $query = $this->db->prepare($this->select() . ' WHERE e.id = ?');
@@ -191,7 +205,13 @@ final class EventCalendarRepository
         $row = $query->fetch();
         if (!$row || ($row['deleted_at'] !== null && !self::canManage($actor))) throw new InvalidArgumentException('This event is not available.');
         $event = $this->normalise($row);
-        $event['first_occurrence_start'] = $this->firstOccurrenceStart($event);
+        $exceptions = $event['repeat_rule'] === 'none' ? [] : $this->exceptions->forOne($id);
+        $event['first_occurrence_start'] = $this->firstOccurrenceStart($event, $exceptions);
+        if ($occurrence !== null && $event['deleted_at'] === null) {
+            $selected = $this->findOccurrence($event, $occurrence, $exceptions);
+            if ($selected === null) throw new InvalidArgumentException('This occurrence has changed. Refresh the calendar and open it again.');
+            $event['selected_occurrence'] = $this->occurrenceView($event, $selected);
+        }
         $event['can_edit'] = self::canEditEvent($event, $actor);
         $event['can_link_rota'] = $event['can_edit'] && $this->canLinkRota($actor);
         $query = $this->db->prepare("SELECT h.action, h.summary, h.created_at,
@@ -227,6 +247,8 @@ final class EventCalendarRepository
         $this->db->beginTransaction();
         try {
             $before = null;
+            $savedOccurrence = null;
+            $exceptions = [];
             if ($id !== null) {
                 $query = $this->db->prepare('SELECT * FROM hub_event_calendar_events WHERE id = ? FOR UPDATE');
                 $query->execute([$id]);
@@ -238,33 +260,23 @@ final class EventCalendarRepository
                 if ($editsEvent && !self::canEditEvent($before, $actor)) {
                     throw new InvalidArgumentException('You can only edit events you created.');
                 }
+                if ($before['repeat_rule'] !== 'none') $exceptions = $this->exceptions->forOne($id);
             }
             $summary = '';
             $changes = [];
-            if (in_array($action, ['delete', 'restore'], true)) {
+            if (array_key_exists('occurrence_date', $input)) {
+                if (!$before || !in_array($action, ['save', 'delete'], true)) {
+                    throw new InvalidArgumentException('Choose an occurrence of a repeating event.');
+                }
+                $savedOccurrence = $this->writeOccurrence($this->normalise($before), $input, $actor, $action, $exceptions);
+            } elseif (in_array($action, ['delete', 'restore'], true)) {
                 $this->db->prepare('UPDATE hub_event_calendar_events SET deleted_at = ' . ($action === 'restore' ? 'NULL' : 'CURRENT_TIMESTAMP')
                     . ', version = version + 1, updated_by_user_id = ? WHERE id = ?')->execute([$actor['id'], $id]);
                 $summary = $action === 'restore' ? 'Event restored' : 'Event deleted (recoverable)';
             } else {
                 $prior = $before ? $this->normalise($before) : [];
                 $updates = $action === 'link' ? ['linked_rota' => $input['linked_rota'] ?? null] : $input;
-                $values = $this->validate(array_replace($prior, $updates));
-                $priorRotaTitle = $prior['rota_title'] ?? null;
-                $values['rota_title'] = $priorRotaTitle;
-                if ($values['linked_rota'] && array_key_exists('rota_title', $updates)) {
-                    $values['rota_title'] = $updates['rota_title'] === null ? null : $this->text($updates['rota_title'], 200, 'Rota Title');
-                    if ($values['rota_title'] === '') {
-                        throw new InvalidArgumentException('Enter a Rota Title or select Same as Event Title.');
-                    }
-                }
-                if (!$this->canLinkRota($actor)) {
-                    if ($values['linked_rota'] !== (bool) ($prior['linked_rota'] ?? false)) {
-                        throw new InvalidArgumentException('You do not have permission to link or unlink events on the Rota.');
-                    }
-                    if ($values['rota_title'] !== $priorRotaTitle) {
-                        throw new InvalidArgumentException('You do not have permission to change the Rota Title.');
-                    }
-                }
+                $values = $this->validatedChanges($prior, $updates, $actor);
                 foreach (self::FIELDS as $field) if (!$before || ($prior[$field] ?? null) !== $values[$field]) $changes[$field] = ['before' => $prior[$field] ?? null, 'after' => $values[$field]];
                 // PDO otherwise sends false as an empty string, which strict MySQL rejects for TINYINT flags.
                 // Keep booleans in the API/history, and convert them only at the database boundary.
@@ -280,12 +292,14 @@ final class EventCalendarRepository
                 } elseif ($changes) {
                     $this->db->prepare('UPDATE hub_event_calendar_events SET ' . implode(',', array_map(static fn (string $field): string => $field . ' = ?', self::FIELDS))
                         . ', version = version + 1, updated_by_user_id = ? WHERE id = ?')->execute([...$parameters, $actor['id'], $id]);
+                    if ($values['repeat_rule'] === 'none' && $exceptions !== []) $this->exceptions->remove($id, '');
                 }
                 if ($changes) $summary = !$before ? 'Event created' : ($action === 'link' ? ($values['linked_rota'] ? 'Linked to Rota Day Settings' : 'Unlinked from Rota Day Settings') : 'Event updated');
             }
             if ($summary !== '') {
                 $this->history($id, $action, $summary, $changes, $actor);
                 $linked = (bool) ($before['linked_rota'] ?? false) || (bool) ($values['linked_rota'] ?? false);
+                foreach ($exceptions as $exception) $linked = $linked || !empty($exception['fields']['linked_rota']);
                 $record = $values ?? $before;
                 $this->changed($actor, $linked, $summary . ': ' . ($record['rota_title'] ?? $record['title']));
             }
@@ -294,7 +308,52 @@ final class EventCalendarRepository
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $error;
         }
-        return $this->detail($id, $actor);
+        return $this->detail($id, $actor, $savedOccurrence);
+    }
+
+    private function validatedChanges(array $prior, array $updates, array $actor): array
+    {
+        $values = $this->validate(array_replace($prior, $updates));
+        $priorRotaTitle = $prior['rota_title'] ?? null;
+        $values['rota_title'] = $priorRotaTitle;
+        if ($values['linked_rota'] && array_key_exists('rota_title', $updates)) {
+            $values['rota_title'] = $updates['rota_title'] === null ? null : $this->text($updates['rota_title'], 200, 'Rota Title');
+            if ($values['rota_title'] === '') throw new InvalidArgumentException('Enter a Rota Title or select Same as Event Title.');
+        }
+        if (!$this->canLinkRota($actor)) {
+            if ($values['linked_rota'] !== (bool) ($prior['linked_rota'] ?? false)) {
+                throw new InvalidArgumentException('You do not have permission to link or unlink events on the Rota.');
+            }
+            if ($values['rota_title'] !== $priorRotaTitle) throw new InvalidArgumentException('You do not have permission to change the Rota Title.');
+        }
+        return $values;
+    }
+
+    private function writeOccurrence(array $event, array $input, array $actor, string $action, array $exceptions): ?string
+    {
+        $occurrence = $this->findOccurrence($event, $input['occurrence_date'], $exceptions);
+        if ($occurrence === null || (isset($input['occurrence_start']) && $occurrence[0]->format('Y-m-d') !== $input['occurrence_start'])) {
+            throw new InvalidArgumentException('This occurrence has changed. Refresh the calendar and open it again.');
+        }
+        [$start, $end, $originals] = $occurrence;
+        $prior = $this->occurrenceView($event, $occurrence);
+        $from = $start->format('Y-m-d');
+        $to = $end->format('Y-m-d');
+        $values = null;
+        if ($action === 'save') {
+            $prior['start_date'] = $from;
+            $prior['end_date'] = $to;
+            $values = $this->validatedChanges($prior, ['repeat_rule' => 'none'] + $input, $actor);
+            $values = array_diff_key($values, array_flip(RepeatSchedule::FIELDS));
+        }
+        $this->exceptions->replace($event['id'], '', $originals, $values['start_date'] ?? $from, $values['end_date'] ?? $to, $values);
+        $this->db->prepare('UPDATE hub_event_calendar_events SET version = version + 1, updated_by_user_id = ? WHERE id = ?')
+            ->execute([$actor['id'], $event['id']]);
+        $summary = 'Occurrence on ' . $from . ($values === null ? ' deleted' : ' updated');
+        $this->history($event['id'], $values === null ? 'occurrence_deleted' : 'occurrence_updated', $summary,
+            ['occurrence_date' => $originals[0], 'start_date' => ['before' => $from, 'after' => $values['start_date'] ?? null]], $actor);
+        $this->changed($actor, $prior['linked_rota'] || !empty($values['linked_rota']), $summary . ': ' . ($prior['rota_title'] ?? $prior['title']));
+        return $values === null ? null : $originals[0];
     }
 
     public function saveCategory(?int $id, array $input, array $actor): array
@@ -366,80 +425,58 @@ final class EventCalendarRepository
         return implode("\r\n", $folded) . "\r\n";
     }
 
-    /** Expand the original series anchors, then move starts on excluded dates. */
-    public function occurrences(array $event, DateTimeImmutable $from, DateTimeImmutable $to, ?array $bankHolidays = null): array
+    public function occurrences(array $event, DateTimeImmutable $from, DateTimeImmutable $to, ?array $bankHolidays = null,
+        ?array $exceptions = null): array
     {
         $anchor = $this->date($event['start_date']);
-        $span = $anchor->diff($this->date($event['end_date']))->days;
-        $duration = new DateInterval('P' . $span . 'D');
-        $rule = $event['repeat_rule'];
-        $monthStep = self::MONTH_INTERVALS[$rule] ?? null;
-        $anchorMonth = $monthStep === null ? null : $anchor->modify('first day of this month');
-        $anchorDay = (int) $anchor->format('j');
-        $missingDirection = $event['repeat_missing_date_direction'] ?? null;
-        $until = $rule === 'none' ? $event['start_date'] : $event['repeat_until'];
-        $direction = $rule === 'none' ? null : ($event['repeat_weekend_direction'] ?? null);
-        $weekday = $event['repeat_weekend_weekday'] ?? null;
-        // A null mode retains the original weekend-only setting.
-        $moveFor = $event['repeat_move_for'] ?? null;
-        $holidays = $moveFor === null ? [] : ($bankHolidays ?? $this->bankHolidays());
-        $lastCandidate = $direction === 'backward' ? $this->eligibleWeekday($to, true, $weekday, $holidays) : $to;
+        $endOfAnchor = $this->date($event['end_date']);
+        $holidays = ($event['repeat_move_for'] ?? null) === null ? [] : ($bankHolidays ?? $this->bankHolidays());
+        $exceptions ??= $event['repeat_rule'] === 'none' ? [] : $this->exceptions->forOne((int) $event['id']);
         $result = [];
-        for ($index = 0; $index <= 1830; $index++) {
-            if ($rule === 'none' && $index > 0) break;
-            if ($anchorMonth !== null) {
-                $base = $anchorMonth->modify('+' . ($monthStep * $index) . ' months');
-                $lastDay = (int) $base->format('t');
-                $missing = $anchorDay > $lastDay;
-                if ($missing && $missingDirection === null) continue;
-                // For a missing date, Repeat Through counts the occurrence at month-end.
-                $repeatDate = $base->setDate((int) $base->format('Y'), (int) $base->format('n'), min($anchorDay, $lastDay));
-                $start = $missing && $missingDirection === 'forward' ? $repeatDate->modify('+1 day') : $repeatDate;
-            } else {
-                $repeatDate = $start = $index === 0 ? $anchor : $anchor->modify('+' . ($rule === 'weekly' ? 7 * $index : $index) . ' days');
+        foreach ($this->repeatSchedule->occurrences($event, $anchor, $endOfAnchor, $from, $to, $holidays, $exceptions) as $occurrence) {
+            if ($this->validClockTimes($event, $occurrence)) $result[] = $this->occurrenceView($event, $occurrence);
+        }
+        return $result;
+    }
+
+    private function findOccurrence(array $event, mixed $original, array $exceptions): ?array
+    {
+        $holidays = $event['repeat_move_for'] === null ? [] : $this->bankHolidays();
+        $occurrence = $this->repeatSchedule->findOccurrence($event, $this->date($event['start_date']),
+            $this->date($event['end_date']), $original, $holidays, $exceptions);
+        return $occurrence !== null && $this->validClockTimes($event, $occurrence) ? $occurrence : null;
+    }
+
+    private function validClockTimes(array $event, array $occurrence): bool
+    {
+        [$start, $end, , $replacement] = $occurrence;
+        $event = $replacement ?? $event;
+        return $event['all_day'] || ($this->clockTimeExists($start, $event['start_time']) && $this->clockTimeExists($end, $event['end_time']));
+    }
+
+    private function occurrenceView(array $event, array $occurrence): array
+    {
+        [$start, $end, $originals, $replacement] = $occurrence;
+        if ($replacement !== null) {
+            if ($replacement['category_id'] !== $event['category_id']) {
+                $query = $this->db->prepare('SELECT name, color, text_color FROM hub_event_calendar_categories WHERE id = ?');
+                $query->execute([$replacement['category_id']]);
+                $category = $query->fetch() ?: [];
+                $event['category_name'] = $category['name'] ?? 'Uncategorised';
+                $event['color'] = $category['color'] ?? '#E8F4F1';
+                $event['text_color'] = $category['text_color'] ?? '#174F49';
             }
-            if ($start > $lastCandidate || $repeatDate->format('Y-m-d') > $until) break;
-            if ($direction !== null) $start = $this->adjustRepeatStart($start, $event, $holidays);
-            $startDate = $start->format('Y-m-d');
-            $end = $start->add($duration);
-            if ($start > $to || $end < $from || isset($result[$startDate])) continue;
-            if ($startDate < '2000-01-01' || $startDate > '2199-12-31') continue;
-            if (!$event['all_day'] && (!$this->clockTimeExists($start, $event['start_time'])
-                || !$this->clockTimeExists($end, $event['end_time']))) continue;
-            $result[$startDate] = $event + ['occurrence_start' => $startDate, 'occurrence_end' => $end->format('Y-m-d'),
-                'occurrence_key' => $event['id'] . '-' . $start->format('Ymd')];
+            $event = $this->normalise(array_replace($event, $replacement));
         }
-        ksort($result);
-        return array_values($result);
-    }
-
-    private function adjustRepeatStart(DateTimeImmutable $start, array $event, array $holidays): DateTimeImmutable
-    {
-        $weekend = (int) $start->format('N') >= 6 && ($event['repeat_move_for'] ?? null) !== self::BANK_HOLIDAYS;
-        if (!$weekend && !isset($holidays[$start->format('Y-m-d')])) return $start;
-
-        return $this->eligibleWeekday($start, $event['repeat_weekend_direction'] === 'forward',
-            $event['repeat_weekend_weekday'] ?? null, $holidays);
-    }
-
-    private function eligibleWeekday(DateTimeImmutable $date, bool $forward, ?int $weekday, array $holidays): DateTimeImmutable
-    {
-        if ($weekday === null) {
-            $increment = $forward ? '+1 day' : '-1 day';
-            $date = $date->modify($increment);
-        } else {
-            $increment = $forward ? '+1 week' : '-1 week';
-            $date = $date->modify(($forward ? 'next ' : 'last ') . self::WEEKDAYS[$weekday]);
-        }
-        while ((int) $date->format('N') >= 6 || isset($holidays[$date->format('Y-m-d')])) {
-            $date = $date->modify($increment);
-        }
-        return $date;
+        $key = $replacement === null ? $start->format('Ymd') : str_replace('-', '', $originals[0]) . '-edited';
+        return $event + ['occurrence_start' => $start->format('Y-m-d'), 'occurrence_end' => $end->format('Y-m-d'),
+            'occurrence_date' => $event['repeat_rule'] === 'none' ? null : $originals[0],
+            'occurrence_changed' => $replacement !== null, 'occurrence_key' => $event['id'] . '-' . $key];
     }
 
     private function bankHolidays(): array
     {
-        return array_fill_keys($this->db->query('SELECT holiday_date FROM rota_bank_holidays')->fetchAll(PDO::FETCH_COLUMN), true);
+        return RepeatSchedule::bankHolidays($this->db);
     }
 
     private function clockTimeExists(DateTimeImmutable $day, ?string $time): bool
@@ -449,19 +486,23 @@ final class EventCalendarRepository
         return (new DateTimeImmutable($wall, $this->timezone))->format('Y-m-d H:i') === $wall;
     }
 
-    private function firstOccurrenceStart(array $event): ?string
+    private function firstOccurrenceStart(array $event, array $exceptions = []): ?string
     {
+        if ($exceptions !== []) {
+            $first = $this->occurrences($event, $this->date('2000-01-01'), $this->date('2199-12-31'), null, $exceptions)[0] ?? null;
+            return $first['occurrence_start'] ?? null;
+        }
         if ($event['repeat_rule'] === 'none' || $event['repeat_weekend_direction'] === null) return $event['start_date'];
 
         $anchor = $this->date($event['start_date']);
         $weekday = $event['repeat_weekend_weekday'];
         $holidays = $event['repeat_move_for'] === null ? [] : $this->bankHolidays();
-        $from = $this->eligibleWeekday($anchor, false, $weekday, $holidays);
-        $to = $this->eligibleWeekday($anchor, true, $weekday, $holidays);
+        $from = RepeatSchedule::eligibleWeekday($anchor, false, $weekday, $holidays);
+        $to = RepeatSchedule::eligibleWeekday($anchor, true, $weekday, $holidays);
         $first = $this->occurrences($event, $from, $to, $holidays)[0] ?? null;
         if ($first === null) {
             // The first move can leave the supported calendar range.
-            $until = $this->eligibleWeekday($this->date($event['repeat_until']), true, $weekday, $holidays);
+            $until = RepeatSchedule::eligibleWeekday($this->date($event['repeat_until']), true, $weekday, $holidays);
             $first = $this->occurrences($event, $from, $until, $holidays)[0] ?? null;
         }
         return $first['occurrence_start'] ?? null;
@@ -469,22 +510,12 @@ final class EventCalendarRepository
 
     private function records(DateTimeImmutable $from, DateTimeImmutable $to, bool $deleted, array $holidays, bool $linked = false): array
     {
-        $query = $this->db->prepare($this->select() . ' WHERE e.deleted_at IS ' . ($deleted ? 'NOT ' : '') . 'NULL'
-            . ($linked ? ' AND e.linked_rota = 1' : '') . ' AND e.start_date <= ? AND (e.end_date >= ? OR e.repeat_until >= ?) ORDER BY e.start_date,e.id');
-        // An occurrence can begin before the visible range and still run into it.
-        $firstStart = $from->modify('-366 days');
-        $earliestRepeat = $firstStart;
-        $latestRepeat = $to;
-        // A repeat that originated beyond a valid landing weekday cannot move past it.
-        foreach (array_keys(self::WEEKDAYS) as $weekday) {
-            $earliestRepeat = min($earliestRepeat, $this->eligibleWeekday($firstStart, false, $weekday, $holidays));
-            $latestRepeat = max($latestRepeat, $this->eligibleWeekday($to, true, $weekday, $holidays));
-        }
-        $query->execute([
-            $latestRepeat->format('Y-m-d'),
-            $from->format('Y-m-d'),
-            $earliestRepeat->format('Y-m-d'),
-        ]);
+        $query = $this->db->prepare($this->select() . ' WHERE e.deleted_at IS ' . ($deleted ? 'NOT ' : '') . 'NULL AND ('
+            . ' (e.start_date <= ? AND (e.end_date >= ? OR e.repeat_until >= ?)' . ($linked ? ' AND e.linked_rota = 1' : '') . ")
+            OR EXISTS (SELECT 1 FROM hub_repeat_exceptions ex WHERE ex.scope_key = 'event_calendar' AND ex.series_id = e.id
+                AND ex.series_anchor = '' AND ex.starts_on <= ? AND ex.ends_on >= ?)) ORDER BY e.start_date, e.id");
+        [$earliestRepeat, $latestRepeat] = RepeatSchedule::queryBounds($from, $to, 366, $holidays);
+        $query->execute([$latestRepeat, $from->format('Y-m-d'), $earliestRepeat, $to->format('Y-m-d'), $from->format('Y-m-d')]);
         return array_map($this->normalise(...), $query->fetchAll());
     }
 
@@ -538,39 +569,11 @@ final class EventCalendarRepository
         }
         $values['status'] = $this->text($input['status'] ?? 'confirmed', 20, 'Status');
         if (!in_array($values['status'], ['confirmed','tentative','cancelled'], true)) throw new InvalidArgumentException('Choose a valid event status.');
-        $values['repeat_rule'] = $this->text($input['repeat_rule'] ?? 'none', 15, 'Repeat');
-        if (!in_array($values['repeat_rule'], ['none','daily','weekly','monthly','yearly'], true)) throw new InvalidArgumentException('Choose a valid repeat pattern.');
-        $values['repeat_until'] = null;
-        if ($values['repeat_rule'] !== 'none') {
-            $values['repeat_until'] = $this->date($input['repeat_until'] ?? '')->format('Y-m-d');
-            if ($values['repeat_until'] < $values['start_date'] || $values['repeat_until'] > $start->modify('+5 years')->format('Y-m-d')) throw new InvalidArgumentException('Choose a repeat end date from the start date up to five years ahead.');
-            if ($span->days > 31) throw new InvalidArgumentException('A repeating event can last up to 31 days.');
-            $direction = $this->repeatMoveDirection($input['repeat_weekend_direction'] ?? null);
-            if ($direction !== null) {
-                $weekday = $input['repeat_weekend_weekday'] ?? null;
-                if ($weekday !== null && ((!is_int($weekday) && !is_string($weekday))
-                    || !in_array((string) $weekday, ['1', '2', '3', '4', '5'], true))) {
-                    throw new InvalidArgumentException('Choose a weekday from Monday to Friday.');
-                }
-                $values['repeat_weekend_direction'] = $direction;
-                $values['repeat_weekend_weekday'] = $weekday === null ? null : (int) $weekday;
-                $moveFor = $input['repeat_move_for'] ?? null;
-                if (!in_array($moveFor, [null, self::BANK_HOLIDAYS, self::WEEKENDS_AND_BANK_HOLIDAYS], true)) {
-                    throw new InvalidArgumentException('Choose valid days to avoid.');
-                }
-                $values['repeat_move_for'] = $moveFor;
-            }
-            if (isset(self::MONTH_INTERVALS[$values['repeat_rule']])) {
-                $missingDirection = $this->repeatMoveDirection($input['repeat_missing_date_direction'] ?? null);
-                if ($missingDirection !== null) {
-                    $values['repeat_missing_date_direction'] = $direction ?? $missingDirection;
-                }
-            }
-        }
+        $values += $this->repeatSchedule->validate($input, $start, $end);
         if (!$values['all_day']) {
             if (isset($values['repeat_weekend_direction'])) {
                 $holidays = $values['repeat_move_for'] === null ? [] : $this->bankHolidays();
-                $start = $this->adjustRepeatStart($start, $values, $holidays);
+                $start = RepeatSchedule::adjustedStart($start, $values, $holidays);
                 $end = $start->modify('+' . $span->days . ' days');
             }
             if (!$this->clockTimeExists($start, $values['start_time']) || !$this->clockTimeExists($end, $values['end_time'])) {
@@ -582,14 +585,6 @@ final class EventCalendarRepository
         $values['text_format_json'] = json_encode(TextFormatting::eventStyles($input['text_format'] ?? []), JSON_THROW_ON_ERROR);
         // Stable order for inserts, updates and comparisons.
         return array_replace(array_fill_keys(self::FIELDS, null), $values);
-    }
-
-    private function repeatMoveDirection(mixed $value): ?string
-    {
-        if (!in_array($value, [null, 'forward', 'backward'], true)) {
-            throw new InvalidArgumentException('Choose Forward or Backward for moved occurrences.');
-        }
-        return $value;
     }
 
     private function notifyNewEvent(int $eventId, array $event, int $actorId): void
@@ -638,10 +633,7 @@ final class EventCalendarRepository
 
     private function date(mixed $value): DateTimeImmutable
     {
-        if (!is_string($value) || !preg_match('/^(?:20|21)\d{2}-\d{2}-\d{2}$/D', $value)) throw new InvalidArgumentException('Choose a valid date between 2000 and 2199.');
-        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $this->timezone);
-        if (!$date || $date->format('Y-m-d') !== $value) throw new InvalidArgumentException('Choose a valid calendar date.');
-        return $date;
+        return $this->repeatSchedule->date($value);
     }
 
     private function text(mixed $value, int $limit, string $label): string

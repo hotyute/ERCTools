@@ -1247,7 +1247,7 @@
             likeButton.setAttribute('role', 'img');
             likeButton.setAttribute('aria-label', likeCountLabel);
           }
-          likeButton.insertAdjacentHTML('beforeend', '<svg class="message-like-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10.25 11.8 3.6a2 2 0 0 1 3.7 1.3L14.6 9H19a2.5 2.5 0 0 1 2.4 3.2l-1.8 6.7a2.8 2.8 0 0 1-2.7 2.1H8Z"/><path d="M3.5 10.25H8V21H3.5A1.5 1.5 0 0 1 2 19.5v-7.75a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>');
+          likeButton.append(hub.thumbsUpIcon('message-like-icon'));
           if (message.like_count) likeButton.append(element('span', '', String(message.like_count)));
           if (canSendMessages || hasLikes) meta.append(likeButton);
           if (!message.is_mine) {

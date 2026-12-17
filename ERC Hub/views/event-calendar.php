@@ -40,7 +40,8 @@ $eventAddIcon = '<svg class="event-icon" viewBox="0 0 24 24" fill="none" stroke=
 <?php if (!$calendarIsStripped): ?>
 <dialog class="overlay-dialog event-detail-dialog" data-event-detail aria-labelledby="event-detail-title"><div class="dialog-shell">
   <header class="dialog-head"><div><span class="dialog-kicker">Event Calendar</span><h2 id="event-detail-title">Event details</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close event">×</button></header>
-  <div class="dialog-body" data-event-detail-body></div><footer class="dialog-foot"><div data-event-detail-actions></div><button class="button ghost" type="button" data-dialog-close>Close</button></footer>
+  <div class="dialog-body" data-event-detail-body></div>
+  <footer class="dialog-foot"><?php require __DIR__ . '/_repeat-scope.php'; ?><div data-event-detail-actions></div><button class="button ghost" type="button" data-dialog-close>Close</button></footer>
 </div></dialog>
 <?php endif; ?>
 <?php if ($calendarData['can_write'] ?? $calendarData['can_manage']): ?>
@@ -59,33 +60,8 @@ $eventAddIcon = '<svg class="event-icon" viewBox="0 0 24 24" fill="none" stroke=
     <section class="event-editor-schedule" data-event-schedule><header><h3><?= ERCHub\HubIcon::svg('calendar-star', 'event-icon') ?>Schedule</h3><label class="event-check"><input type="checkbox" name="all_day" checked> All day</label></header>
     <div class="form-grid two-columns"><label>Start date<input type="date" name="start_date" required></label><label>End date<input type="date" name="end_date" required><small>Inclusive for all-day events</small></label></div>
     <div class="form-grid two-columns" data-event-times hidden><label>Start time<input type="time" name="start_time" value="09:00"></label><label>End time<input type="time" name="end_time" value="10:00"></label></div>
-    <details class="event-disclosure" data-event-repeat-details>
-      <summary><span><?= ERCHub\HubIcon::svg('repeat', 'event-icon') ?>Repeat schedule</span> <i class="ui-chevron" aria-hidden="true"></i></summary>
-      <div>
-        <div class="form-grid two-columns">
-          <label>Repeat<select name="repeat_rule"><option value="none">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
-          <label data-event-repeat-until hidden>Repeat Through<input type="date" name="repeat_until"></label>
-        </div>
-        <div class="event-repeat-exclusions" data-event-repeat-exclusions hidden>
-          <div class="event-repeat-exclusion-flags">
-            <label class="event-check"><input type="checkbox" name="avoid_weekends" aria-controls="event-repeat-move-settings" disabled> Do Not Fall on Weekends</label>
-            <label class="event-check"><input type="checkbox" name="avoid_bank_holidays" aria-controls="event-repeat-move-settings" disabled> Do Not Fall on Bank Holidays</label>
-            <div data-event-missing-dates hidden>
-              <label class="event-check"><input type="checkbox" name="shift_missing_dates" aria-controls="event-repeat-move-settings" disabled> Adjust for Missing Dates</label>
-            </div>
-          </div>
-          <div id="event-repeat-move-settings" data-event-repeat-move-settings hidden>
-            <div class="form-grid two-columns">
-              <label>Move Direction<select name="repeat_weekend_direction" disabled><option value="forward">Forward</option><option value="backward">Backward</option></select></label>
-              <label data-event-repeat-move-weekday hidden>Move To<select name="repeat_weekend_weekday" disabled><option value="">Nearest Weekday</option><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option></select></label>
-            </div>
-            <p class="event-help" data-event-repeat-move-example aria-live="polite"></p>
-            <p class="event-help">Repeat Through uses the dates before they move.</p>
-          </div>
-        </div>
-        <p class="event-help">Missing dates are skipped unless shifted. Non-existent clock times are skipped. Changes apply to the whole series.</p>
-      </div>
-    </details></section>
+    <?php $repeatScheduleContext = 'event'; require __DIR__ . '/_repeat-schedule.php'; ?>
+    </section>
     <label class="stacked-field"><span>Location <small>Optional</small></span><input name="location" maxlength="300" autocomplete="off" placeholder="Where is it happening?"></label>
     <label class="stacked-field"><span>Description <small>Optional</small></span><textarea name="description" rows="3" maxlength="10000" placeholder="Details the team needs to know"></textarea></label>
     <?php $eventTextFormatting('description'); ?>

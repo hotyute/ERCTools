@@ -12,6 +12,7 @@
 #include "audio/sound_cues.h"
 #include "core/util.h"
 #include "data/weather/weather_intensity.h"
+#include "data/weather/weather_radar.h"
 
 static double MapPerformanceTimeMs()
 {
@@ -32,11 +33,12 @@ struct TileKey
     int z{};
     int x{};
     int y{};
+    int64_t radarTime{}; // Zero identifies a base-map tile.
 };
 
 inline bool operator==(const TileKey& a, const TileKey& b) noexcept
 {
-    return a.z == b.z && a.x == b.x && a.y == b.y;
+    return a.z == b.z && a.x == b.x && a.y == b.y && a.radarTime == b.radarTime;
 }
 
 struct TileKeyHash
@@ -46,7 +48,8 @@ struct TileKeyHash
         std::size_t h1 = std::hash<int>{}(k.z);
         std::size_t h2 = std::hash<int>{}(k.x);
         std::size_t h3 = std::hash<int>{}(k.y);
-        return h1 ^ (h2 << 1) ^ (h3 << 2);
+        const auto frame = k.radarTime ? std::hash<int64_t>{}(k.radarTime) : 0;
+        return h1 ^ (h2 << 1) ^ (h3 << 2) ^ (frame << 3);
     }
 };
 
@@ -60,6 +63,12 @@ struct TileEntry
     ULONGLONG lastUsedMs = 0;
     std::vector<BYTE> bytes;
     ComPtr<ID2D1Bitmap> bitmap;
+};
+
+struct RadarCatalogRequest
+{
+    int64_t observedTime = 0;
+    std::atomic<bool> ready{ false };
 };
 
 struct BoundarySegment
@@ -309,6 +318,8 @@ static HRESULT CreateRoundedRoadStrokeStyle(ID2D1Factory* factory, ID2D1StrokeSt
 
 // Tile/cache tuning.
 constexpr int kMaxConcurrentTileDownloads = 6;
+constexpr int kMaxConcurrentRadarTileDownloads = 4;
+constexpr UINT kRadarRefreshIntervalMs = 2 * 60 * 1000;
 constexpr size_t kMaxTileCacheEntries = 768;
 constexpr int kMaxFallbackTileZoomDelta = 1;
 constexpr int kMaxTileBitmapDecodesPerFrame = 3;
@@ -322,9 +333,11 @@ constexpr UINT_PTR kSceneCacheRefreshTimer = 3;
 constexpr UINT_PTR kCountdownTimer = 4;
 constexpr UINT_PTR kPrivateUnreadPulseTimer = 5;
 constexpr UINT_PTR kCommsIndicatorPulseTimer = 6;
+constexpr UINT_PTR kRadarRefreshTimer = 7;
 constexpr UINT WM_APP_SCENE_CACHE_READY = WM_APP + 60;
 constexpr UINT WM_APP_SCENE_TILE_READY = WM_APP + 61;
 constexpr UINT WM_APP_WEATHER_WARNING_TILE_READY = WM_APP + 62;
+constexpr UINT WM_APP_RADAR_CATALOG_READY = WM_APP + 63;
 constexpr UINT kInteractionIdleMs = 120;
 constexpr UINT kOverlayAnimationMs = 220;
 constexpr UINT kSceneCacheRefreshMs = 450;
@@ -366,6 +379,7 @@ constexpr double kWorldLodFarToleranceDegrees = 0.09;
 constexpr double kWorldLodGlobalToleranceDegrees = 0.22;
 
 std::atomic<int> g_activeTileDownloads{ 0 };
+std::atomic<int> g_activeRadarTileDownloads{ 0 };
 
 template <typename Fn>
 static void ScheduleMapTask(Fn&& fn)
@@ -647,10 +661,12 @@ public:
 
     void ShowAllIncidents()
     {
-        m_allIncidents.Show();
+        const bool layoutChanged = m_allIncidents.Show();
         BringOverlayPanelToFront(OverlayPanelKind::AllIncidents);
         SetOverlayInputFocus(OverlayInputFocus::AllIncidents);
         SetFocus(m_hwnd);
+        if (layoutChanged)
+            NotifyOverlayPositionsChanged();
         Invalidate();
     }
 
@@ -942,6 +958,30 @@ public:
         Invalidate();
     }
 
+    void SetWeatherRadarVisible(bool visible)
+    {
+        if (m_showWeatherRadar == visible)
+            return;
+
+        m_showWeatherRadar = visible;
+        if (visible) {
+            if (m_hwnd) {
+                SetTimer(m_hwnd, kRadarRefreshTimer, kRadarRefreshIntervalMs, nullptr);
+                RequestRadarCatalog();
+            }
+        }
+        else {
+            if (m_hwnd)
+                KillTimer(m_hwnd, kRadarRefreshTimer);
+            m_radarCatalogRequest.reset();
+            m_latestRadarTime = 0;
+            m_displayedRadarTime = 0;
+            m_radarCatalogFailed = false;
+            PruneRadarTiles();
+        }
+        Invalidate();
+    }
+
     void SetWeatherWarnings(const std::vector<WeatherWarningEvent>& warnings)
     {
         bool geometryChanged = warnings.size() != m_weatherWarnings.size();
@@ -1165,6 +1205,7 @@ public:
         m_roadIncidentPanelOffsetX = positions.roadIncidentsX;
         m_roadIncidentPanelOffsetY = positions.roadIncidentsY;
         m_allIncidents.SetPosition(positions.allIncidentsX, positions.allIncidentsY);
+        m_allIncidents.RestoreLayout(positions.allIncidents);
         m_roadDepictions.SetPosition(positions.roadDepictionsX, positions.roadDepictionsY);
         m_notificationHistoryOffsetX = positions.notificationHistoryX;
         m_notificationHistoryOffsetY = positions.notificationHistoryY;
@@ -1206,6 +1247,7 @@ public:
         positions.roadIncidentsY = m_roadIncidentPanelOffsetY;
         positions.allIncidentsX = m_allIncidents.OffsetX();
         positions.allIncidentsY = m_allIncidents.OffsetY();
+        positions.allIncidents = m_allIncidents.SavedLayout();
         positions.roadDepictionsX = m_roadDepictions.OffsetX();
         positions.roadDepictionsY = m_roadDepictions.OffsetY();
         positions.notificationHistoryX = m_notificationHistoryOffsetX;
@@ -1818,6 +1860,11 @@ private:
             return 0;
 
         case WM_TIMER:
+            if (wParam == kRadarRefreshTimer) {
+                RequestRadarCatalog();
+                Invalidate();
+                return 0;
+            }
             if (wParam == kInteractionIdleTimer) {
                 KillTimer(m_hwnd, kInteractionIdleTimer);
                 m_interactivePan = false;
@@ -2096,7 +2143,13 @@ private:
             AdoptWeatherWarningTileResult(std::unique_ptr<WeatherWarningTileBuildResult>(reinterpret_cast<WeatherWarningTileBuildResult*>(lParam)));
             return 0;
 
+        case WM_APP_RADAR_CATALOG_READY:
+            AdoptRadarCatalog();
+            return 0;
+
         case WM_DESTROY:
+            KillTimer(m_hwnd, kRadarRefreshTimer);
+            m_radarCatalogRequest.reset();
             ClearTileCache();
             DiscardDeviceResources();
             return 0;
@@ -4773,6 +4826,13 @@ private:
 
     void DiscardDeviceResources()
     {
+        {
+            std::lock_guard<std::mutex> cacheLock(m_tileMutex);
+            for (const auto& [key, entry] : m_tiles) {
+                std::lock_guard<std::mutex> tileLock(entry->mutex);
+                entry->bitmap.Reset();
+            }
+        }
         m_selectedBrush.Reset();
         m_unknownBrush.Reset();
         m_minorBrush.Reset();
@@ -4835,6 +4895,60 @@ private:
         m_tiles.clear();
     }
 
+    void PruneRadarTiles()
+    {
+        std::lock_guard<std::mutex> lk(m_tileMutex);
+        std::erase_if(m_tiles, [&](const auto& item) {
+            const auto time = item.first.radarTime;
+            return time != 0 && time != m_latestRadarTime && time != m_displayedRadarTime;
+        });
+    }
+
+    void RequestRadarCatalog()
+    {
+        if (!m_hwnd || !m_showWeatherRadar || m_radarCatalogRequest)
+            return;
+
+        const auto result = std::make_shared<RadarCatalogRequest>();
+        m_radarCatalogRequest = result;
+        const HWND hwnd = m_hwnd;
+        try {
+            ScheduleMapTask([hwnd, result]() {
+                try {
+                    std::string catalog;
+                    std::wstring error;
+                    if (HttpGetTextWithTimeout(weather_radar::kCatalogUrl, catalog, error, 8000))
+                        result->observedTime = weather_radar::LatestObservation(catalog, std::time(nullptr));
+                }
+                catch (...) {
+                    // An unavailable or malformed catalog must not stop map refreshes.
+                }
+                result->ready.store(true, std::memory_order_release);
+                if (!g_appQuitting.load() && IsWindow(hwnd))
+                    PostMessageW(hwnd, WM_APP_RADAR_CATALOG_READY, 0, 0);
+            });
+        }
+        catch (...) {
+            m_radarCatalogRequest.reset();
+            m_radarCatalogFailed = true;
+        }
+    }
+
+    void AdoptRadarCatalog()
+    {
+        if (!m_radarCatalogRequest || !m_radarCatalogRequest->ready.load(std::memory_order_acquire))
+            return;
+
+        const auto time = m_radarCatalogRequest->observedTime;
+        m_radarCatalogRequest.reset();
+        m_radarCatalogFailed = time == 0;
+        if (time > m_latestRadarTime) {
+            m_latestRadarTime = time;
+            PruneRadarTiles();
+        }
+        Invalidate();
+    }
+
     static std::wstring BuildTileUrl(int z, int x, int y)
     {
         wchar_t buf[256]{};
@@ -4871,7 +4985,7 @@ private:
         return entry->bitmap;
     }
 
-    bool TryDrawFallbackTile(const TileKey& key, const D2D1_RECT_F& dest)
+    bool TryDrawFallbackTile(const TileKey& key, const D2D1_RECT_F& dest, float opacity = 1.0f)
     {
         if (!m_rt)
             return false;
@@ -4879,7 +4993,11 @@ private:
         // When zooming out, the four child tiles from the previous zoom are
         // normally already resident. Composite them into the new parent tile so
         // the base map never flashes to a placeholder while its exact tile loads.
-        if (key.z < kMaxZoom) {
+        const int maxZoom = key.radarTime ? weather_radar::kMaxNativeZoom : kMaxZoom;
+        const int minZoom = key.radarTime ? 0 : kMinZoom;
+        const auto interpolation = key.radarTime ? D2D1_BITMAP_INTERPOLATION_MODE_LINEAR :
+            D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR;
+        if (key.z < maxZoom) {
             const int childZ = key.z + 1;
             std::array<ComPtr<ID2D1Bitmap>, 4> childBitmaps;
             bool allChildrenReady = true;
@@ -4888,7 +5006,8 @@ private:
                     const TileKey childKey{
                         childZ,
                         key.x * 2 + childX,
-                        key.y * 2 + childY
+                        key.y * 2 + childY,
+                        key.radarTime
                     };
                     childBitmaps[static_cast<size_t>(childY * 2 + childX)] =
                         GetCachedTileBitmap(childKey);
@@ -4912,21 +5031,21 @@ private:
                     m_rt->DrawBitmap(
                         childBitmaps[i].Get(),
                         childDestinations[i],
-                        1.0f,
-                        D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+                        opacity,
+                        interpolation);
                 }
                 return true;
             }
         }
 
-        if (key.z <= kMinZoom)
+        if (key.z <= minZoom)
             return false;
 
-        const int maxDelta = MinValue(kMaxFallbackTileZoomDelta, key.z - kMinZoom);
+        const int maxDelta = MinValue(kMaxFallbackTileZoomDelta, key.z - minZoom);
         for (int delta = 1; delta <= maxDelta; ++delta) {
             const int parentZ = key.z - delta;
             const int scale = 1 << delta;
-            TileKey parentKey{ parentZ, key.x / scale, key.y / scale };
+            TileKey parentKey{ parentZ, key.x / scale, key.y / scale, key.radarTime };
             ComPtr<ID2D1Bitmap> parentBmp = GetCachedTileBitmap(parentKey);
             if (!parentBmp)
                 continue;
@@ -4940,7 +5059,7 @@ private:
                 (subX + 1) * srcSize,
                 (subY + 1) * srcSize);
 
-            m_rt->DrawBitmap(parentBmp.Get(), dest, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, src);
+            m_rt->DrawBitmap(parentBmp.Get(), dest, opacity, interpolation, src);
             return true;
         }
 
@@ -4963,18 +5082,20 @@ private:
                 return;
         }
 
-        int active = g_activeTileDownloads.load();
-        while (active < kMaxConcurrentTileDownloads) {
-            if (g_activeTileDownloads.compare_exchange_weak(active, active + 1))
+        auto& downloads = key.radarTime ? g_activeRadarTileDownloads : g_activeTileDownloads;
+        const int limit = key.radarTime ? kMaxConcurrentRadarTileDownloads : kMaxConcurrentTileDownloads;
+        int active = downloads.load();
+        while (active < limit) {
+            if (downloads.compare_exchange_weak(active, active + 1))
                 break;
         }
-        if (active >= kMaxConcurrentTileDownloads)
+        if (active >= limit)
             return;
 
         {
             std::lock_guard<std::mutex> lk(entry->mutex);
             if (entry->ready || entry->loading) {
-                --g_activeTileDownloads;
+                --downloads;
                 return;
             }
 
@@ -4987,7 +5108,9 @@ private:
         ScheduleMapTask([hwnd, key, entry]() {
             std::vector<BYTE> bytes;
             std::wstring error;
-            bool ok = HttpGetBinary(BuildTileUrl(key.z, key.x, key.y), bytes, error);
+            const bool ok = key.radarTime
+                ? HttpGetBinary(weather_radar::TileUrl(key.radarTime, key.z, key.x, key.y), bytes, error, 512 * 1024, 8000)
+                : HttpGetBinary(BuildTileUrl(key.z, key.x, key.y), bytes, error);
 
             {
                 std::lock_guard<std::mutex> lk(entry->mutex);
@@ -5002,14 +5125,14 @@ private:
                 }
             }
 
-            --g_activeTileDownloads;
+            --(key.radarTime ? g_activeRadarTileDownloads : g_activeTileDownloads);
 
             if (hwnd && !g_appQuitting.load() && IsWindow(hwnd))
                 PostMessageW(hwnd, WM_APP_TILE_READY, 0, 0);
             });
     }
 
-    ComPtr<ID2D1Bitmap> CreateBitmapFromBytes(const std::vector<BYTE>& bytes)
+    ComPtr<ID2D1Bitmap> CreateBitmapFromBytes(const std::vector<BYTE>& bytes, bool radarTile = false)
     {
         if (!m_rt || !g_wicFactory || bytes.empty())
             return {};
@@ -5039,8 +5162,21 @@ private:
         if (FAILED(decoder->GetFrame(0, &frame)))
             return {};
 
+        ComPtr<IWICFormatConverter> converter;
+        IWICBitmapSource* source = frame.Get();
+        if (radarTile) {
+            UINT width = 0, height = 0;
+            if (FAILED(frame->GetSize(&width, &height)) || width != weather_radar::kTileSize ||
+                height != weather_radar::kTileSize || FAILED(g_wicFactory->CreateFormatConverter(&converter)) ||
+                FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone,
+                    nullptr, 0.0, WICBitmapPaletteTypeCustom)))
+            {
+                return {};
+            }
+            source = converter.Get();
+        }
         ComPtr<ID2D1Bitmap> bmp;
-        if (FAILED(m_rt->CreateBitmapFromWicBitmap(frame.Get(), nullptr, &bmp)))
+        if (FAILED(m_rt->CreateBitmapFromWicBitmap(source, nullptr, &bmp)))
             return {};
 
         return bmp;
@@ -6830,10 +6966,12 @@ private:
         switch (request.action) {
         case Action::None: return false;
         case Action::Close:
-            if (m_allIncidents.EndPointer())
-                NotifyOverlayPositionsChanged();
             m_allIncidents.Hide();
             ClearOverlayInputFocus();
+            NotifyOverlayPositionsChanged();
+            break;
+        case Action::LayoutChanged:
+            NotifyOverlayPositionsChanged();
             break;
         case Action::Refresh:
             if (m_onAllIncidentsRefresh)
@@ -10144,6 +10282,42 @@ private:
         }
     }
 
+    ComPtr<ID2D1Bitmap> PrepareTileBitmap(const TileKey& key, bool interactive, ULONGLONG useTime)
+    {
+        auto entry = interactive ? FindTile(key) : GetOrCreateTile(key);
+        if (!entry)
+            return {};
+
+        std::vector<BYTE> bytes;
+        {
+            std::lock_guard<std::mutex> lk(entry->mutex);
+            entry->lastUsedMs = useTime;
+            if (entry->bitmap)
+                return entry->bitmap;
+            if (interactive || !entry->ready || entry->failed || entry->bytes.empty())
+                return {};
+            if (m_tileBitmapDecodesThisFrame >= kMaxTileBitmapDecodesPerFrame) {
+                m_pendingTileBitmapDecode = true;
+                return {};
+            }
+            bytes = entry->bytes;
+            ++m_tileBitmapDecodesThisFrame;
+        }
+
+        auto bitmap = CreateBitmapFromBytes(bytes, key.radarTime != 0);
+        std::lock_guard<std::mutex> lk(entry->mutex);
+        if (bitmap) {
+            entry->bitmap = bitmap;
+        }
+        else {
+            entry->bytes.clear();
+            entry->ready = false;
+            entry->failed = true;
+            entry->lastAttemptMs = GetTickCount64();
+        }
+        return bitmap;
+    }
+
     void DrawTilesForView(const ViewState& tileView, bool interactive, const D2D1_RECT_F* clip = nullptr, bool requestMissingTiles = true)
     {
         int width = std::max(1, tileView.width);
@@ -10185,45 +10359,7 @@ private:
                     continue;
 
                 TileKey key{ m_zoom, PositiveModulo(tx, tilesPerAxis), ty };
-                auto entry = interactive ? FindTile(key) : GetOrCreateTile(key);
-
-                ComPtr<ID2D1Bitmap> bmp;
-                std::vector<BYTE> bytesCopy;
-
-                if (entry) {
-                    std::lock_guard<std::mutex> lk(entry->mutex);
-                    entry->lastUsedMs = tileUseTime;
-                    if (entry->bitmap) {
-                        bmp = entry->bitmap;
-                    }
-                    else if (!interactive && entry->ready && !entry->failed && !entry->bytes.empty()) {
-                        if (m_tileBitmapDecodesThisFrame < kMaxTileBitmapDecodesPerFrame) {
-                            bytesCopy = entry->bytes;
-                            ++m_tileBitmapDecodesThisFrame;
-                        }
-                        else {
-                            m_pendingTileBitmapDecode = true;
-                        }
-                    }
-                }
-
-                if (!interactive && entry && !bmp && !bytesCopy.empty()) {
-                    bmp = CreateBitmapFromBytes(bytesCopy);
-                    if (bmp) {
-                        std::lock_guard<std::mutex> lk(entry->mutex);
-                        if (!entry->bitmap)
-                            entry->bitmap = bmp;
-                    }
-                    else {
-                        std::lock_guard<std::mutex> lk(entry->mutex);
-                        if (!entry->bitmap && entry->ready && !entry->bytes.empty()) {
-                            entry->bytes.clear();
-                            entry->ready = false;
-                            entry->failed = true;
-                            entry->lastAttemptMs = GetTickCount64();
-                        }
-                    }
-                }
+                const auto bmp = PrepareTileBitmap(key, interactive, tileUseTime);
 
                 if (bmp) {
                     m_rt->DrawBitmap(bmp.Get(), dest, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
@@ -10261,6 +10397,123 @@ private:
     void DrawTiles(bool interactive, const D2D1_RECT_F* clip = nullptr)
     {
         DrawTilesForView(BuildViewState(), interactive, clip);
+    }
+
+    template<typename Visit>
+    void VisitVisibleRadarTiles(const ViewState& view, int64_t time, Visit&& visit) const
+    {
+        const int zoom = MinValue(m_zoom, weather_radar::kMaxNativeZoom);
+        const auto tileSpan = static_cast<double>(weather_radar::kTileSize) * (1 << (m_zoom - zoom));
+        const int count = 1 << zoom;
+        const double left = view.centerWorld.x - view.width * 0.5;
+        const double top = view.centerWorld.y - view.height * 0.5;
+        const int xFirst = static_cast<int>(std::floor(left / tileSpan));
+        const int xEnd = static_cast<int>(std::ceil((left + view.width) / tileSpan));
+        const int yFirst = MaxValue(0, static_cast<int>(std::floor(top / tileSpan)));
+        const int yEnd = MinValue(count, static_cast<int>(std::ceil((top + view.height) / tileSpan)));
+        for (int y = yFirst; y < yEnd; ++y) {
+            const float sy = static_cast<float>(y * tileSpan - top);
+            for (int x = xFirst; x < xEnd; ++x) {
+                const float sx = static_cast<float>(x * tileSpan - left);
+                visit(TileKey{ zoom, PositiveModulo(x, count), y, time },
+                    D2D1::RectF(sx, sy, sx + static_cast<float>(tileSpan), sy + static_cast<float>(tileSpan)));
+            }
+        }
+    }
+
+    struct RadarPresentation
+    {
+        int64_t time = 0;
+        bool loadingTiles = false;
+    };
+
+    RadarPresentation DrawWeatherRadar(const ViewState& view, bool interactive)
+    {
+        if (!m_showWeatherRadar || !m_rt)
+            return {};
+
+        const int64_t now = std::time(nullptr);
+        const auto useTime = GetTickCount64();
+        if (!interactive && m_latestRadarTime != m_displayedRadarTime &&
+            weather_radar::IsFresh(m_latestRadarTime, now))
+        {
+            // Hold the last observation until the next set of visible tiles is ready.
+            // On first load, allow tiles to appear progressively.
+            bool anyReady = false;
+            bool everythingReady = true;
+            VisitVisibleRadarTiles(view, m_latestRadarTime, [&](const TileKey& key, const D2D1_RECT_F&) {
+                if (PrepareTileBitmap(key, false, useTime)) {
+                    anyReady = true;
+                }
+                else {
+                    everythingReady = false;
+                    RequestTile(key);
+                }
+            });
+            if (anyReady && (everythingReady || !weather_radar::IsFresh(m_displayedRadarTime, now))) {
+                m_displayedRadarTime = m_latestRadarTime;
+                PruneRadarTiles();
+            }
+        }
+
+        if (!weather_radar::IsFresh(m_displayedRadarTime, now))
+            return {};
+
+        RadarPresentation result{ m_displayedRadarTime };
+        const bool loadTiles = !interactive && m_displayedRadarTime == m_latestRadarTime;
+        VisitVisibleRadarTiles(view, result.time, [&](const TileKey& key, const D2D1_RECT_F& dest) {
+            const auto bitmap = PrepareTileBitmap(key, !loadTiles, useTime);
+            constexpr float opacity = 0.70f;
+            if (bitmap) {
+                m_rt->DrawBitmap(bitmap.Get(), dest, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+            }
+            else {
+                if (loadTiles)
+                    RequestTile(key);
+                if (!TryDrawFallbackTile(key, dest, opacity))
+                    result.loadingTiles = true;
+            }
+        });
+        return result;
+    }
+
+    void DrawWeatherRadarStatus(const ViewState& view, const RadarPresentation& radar)
+    {
+        if (!m_showWeatherRadar || view.width < 210 || view.height < 112 ||
+            !m_overlayUi.EnsureResources(m_rt.Get(), g_dwriteFactory.Get()))
+            return;
+
+        std::wstring label;
+        if (radar.time != 0) {
+            label = L"Weather radar  \u00b7  " + weather_radar::ObservationTimeUtc(radar.time);
+            if (radar.loadingTiles)
+                label += L"  \u00b7  Loading tiles";
+            else if (m_radarCatalogFailed)
+                label += L"  \u00b7  Update delayed";
+        }
+        else if (m_latestRadarTime != 0 && !weather_radar::IsFresh(m_latestRadarTime, std::time(nullptr))) {
+            label = L"Weather radar  \u00b7  No recent observation";
+        }
+        else if (m_radarCatalogFailed && m_latestRadarTime == 0) {
+            label = L"Weather radar  \u00b7  Feed unavailable";
+        }
+        else {
+            label = L"Weather radar  \u00b7  Loading observation";
+        }
+
+        const float right = static_cast<float>(view.width) - 12.0f;
+        const float bottom = static_cast<float>(view.height) - 47.0f;
+        const float left = MaxValue(12.0f, right - 306.0f);
+        const auto panel = D2D1::RectF(left, bottom - 61.0f, right, bottom);
+        m_overlayUi.DrawGlassPanel(panel, 8.0f);
+        m_overlayUi.DrawLabel(label, m_overlayUi.ControlFormat(),
+            D2D1::RectF(left + 9.0f, panel.top + 5.0f, right - 9.0f, panel.top + 24.0f));
+        m_overlayUi.DrawLabel(L"Satellite or model estimates where radar is missing",
+            m_overlayUi.SmallFormat(), D2D1::RectF(left + 9.0f, panel.top + 24.0f, right - 9.0f, panel.top + 40.0f),
+            m_overlayUi.MutedTextBrush());
+        m_overlayUi.DrawLabel(L"LibreWXR  \u00b7  EUMETNET OPERA / Radar-DPC",
+            m_overlayUi.SmallFormat(), D2D1::RectF(left + 9.0f, panel.top + 41.0f, right - 9.0f, bottom - 4.0f),
+            m_overlayUi.MutedTextBrush());
     }
 
 
@@ -13000,6 +13253,7 @@ private:
                 TraceSlowPaintStage(L"DrawMapGeography", MapPerformanceTimeMs() - stageStartMs, interactive);
             }
             stageStartMs = MapPerformanceTimeMs();
+            const auto radar = DrawWeatherRadar(view, interactive);
             std::vector<D2D1_RECT_F> occupiedLabelRects;
             DrawMapStaticLabels(overlayView, occupiedLabelRects);
             TraceSlowPaintStage(L"DrawMapStaticLabels", MapPerformanceTimeMs() - stageStartMs, interactive);
@@ -13009,6 +13263,7 @@ private:
 
             stageStartMs = MapPerformanceTimeMs();
             DrawMapChrome();
+            DrawWeatherRadarStatus(view, radar);
             DrawAlertOverlay(overlayView);
             UpdateFpsSample();
             DrawOverlayPanels(view);
@@ -13706,6 +13961,11 @@ private:
     bool m_showIncidentOverlayLabels = false;
     bool m_showNotificationPolygons = true;
     bool m_showWeatherSystemOverlayLabels = false;
+    bool m_showWeatherRadar = false;
+    bool m_radarCatalogFailed = false;
+    int64_t m_latestRadarTime = 0;
+    int64_t m_displayedRadarTime = 0;
+    std::shared_ptr<RadarCatalogRequest> m_radarCatalogRequest;
     bool m_showWeatherWarningOverlayLabels = false;
     bool m_showWeatherWarningPolygons = true;
     bool m_showFloodOverlayLabels = false;
@@ -14236,6 +14496,11 @@ void MapView::SetWeatherSystems(const std::vector<WeatherSystemEvent>& systems)
 void MapView::SetWeatherSystemOverlayVisible(bool visible)
 {
     m_impl->SetWeatherSystemOverlayVisible(visible);
+}
+
+void MapView::SetWeatherRadarVisible(bool visible)
+{
+    m_impl->SetWeatherRadarVisible(visible);
 }
 
 void MapView::SetWeatherWarnings(const std::vector<WeatherWarningEvent>& warnings)

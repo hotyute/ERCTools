@@ -47,16 +47,33 @@ float PreferredTop(int height)
 }
 }
 
-void AllIncidentsOverlay::Show()
+bool AllIncidentsOverlay::Show()
 {
+    const bool changed = !m_visible || m_collapsed;
     m_visible = true;
     m_collapsed = false;
+    return changed;
 }
 
 void AllIncidentsOverlay::Hide()
 {
     m_visible = false;
     EndPointer();
+}
+
+AllIncidentsOverlay::LayoutState AllIncidentsOverlay::SavedLayout() const
+{
+    return { m_visible, m_collapsed, static_cast<AllIncidentsTab>(m_tab) };
+}
+
+void AllIncidentsOverlay::RestoreLayout(const LayoutState& state)
+{
+    EndPointer();
+    m_visible = state.visible;
+    m_collapsed = state.collapsed;
+    const auto tab = static_cast<size_t>(state.tab);
+    m_tab = tab < TabCount ? tab : static_cast<size_t>(AllIncidentsTab::Roads);
+    m_detailsWidth = -1.0f;
 }
 
 void AllIncidentsOverlay::RestoreReadState(const json& document, bool syncEnabled)
@@ -454,8 +471,10 @@ AllIncidentsOverlay::Request AllIncidentsOverlay::PointerDown(
     if (Contains(layout.close, x, y))
         return { Action::Close };
     if (Contains(layout.toggle, x, y)) {
-        if (layout.canExpand)
+        if (layout.canExpand) {
             m_collapsed = !m_collapsed;
+            return { Action::LayoutChanged };
+        }
         return { Action::Redraw };
     }
     if (y < layout.panel.top + kHeaderHeight && !Contains(layout.refresh, x, y)) {
@@ -472,6 +491,7 @@ AllIncidentsOverlay::Request AllIncidentsOverlay::PointerDown(
             if (m_tab != i) {
                 m_tab = i;
                 m_detailsWidth = -1.0f;
+                return { Action::LayoutChanged };
             }
             return { Action::Redraw };
         }
@@ -561,7 +581,7 @@ AllIncidentsOverlay::Request AllIncidentsOverlay::KeyDown(int width, int height,
     if (key == VK_LEFT || key == VK_RIGHT) {
         m_tab = (m_tab + (key == VK_RIGHT ? 1 : TabCount - 1)) % TabCount;
         m_detailsWidth = -1.0f;
-        return { Action::Redraw };
+        return { Action::LayoutChanged };
     }
     const auto& state = ActiveTab();
     if (state.rows.empty())

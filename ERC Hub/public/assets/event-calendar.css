@@ -139,9 +139,6 @@ button.event-card:hover,button.event-card:focus-visible { box-shadow:0 2px 8px #
 .event-disclosure > summary::-webkit-details-marker { display:none; }
 .event-disclosure[open] > summary .ui-chevron { transform:rotate(225deg); }
 .event-disclosure > div { padding:4px 14px 14px; }
-.event-repeat-exclusions { display:grid; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid #dbe6e9; }
-.event-repeat-exclusion-flags { display:flex; flex-wrap:wrap; gap:8px 16px; }
-.event-repeat-exclusions .event-help { margin:5px 0 0; }
 .event-rota-settings { display:grid; gap:8px; min-width:0; overflow:clip; }
 .event-editor-dialog .event-rota-switch { display:grid; grid-template-columns:31px minmax(0,1fr); align-items:center; text-align:left; margin:0; padding:12px; gap:10px; border:1px solid #d7e3e7; border-radius:10px; background:#f7fafb; }
 .event-rota-settings > [hidden] { display:none; }

@@ -32,6 +32,17 @@
     return svg;
   }
 
+  function thumbsUpIcon(className) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', className);
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.innerHTML = '<path d="M8 10.25 11.8 3.6a2 2 0 0 1 3.7 1.3L14.6 9H19a2.5 2.5 0 0 1 2.4 3.2l-1.8 6.7a2.8 2.8 0 0 1-2.7 2.1H8Z"/>'
+      + '<path d="M3.5 10.25H8V21H3.5A1.5 1.5 0 0 1 2 19.5v-7.75a1.5 1.5 0 0 1 1.5-1.5Z"/>';
+    return svg;
+  }
+
   function endSession(reason = 'sign_in_required') {
     if (redirectingToLogin) return;
     redirectingToLogin = true;
@@ -3124,6 +3135,7 @@
   window.ERCHub = {
     api,
     icon,
+    thumbsUpIcon,
     watchSessionStream,
     url,
     toast,

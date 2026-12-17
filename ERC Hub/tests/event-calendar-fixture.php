@@ -36,6 +36,7 @@ foreach($tables as $table){
 $db->exec("INSERT INTO hub_event_calendar_categories(id,name,color,text_color) VALUES
     (1,'General','#E8F4F1','#174F49'),(2,'Meeting','#E7EFFB','#254B7B'),(3,'Training','#F0E9FA','#66438B')");
 }
+require __DIR__ . '/_repeat-exceptions-schema.php';
 $notifications = new ERCHub\NotificationRepository($db);
 $repo = new ERCHub\EventCalendarRepository($db, 'Europe/London', $notifications);
 $manager=['id'=>1,'username'=>'manager','position'=>'Administrator','can_manage_event_calendar'=>true,'can_edit_rota'=>true];
